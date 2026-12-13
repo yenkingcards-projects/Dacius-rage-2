@@ -1,0 +1,105 @@
+// Game data. Most tuning lives here. Every number is per level unless noted.
+// Units: tiles (the Yard is GRID x GRID tiles), seconds.
+
+export const GRID = 24;
+export const RAID_TIME = 150;
+export const POWER_CD = 20;
+export const BUILDERS = 2;
+
+export const RES = {
+  planks: { name: 'Planks', color: '#d2914e' },
+  bolts:  { name: 'Bolts',  color: '#a9bfd6' },
+  snacks: { name: 'Snacks', color: '#f2b23a' },
+};
+export const RES_KEYS = ['planks', 'bolts', 'snacks'];
+
+const sc = (lv, k) => 1 + k * (lv - 1);
+
+// kind: core | prod | store | army | def | wall | boss
+// cost(lv) is the cost to reach level lv (lv 1 = build it). time in seconds.
+// limit[h-1]: how many you may own at Rage Hall level h.
+export const B = {
+  hall:     { name: 'Rage Hall', kind: 'core', size: 4, max: 6, hp: lv => 1500 * sc(lv, .45), base: { planks: 400, bolts: 300 }, grow: 2.3, t: 12,
+              def: { range: 6, rate: .5, dmg: lv => 9 * sc(lv, .45), air: 1, ground: 1, shot: 'bullet' },
+              limit: [1, 1, 1, 1, 1, 1], desc: 'Your HQ. Its level caps every other building. Holds some of everything, and has a little roof gun that guards your own Yard.' },
+  lumber:   { name: 'Lumber Yard', kind: 'prod', size: 2, max: 6, hp: lv => 360 * sc(lv, .35), base: { planks: 60, bolts: 40 }, grow: 1.9, t: 4,
+              res: 'planks', rate: lv => .5 * lv, buf: lv => 200 * lv, limit: [1, 2, 2, 3, 3, 4], desc: 'Makes Planks. Tap it to collect.' },
+  scrap:    { name: 'Scrap Shop', kind: 'prod', size: 2, max: 6, hp: lv => 360 * sc(lv, .35), base: { planks: 80 }, grow: 1.9, t: 4,
+              res: 'bolts', rate: lv => .38 * lv, buf: lv => 160 * lv, limit: [1, 1, 2, 2, 3, 3], desc: 'Makes Bolts. Tap it to collect.' },
+  bbq:      { name: 'BBQ Pit', kind: 'prod', size: 2, max: 6, hp: lv => 360 * sc(lv, .35), base: { planks: 60, bolts: 30 }, grow: 1.9, t: 4,
+              res: 'snacks', rate: lv => .5 * lv, buf: lv => 200 * lv, limit: [1, 2, 2, 3, 3, 4], desc: 'Grills Snacks. Snacks pay for training your crew.' },
+  shed:     { name: 'Storage Shed', kind: 'store', size: 2, max: 6, hp: lv => 500 * sc(lv, .4), base: { planks: 120, bolts: 60 }, grow: 2, t: 5,
+              cap: lv => 1500 * lv, limit: [1, 1, 2, 2, 3, 3], desc: 'Holds more of every resource.' },
+  lawn:     { name: 'Training Lawn', kind: 'army', size: 3, max: 6, hp: lv => 500 * sc(lv, .4), base: { planks: 150, bolts: 100 }, grow: 2.1, t: 6,
+              limit: [1, 1, 1, 2, 2, 2], desc: 'Trains your crew. Higher levels unlock new crew and make everyone tougher.' },
+  bunk:     { name: 'Bunkhouse', kind: 'army', size: 3, max: 6, hp: lv => 450 * sc(lv, .4), base: { planks: 120, bolts: 60 }, grow: 2, t: 5,
+              room: lv => 12 * lv, limit: [1, 1, 2, 2, 3, 3], desc: 'Room for more crew.' },
+  maptable: { name: 'Map Table', kind: 'army', size: 2, max: 3, hp: lv => 400 * sc(lv, .4), base: { planks: 100, bolts: 100 }, grow: 3, t: 8,
+              limit: [1, 1, 1, 1, 1, 1], desc: 'Opens the Sprawl. Each level adds +5% to land bonuses.' },
+  gerald:   { name: 'Gerald Turret', kind: 'def', size: 2, max: 6, hp: lv => 420 * sc(lv, .4), base: { planks: 100, bolts: 120 }, grow: 2, t: 5,
+              def: { range: 5, rate: .25, dmg: lv => 6 * sc(lv, .45), air: 1, ground: 1, shot: 'bullet' },
+              limit: [2, 2, 3, 4, 5, 6], desc: 'A little minigun, named after the big one. Fast, hits air and ground.' },
+  clap:     { name: 'Clap Cannon', kind: 'def', size: 2, max: 6, hp: lv => 600 * sc(lv, .4), base: { planks: 150, bolts: 200 }, grow: 2, t: 6,
+              def: { range: 6, rate: 2.2, dmg: lv => 42 * sc(lv, .45), splash: 1.4, stun: .5, air: 0, ground: 1, shot: 'clap' },
+              limit: [0, 1, 1, 2, 2, 3], desc: 'Claps a shockwave that hits a crowd and stuns. Ground only.' },
+  laser:    { name: 'Laser Post', kind: 'def', size: 2, max: 6, hp: lv => 500 * sc(lv, .4), base: { planks: 200, bolts: 260 }, grow: 2, t: 7,
+              def: { range: 8, rate: 1.3, dmg: lv => 55 * sc(lv, .45), air: 1, ground: 1, shot: 'beam' },
+              limit: [0, 0, 1, 1, 2, 2], desc: 'Long range green beam. Burns from green to red.' },
+  paint:    { name: 'Paint Sprayer', kind: 'def', size: 2, max: 6, hp: lv => 460 * sc(lv, .4), base: { planks: 140, bolts: 120 }, grow: 2, t: 6,
+              def: { range: 4.5, rate: .6, dmg: lv => 4 * sc(lv, .45), slow: .5, slowT: 1.6, air: 1, ground: 1, shot: 'paint' },
+              limit: [0, 1, 1, 1, 2, 2], desc: 'Sprays paint that slows everything it hits.' },
+  fence:    { name: 'Fence', kind: 'wall', size: 1, max: 6, hp: lv => 300 * sc(lv, .6), base: { planks: 20 }, grow: 2, t: 0,
+              limit: [12, 20, 30, 40, 50, 60], desc: 'Slows raiders down. Bruisers smash them fast.' },
+  throne:   { name: 'Duck Throne', kind: 'boss', size: 4, max: 6, hp: lv => 4200 * sc(lv, .6), noBuild: 1,
+              def: { range: 6.5, rate: 1.5, dmg: lv => 70 * sc(lv, .5), splash: 1.8, air: 1, ground: 1, shot: 'honk' },
+              desc: 'A big honking throne. Knock it over to free the lair.' },
+};
+export const BUILD_ORDER = ['lumber', 'scrap', 'bbq', 'shed', 'lawn', 'bunk', 'maptable', 'gerald', 'clap', 'laser', 'paint', 'fence'];
+
+export function cost(type, lv) {
+  const b = B[type], m = Math.pow(b.grow, lv - 1), o = {};
+  for (const k in b.base) o[k] = Math.round(b.base[k] * m / 5) * 5;
+  return o;
+}
+export const buildTime = (type, lv) => Math.round(B[type].t * lv * lv);
+
+// Crew. lawn: Training Lawn level that unlocks it. house: bunk space. time: seconds to train.
+export const U = {
+  hooper:  { name: 'Hooper', hp: 70, dmg: 9, rate: .7, range: .6, spd: 2.2, house: 1, cost: 20, time: 2, lawn: 1, desc: 'Quick hoop shoes. Cheap and fast.' },
+  sniper:  { name: 'Cat Sniper', hp: 50, dmg: 16, rate: 1.1, range: 3.5, spd: 1.7, house: 2, cost: 45, time: 3, lawn: 1, desc: 'Shoots from far away. Fragile.' },
+  bruiser: { name: 'Bruiser', hp: 320, dmg: 22, rate: 1.1, range: .6, spd: 1.2, house: 4, cost: 100, time: 6, lawn: 2, wall: 4, desc: 'Big and tough. Smashes fences 4x faster.' },
+  monarch: { name: 'Monarch', hp: 110, dmg: 14, rate: .9, range: 1.2, spd: 2, house: 3, cost: 85, time: 5, lawn: 3, fly: 1, desc: 'Butterfly flyer. Floats right over fences.' },
+  gearbot: { name: 'Gear Bot', hp: 230, dmg: 30, rate: 1.2, range: .7, spd: 1.4, house: 4, cost: 120, time: 6, lawn: 4, pref: 'def', desc: 'Goes for defenses first.' },
+};
+export const UNIT_ORDER = ['hooper', 'sniper', 'bruiser', 'monarch', 'gearbot'];
+
+// Ducks that raid your Yard.
+export const DUCKS = {
+  waddler: { name: 'Waddler', hp: 80, dmg: 10, rate: .8, range: .6, spd: 1.9, color: '#f4d35e' },
+  honker:  { name: 'Honk Brute', hp: 380, dmg: 26, rate: 1.2, range: .7, spd: 1.1, wall: 4, color: '#e9e4d4', big: 1 },
+  gunner:  { name: 'Goose Gunner', hp: 60, dmg: 18, rate: 1.2, range: 3.5, spd: 1.5, color: '#9aa0a8' },
+  drake:   { name: 'Drake Drone', hp: 120, dmg: 14, rate: 1, range: 1.2, spd: 1.9, fly: 1, color: '#3aa06a' },
+};
+
+// Hero commanders: one per raid. power is used with the POWER button.
+export const HEROES = {
+  dacius:      { name: 'Dacius', color: '#e8402a', trim: '#e3a83a', hair: '#2a1610', range: 1, power: 'rage',   pname: 'RAGE',        pdesc: 'Crew deals 2x damage and moves 1.5x faster for 8s.' },
+  twobeard:    { name: 'Twobeard', color: '#3a6ae0', trim: '#e3a83a', hair: '#5a3418', beard: 2, range: 1, power: 'clap', pname: 'CLAP',  pdesc: 'Stuns every defense near him for 4s.' },
+  wheresscuba: { name: 'Wheresscuba', color: '#2a2a30', trim: '#e8e8ee', hair: '#141414', range: 4, power: 'hack', pname: 'HACK',      pdesc: 'Shuts off the 3 strongest defenses for 6s.' },
+  barnold:     { name: 'Barnold', color: '#2a9a3a', trim: '#e8e8e8', hair: '#141010', range: 1.3, power: 'sweep', pname: 'LASER SWEEP', pdesc: 'Big laser hit on everything near him.' },
+  thrillhouse: { name: 'Thrillhouse', color: '#a0a8b4', trim: '#5ad8ff', hair: '#5a3a20', range: 1, power: 'pals', pname: 'PALS',     pdesc: 'Four friendly pals join the fight.' },
+  bbear:       { name: 'BBear', color: '#3a6ab0', trim: '#ff8a1a', hair: '#f4d35e', wings: 1, range: 1, power: 'heal', pname: 'BUTTERFLIES', pdesc: 'Heals the whole crew and shields them for 4s.' },
+};
+export const HERO_ORDER = ['dacius', 'twobeard', 'wheresscuba', 'barnold', 'thrillhouse', 'bbear'];
+export const HERO_STATS = { hp: 750, dmg: 28, rate: .8, spd: 1.8 };
+
+// World map
+export const WORLD_R = 10;
+export const TILE = {
+  home:       { name: 'Your Yard' },
+  camp:       { name: 'Duck Camp', desc: 'Raid it with 2+ stars to claim the land.' },
+  outpost:    { name: 'Resource Outpost', desc: 'Claim it and it sends you a steady stream of one resource.' },
+  stronghold: { name: 'Stronghold', desc: 'Claim it and your land next to it is much harder for ducks to take back.' },
+  lair:       { name: 'Boss Lair', desc: 'A Duck Throne sits here. Big loot and Golden Ducks.' },
+};
+export const LAIRS = ['Sir Quacksalot', 'Baroness Featherfuss', 'Count Honkula', 'The Duck Emperor'];

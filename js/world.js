@@ -1,0 +1,77 @@
+// The Sprawl: a hex world map (axial q, r; flat-top hexes). Tiles come from the world seed, so only
+// what you own is saved. You can raid a hex next to land you hold; 2+ stars claims it.
+import { WORLD_R, LAIRS, RES_KEYS } from './data.js';
+import { rng, hash } from './rng.js';
+
+export const key = (q, r) => q + ',' + r;
+export const unkey = k => k.split(',').map(Number);
+export const hexDist = (q, r) => (Math.abs(q) + Math.abs(r) + Math.abs(q + r)) / 2;
+export const NB = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
+
+export function makeWorld(seed) {
+  const tiles = new Map(), r0 = rng(seed);
+  // Lairs: three lieutenants on rings 4, 7 and 9, the Emperor on the edge.
+  const lairs = new Map();
+  [[4, 0], [7, 1], [9, 2], [WORLD_R, 3]].forEach(([d, n]) => {
+    const side = Math.floor(r0() * 6), step = Math.floor(r0() * d);
+    let q = NB[4][0] * d, r = NB[4][1] * d;
+    // walk around the ring to a seeded spot
+    for (let s = 0, i = 0; i < 6; i++) for (let k = 0; k < d; k++, s++) { if (s === side * d + step) lairs.set(key(q, r), n); q += NB[i][0]; r += NB[i][1]; }
+  });
+  for (let q = -WORLD_R; q <= WORLD_R; q++) for (let r = -WORLD_R; r <= WORLD_R; r++) {
+    const d = hexDist(q, r);
+    if (d > WORLD_R) continue;
+    const rr = rng(hash(seed, q, r)), v = rr(), v2 = rr();
+    let type = 'camp', res = null, name = null;
+    if (d === 0) type = 'home';
+    else if (lairs.has(key(q, r))) { type = 'lair'; name = LAIRS[lairs.get(key(q, r))]; }
+    else if (d >= 2 && v < .17) { type = 'outpost'; res = RES_KEYS[Math.floor(v2 * 3)]; }
+    else if (d >= 2 && v < .26) type = 'stronghold';
+    let L = Math.max(1, Math.min(14, Math.round(d * 1.25 + (v2 - .5) * 1.6)));
+    if (type === 'lair') L = Math.min(15, Math.round(d * 1.3) + 2);
+    if (type === 'stronghold') L = Math.min(15, L + 1);
+    tiles.set(key(q, r), { q, r, d, type, res, L, name, seed: hash(seed, q, r, 77) });
+  }
+  return tiles;
+}
+
+export function ownedNb(tiles, owned, q, r) {
+  let n = 0, strong = 0;
+  for (const [dq, dr] of NB) { const k = key(q + dq, r + dr); if (owned[k]) { n++; if (tiles.get(k) && tiles.get(k).type === 'stronghold') strong++; } }
+  return { n, strong };
+}
+export const canRaid = (tiles, owned, q, r) => tiles.has(key(q, r)) && !owned[key(q, r)] && ownedNb(tiles, owned, q, r).n > 0;
+export function visible(owned, q, r) {
+  for (const k in owned) { const [a, b] = unkey(k); if (hexDist(q - a, r - b) <= 2) return true; }
+  return false;
+}
+
+// Land bonus to production, and outpost income per second.
+export function landBonus(tiles, owned, mapLv) {
+  let land = 0;
+  const income = { planks: 0, bolts: 0, snacks: 0 };
+  for (const k in owned) {
+    const t = tiles.get(k);
+    if (!t || t.type === 'home') continue;
+    land++;
+    if (t.type === 'outpost') income[t.res] += .3 * (1 + t.L * .08);
+    if (t.type === 'lair') for (const r of RES_KEYS) income[r] += .15 * (1 + t.L * .05);
+  }
+  return { land, prod: Math.min(.6, land * .02) * (1 + .05 * (mapLv - 1)), income };
+}
+
+// Ducks try to take back one frontier hex. Strongholds next to it make that much less likely.
+export function retakeRoll(tiles, owned, seed, now) {
+  const r = rng(seed), list = [];
+  for (const k in owned) {
+    const t = tiles.get(k);
+    if (!t || t.type === 'home' || t.type === 'stronghold' || now - owned[k] < 15 * 60e3) continue;
+    let frontier = false;
+    for (const [dq, dr] of NB) { const n = key(t.q + dq, t.r + dr); if (tiles.has(n) && !owned[n]) frontier = true; }
+    if (frontier) list.push(t);
+  }
+  if (Object.keys(owned).length < 7 || !list.length) return null;
+  const t = list[Math.floor(r() * list.length)], nb = ownedNb(tiles, owned, t.q, t.r);
+  const chance = Math.max(.05, .45 - .2 * nb.strong - .04 * nb.n);
+  return { tile: t, lost: r() < chance, strong: nb.strong };
+}
