@@ -11,6 +11,7 @@ import { unlock, sfx, setSound } from './audio.js';
 import { intro, tutFrame, skipTut } from './tut.js';
 import './npc.js';
 import { storyMenu } from './story.js';
+import { snapshot, welcomeBack, dailyDue, ducksMenu, applyCosmetics } from './ducks.js';
 import { wipe, onHoldSound } from './ui.js';
 
 const scenes = { yard, map: sprawl, raid };
@@ -33,6 +34,7 @@ function menu() {
     <div class="stat"><span>Ducks bonked</span><b>${st.ducks}</b></div><div class="stat"><span>Rocks and trees cleared</span><b>${st.cleared || 0}</b></div>
     <p><b>How to play</b><br>Collect from your Lumber Yard, Scrap Shop and BBQ Pit. Spend it on buildings and upgrades in the Shop. Train crew, then tap Raid to open the Sprawl and attack duck camps next to your land. Two stars claims the hex. In a fight, press and hold on the grass to drop crew, and tap a building to send them at it.</p>`, [
     { label: S.sound ? 'Sound: on' : 'Sound: off', fn: () => { S.sound = !S.sound; setSound(S.sound); persist(); menu(); } },
+    { label: S.haptics !== false ? 'Vibration: on' : 'Vibration: off', fn: () => { S.haptics = S.haptics === false; persist(); menu(); } },
     ...(S.tut < 99 ? [{ label: 'Skip Queen L\'s tips', fn: () => { skipTut(); closeSheet(); corner(); } }] : [{ label: 'Story', fn: () => { closeSheet(); storyMenu(); } }]),
     { label: 'Start over', cls: 'danger', fn: () => openSheet('Start over?', '<p>This wipes your Yard, crew and land on this device.</p>', [{ label: 'Yes, start over', cls: 'danger', hold: true, fn: () => { reset(); go('yard'); intro(); } }]) },
   ]);
@@ -49,10 +51,16 @@ function boot() {
   $('#placebar').addEventListener('click', e => { const b = e.target.closest('[data-pl]'); if (b) { unlock(); onPlace(b.dataset.pl); } });
   $('#bbar').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (b) { unlock(); onBattleBar(b.dataset.b); } });
   addEventListener('pointerdown', unlock, { once: true });
-  for (const n of tick()) toast(n);
+  applyCosmetics();
+  const before = snapshot(), notes = tick();
   go('yard');
   refreshHud();
-  loadScreen(() => { if (S.tut === 0) intro(); });
+  $('#hud').addEventListener('click', e => { if (e.target.closest('#res-gold') && curName === 'yard' && !sheetOpen()) { unlock(); sfx('tap'); onBar('ducks'); } });
+  loadScreen(() => {
+    if (S.tut === 0) return intro();
+    if (before.away < 10 * 60e3) for (const n of notes) toast(n);
+    welcomeBack(before, notes, () => { if (dailyDue() && curName === 'yard' && !sheetOpen()) onBar('ducks'); });
+  });
   let last = performance.now(), slow = 0, fast = 0, fps = 60, fpsN = 0, fpsT = 0;
   const DEBUG = location.search.includes('debug');
   let wasDue = S.nextRaid <= Date.now();

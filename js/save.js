@@ -22,7 +22,7 @@ function fresh() {
     world: { seed: (Math.random() * 1e9) >>> 0, owned: { '0,0': now } },
     nextRaid: now + 4 * 60e3, nextRetake: now + 10 * 60e3, log: [],
     stats: { raids: 0, wins: 0, stars: 0, ducks: 0, defends: 0, cleared: 0, parties: 0, lairs: 0 }, levels: {}, research: null, layouts: [null, null, null],
-    story: { ch: 0, seen: {} }, npc: null, name: '', friends: [], clan: null, intro: false, tut: 0, decoDone: 1, sound: true, last: now,
+    story: { ch: 0, seen: {} }, npc: null, name: '', friends: [], clan: null, daily: { n: 0, last: '', shield: 1, best: 0 }, builders: BUILDERS, trophies: {}, cos: { flag: 'red' }, haptics: true, intro: false, tut: 0, decoDone: 1, sound: true, last: now,
   };
 }
 
@@ -94,6 +94,7 @@ export function crewUsed(withQueue = true) {
   return n;
 }
 export const busy = () => S.yard.filter(e => e.up).length;
+export const builders = () => S.builders || BUILDERS;
 export const buildings = () => S.yard.filter(e => B[e.t].kind !== 'deco');
 export const bonus = () => landBonus(getWorld(), S.world.owned, lvOf('maptable') || 1);
 
@@ -107,7 +108,7 @@ export function gain(c) {
 
 export function startUpgrade(e) {
   const to = e.lv + 1, c = cost(e.t, to);
-  if (to > B[e.t].max || (e.t !== 'hall' && to > hallLv()) || e.up || busy() >= BUILDERS || !afford(c)) return false;
+  if (to > B[e.t].max || (e.t !== 'hall' && to > hallLv()) || e.up || busy() >= builders() || !afford(c)) return false;
   pay(c);
   const t = buildTime(e.t, to);
   if (t <= 0) e.lv = to; else e.up = { to, end: Date.now() + t * 1000, total: t };
@@ -116,7 +117,7 @@ export function startUpgrade(e) {
 
 export function placeNew(t, x, y) {
   const c = cost(t, 1), bt = buildTime(t, 1);
-  if (countOf(t) >= limitOf(t) || !afford(c) || (bt > 0 && busy() >= BUILDERS)) return null;
+  if (countOf(t) >= limitOf(t) || !afford(c) || (bt > 0 && busy() >= builders())) return null;
   pay(c);
   const e = { id: newId(), t, lv: 1, x, y, buf: 0, last: Date.now() };
   if (bt > 0) { e.up = { to: 1, end: Date.now() + bt * 1000, total: bt }; e.fresh = 1; }

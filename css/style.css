@@ -239,3 +239,25 @@ button.hold.nudge { animation: nudge .35s; }
 .clanhead { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; } .clanhead .big { font-size: 40px; width: 64px; height: 64px; display: grid; place-items: center; background: linear-gradient(#ffe27a, #e8a830); border: 3px solid var(--ink); border-radius: 16px; }
 
 #selbar .lb { display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; position: relative; }
+/* Golden Ducks */
+.rb.ducks { left: 10px; top: calc(308px + env(safe-area-inset-top, 0)); width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(#ffe27a, #d8961e); }
+.rb.ducks.ready { animation: duckglow 1.4s ease-in-out infinite; }
+@keyframes duckglow { 50% { box-shadow: inset 0 -5px 0 rgba(0,0,0,.35), 0 0 0 3px #fff6c0, 0 0 18px 6px #ffd04a; transform: scale(1.06); } }
+#res-gold { cursor: pointer; }
+.dweek { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 6px 0 10px; }
+.dday { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; border: 3px solid var(--ink); border-radius: 14px; background: linear-gradient(#fff8e6, #ecdcba); color: #3a2614; }
+.dday small { font-weight: 800; color: #6a4e34; font-size: 11px; }
+.dday b { font-size: 16px; text-shadow: none; }
+.dday.big { grid-column: span 2; background: linear-gradient(#ffe88a, #f0a828); }
+.dday.done { filter: saturate(.5); opacity: .75; }
+.dday.done i { position: absolute; top: 2px; right: 6px; font-style: normal; font-weight: 900; color: #2a9a3a; font-size: 18px; }
+.dday.now { box-shadow: 0 0 0 3px #fff6c0, 0 0 16px 4px #ffd04a; animation: daypulse 1s ease-in-out infinite; }
+@keyframes daypulse { 50% { transform: scale(1.06); } }
+.tabs button { position: relative; }
+.tdot { position: absolute; top: -5px; right: -5px; width: 14px; height: 14px; border-radius: 50%; background: var(--red); border: 2px solid var(--ink); }
+.tst { color: #c8b48c; font-size: 14px; } .tst.on { color: #f2a81a; }
+.ucard.maxed { background: linear-gradient(#fff4c0, #f0d478); }
+.sico { flex: 0 0 auto; width: 36px; display: grid; place-items: center; }
+.sico .fl { display: block; width: 26px; height: 18px; border: 3px solid var(--ink); border-radius: 3px 8px 8px 3px; background: var(--fc); }
+button.mini.gold { background: linear-gradient(#ffe88a, #e8a830); color: var(--ink); }
+button.mini.off { filter: grayscale(.8); opacity: .6; }

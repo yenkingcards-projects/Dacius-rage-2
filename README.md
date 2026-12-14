@@ -5,6 +5,13 @@ Build your Yard, train a crew, raid duck camps, and conquer the hex world map (t
 
 Play: https://dacius-rage-2.vercel.app/
 
+## What's new: Golden Ducks
+- **Daily streak:** claim Golden Ducks once a day. Days 1 to 7 pay 3, 4, 5, 6, 8, 10, then 25 plus a resource crate on day 7. Every full week adds +2 to every day (up to +10). A Streak Saver lets you miss one day; it refills on each day 7.
+- **Trophies:** 12 trophies with 3 tiers each, paying 5, 15 and 40 Golden Ducks.
+- **Golden Duck shop:** Builder Huts (3rd and 4th builder), resource crates, finish training now, a 2-hour Duck Shield, and Hall flag colours. Every spend is hold-to-confirm. No real money anywhere.
+- **Welcome back:** after 10+ minutes away, a summary of what your Yard made, what finished and what's ready.
+- **Vibration** on holds and claims (Android; iPhone on iOS 18+). Turn it off in the menu.
+
 ## What's in v0.3 (the big one)
 - **10 crew types:** new Skaters, Medics (heal), Balloon lobbers (splash), Tanks and Kites (flyers). Research crew levels 1 to 5 in the new Gadget Garage.
 - **Base layouts:** 3 pre-made layouts (Turtle, Keeper, Spread), 3 save slots, and a drag-to-edit layout mode.

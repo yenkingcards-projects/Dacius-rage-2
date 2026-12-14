@@ -1,9 +1,10 @@
 // Your Yard: build, upgrade, move, collect, clear and train.
-import { GRID, B, U, UNIT_ORDER, BUILDERS, SHOP_TABS, UNIT_MAX, cost, buildTime, researchCost, researchTime, unitMul, RES } from './data.js';
-import { S, persist, hallLv, lvOf, countOf, limitOf, roomOf, crewUsed, busy, startUpgrade, rush, rushCost, train, collect, placeNew, bonus, clearDeco, isDeco, afford, unitLv, unitCap, startResearch, researchRush, rushResearch } from './save.js';
+import { GRID, B, U, UNIT_ORDER, SHOP_TABS, UNIT_MAX, cost, buildTime, researchCost, researchTime, unitMul, RES } from './data.js';
+import { S, persist, hallLv, lvOf, countOf, limitOf, roomOf, crewUsed, busy, builders, startUpgrade, rush, rushCost, train, collect, placeNew, bonus, clearDeco, isDeco, afford, unitLv, unitCap, startResearch, researchRush, rushResearch } from './save.js';
 import { PRESETS, applyPreset, saveSlot, loadSlot } from './layouts.js';
 import { storyMenu, storyDue, replay } from './story.js';
 import { friendsMenu, friendsPick } from './friends.js';
+import { ducksMenu, ducksPick, dailyDue, trophiesDue } from './ducks.js';
 import { V, T, HW, drawGround, drawScene, fitYard, tileScreen, toWorld, bar, label, pickAt } from './view.js';
 import { openSheet, closeSheet, toast, floatText, flyTo, costHtml, fmt, time, $, banner, holdButton } from './ui.js';
 import { icon, iconCanvas, buildingCard, unitCard, buildingSprite, drawUnit } from './art.js';
@@ -54,7 +55,8 @@ export function corner() {
     <button class="rb menu t" data-y="menu" aria-label="Menu">${icon('gear', 24)}</button>
     <button class="rb lay t" data-y="layout" aria-label="Base layout">${icon('move', 24)}</button>
     <button class="rb story t" data-y="story" aria-label="Story">${icon('flag', 24)}${S.tut >= 99 && storyDue() ? '<span class="n">!</span>' : ''}</button>
-    <button class="rb friends t" data-y="friends" aria-label="Friends and clan">${icon('crew', 24)}</button>`);
+    <button class="rb friends t" data-y="friends" aria-label="Friends and clan">${icon('crew', 24)}</button>
+    <button class="rb ducks t ${dailyDue() ? 'ready' : ''}" data-y="ducks" aria-label="Golden Ducks">${icon('gold', 26)}${dailyDue() || trophiesDue() ? '<span class="n">!</span>' : ''}</button>`);
   $('#bar').classList.toggle('hidden', !!place || !!selId || !!edit);
 }
 export function onBar(a) {
@@ -72,6 +74,7 @@ export function onBar(a) {
   if (a === 'menu') return go('menu');
   if (a === 'layout') return layoutSheet();
   if (a === 'story') { pickFn = v => v.startsWith('replay:') && replay(+v.split(':')[1]); return storyMenu(); }
+  if (a === 'ducks') { pickFn = v => v.startsWith('dk:') && ducksPick(v.slice(3)); return ducksMenu(); }
   if (a === 'friends') { pickFn = v => v.startsWith('f:') && friendsPick(v.slice(2)); return friendsMenu(go); }
 }
 
@@ -157,12 +160,12 @@ function shop() {
       <img src="${buildingCard(t)}" width="64" height="64" alt=""><b>${B[t].name}</b>
       <div>${why ? `<small>${why}</small>` : costHtml(c)}</div>${!why && bt ? `<div class="tm">${icon('clock', 12)} ${time(bt)}</div>` : ''}</button>`;
   }).join('');
-  openSheet('Shop', `<div class="tabs">${tabs}</div><p class="sub">${BUILDERS - busy()} of ${BUILDERS} builders free · Rage Hall level ${h}</p><div class="grid">${cards}</div>`, [], { wide: true });
+  openSheet('Shop', `<div class="tabs">${tabs}</div><p class="sub">${builders() - busy()} of ${builders()} builders free · Rage Hall level ${h}</p><div class="grid">${cards}</div>`, [], { wide: true });
   pickFn = t => {
     if (t.startsWith('tab:')) { tab = t.slice(4); return shop(); }
     if (countOf(t) >= limitOf(t)) return toast('Upgrade your Rage Hall to build more.');
     if (!afford(cost(t, 1))) return toast('Not enough resources.');
-    if (buildTime(t, 1) && busy() >= BUILDERS) return toast('Both builders are busy. Finish a build first.');
+    if (buildTime(t, 1) && busy() >= builders()) return toast('All builders are busy. Finish a build, or get a Builder Hut in the Golden Duck shop.');
     closeSheet(); tutNote('pick:' + t); startPlace(t);
   };
 }
@@ -282,8 +285,8 @@ function upgradeSheet(e) {
   if (e.up) return info(e);
   const c = cost(e.t, nx), bt = buildTime(e.t, nx);
   const body = `<div class="row"><img src="${buildingCard(e.t, nx)}" width="72" height="72" alt=""><div><b>Level ${e.lv} → ${nx}</b><br><small>${e.t === 'hall' ? 'Unlocks more buildings and higher levels for everything.' : d.desc}</small></div></div>${statRows(e, e.lv, nx)}
-    <p class="c">${costHtml(c)} ${bt ? `· ${icon('clock')} ${time(bt)}` : ''}</p>${busy() >= BUILDERS && bt ? '<p class="sub c">Both builders are busy.</p>' : ''}`;
-  openSheet('Upgrade ' + d.name, body, [{ label: 'Upgrade', cls: 'main', hold: S.tut >= 99, off: !afford(c) || (busy() >= BUILDERS && bt > 0), fn: () => {
+    <p class="c">${costHtml(c)} ${bt ? `· ${icon('clock')} ${time(bt)}` : ''}</p>${busy() >= builders() && bt ? '<p class="sub c">All builders are busy. A Builder Hut in the Golden Duck shop adds one.</p>' : ''}`;
+  openSheet('Upgrade ' + d.name, body, [{ label: 'Upgrade', cls: 'main', hold: S.tut >= 99, off: !afford(c) || (busy() >= builders() && bt > 0), fn: () => {
     if (startUpgrade(e)) { sfx('build'); pop(e); persist(); closeSheet(); tutNote('up:' + e.t); selbar(); corner(); } else toast('Not enough resources.');
   } }]);
 }

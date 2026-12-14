@@ -1,5 +1,5 @@
 // DOM helpers: HUD, sheets (pop-up panels), toasts, floating text, flying loot, banners.
-import { RES_KEYS, BUILDERS } from './data.js';
+import { RES_KEYS } from './data.js';
 import { icon } from './art.js';
 import { S } from './save.js';
 
@@ -30,13 +30,24 @@ export function holdButton(el, fn) {
   const stop = () => { if (!timer) return; clearTimeout(timer); timer = 0; el.classList.remove('holding'); if (performance.now() - t0 < 160) { el.classList.add('nudge'); setTimeout(() => el.classList.remove('nudge'), 400); } };
   el.addEventListener('pointerdown', e => {
     if (el.disabled) return; e.preventDefault(); t0 = performance.now();
-    el.classList.add('holding'); holdTick && holdTick(0);
-    timer = setTimeout(() => { timer = 0; el.classList.remove('holding'); el.classList.add('done'); burst(el); holdTick && holdTick(1); setTimeout(() => el.classList.remove('done'), 500); fn(); }, HOLD_MS);
+    el.classList.add('holding'); holdTick && holdTick(0); haptic();
+    timer = setTimeout(() => { timer = 0; el.classList.remove('holding'); el.classList.add('done'); burst(el); holdTick && holdTick(1); haptic(2); setTimeout(() => el.classList.remove('done'), 500); fn(); }, HOLD_MS);
   });
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, stop);
   el.addEventListener('contextmenu', e => e.preventDefault());
 }
 let holdTick = null;
+// A small buzz. Android uses vibrate; iPhone (iOS 18+) has no vibrate, but flipping a hidden
+// native switch gives a light tap of haptic feedback.
+let hsw = null;
+export function haptic(n = 1) {
+  if (S.haptics === false) return;
+  try {
+    if (navigator.vibrate) { navigator.vibrate(n > 1 ? [14, 50, 22] : 10); return; }
+    if (!hsw) { hsw = document.createElement('label'); hsw.setAttribute('aria-hidden', 'true'); hsw.style.cssText = 'position:fixed;left:-200px;top:0;opacity:0;pointer-events:none'; const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); i.tabIndex = -1; hsw.appendChild(i); document.body.appendChild(hsw); }
+    hsw.click(); if (n > 1) setTimeout(() => hsw.click(), 110);
+  } catch (e) { /* no haptics here */ }
+}
 export const onHoldSound = f => { holdTick = f; };
 export function burst(el) {
   const r = el.getBoundingClientRect(), box = document.createElement('div');
@@ -132,6 +143,6 @@ export function hud(cap, used, room, busy, hallLv, land) {
   $('#res-crew i').style.width = Math.min(100, used / room * 100) + '%';
   $('#h-lv').textContent = hallLv;
   $('#h-land').textContent = 'Land ' + land;
-  $('#h-bld').textContent = (BUILDERS - busy) + '/' + BUILDERS + ' builders free';
+  const nb = S.builders || 2; $('#h-bld').textContent = (nb - busy) + '/' + nb + ' builders free';
 }
 export const showHud = on => $('#hud').classList.toggle('hidden', !on);

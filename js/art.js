@@ -2,6 +2,8 @@
 // with a thick dark outline, drawn once per (type, level) into a canvas at 2x and cached.
 // Moving parts (turret heads, saws, smoke, flags) are drawn live every frame.
 import { B, HEROES, DUCKS } from './data.js';
+// The Rage Hall's flag colour (a Golden Duck shop cosmetic).
+export const HALL_FLAG = { c: '#e8402a' };
 
 export const HWI = 32, HHI = 16;   // half a tile's width and height on screen at zoom 1
 const RS = 2;                      // sprite resolution (canvas px per screen px)
@@ -372,7 +374,7 @@ export function drawLive(g, b, sx, sy, z, t) {
     case 'hall': {
       { const [x, y] = L(2, 2, HEAD_H.hall); turretHead(g, 'hall', b.lv, x, y, z, idle, fire); }
       const [fx, fy] = L(.7, 1.2, 108);
-      flag(g, fx, fy, z, t + seed, '#e8402a');
+      flag(g, fx, fy, z, t + seed, HALL_FLAG.c);
       break;
     }
     case 'laser': {
@@ -711,6 +713,8 @@ const ICON_DRAW = {
   move: g => { R(g, '#1a1410', 1, 6, 14, 4); R(g, '#1a1410', 6, 1, 4, 14); R(g, '#e8e8ee', 2, 7, 12, 2); R(g, '#e8e8ee', 7, 2, 2, 12); },
   gear: g => { R(g, '#1a1410', 3, 3, 10, 10); R(g, '#1a1410', 6, 1, 4, 14); R(g, '#1a1410', 1, 6, 14, 4); R(g, '#c4ccd6', 4, 4, 8, 8); R(g, '#c4ccd6', 7, 2, 2, 12); R(g, '#c4ccd6', 2, 7, 12, 2); R(g, '#1a1410', 6, 6, 4, 4); },
   clock: g => { R(g, '#1a1410', 3, 1, 10, 14); R(g, '#1a1410', 1, 3, 14, 10); R(g, '#f2efe6', 4, 2, 8, 12); R(g, '#f2efe6', 2, 4, 12, 8); R(g, '#1a1410', 7, 4, 2, 5); R(g, '#1a1410', 8, 8, 3, 1); },
+  chest: g => { R(g, '#1a1410', 1, 4, 14, 11); R(g, '#a0582a', 2, 5, 12, 9); R(g, '#c8783a', 2, 5, 12, 3); R(g, '#f2c03a', 2, 8, 12, 1); R(g, '#f2c03a', 7, 7, 2, 4); R(g, '#1a1410', 7, 9, 2, 1); R(g, '#fff4b0', 3, 5, 4, 1); },
+  shield: g => { R(g, '#1a1410', 2, 1, 12, 10); R(g, '#1a1410', 4, 11, 8, 3); R(g, '#1a1410', 6, 14, 4, 1); R(g, '#3a8ae0', 3, 2, 10, 8); R(g, '#3a8ae0', 5, 10, 6, 3); R(g, '#f2c03a', 7, 3, 2, 9); R(g, '#9ad0ff', 4, 3, 2, 3); },
   axe: g => { R(g, '#1a1410', 7, 1, 3, 14); R(g, '#c88a50', 8, 2, 1, 12); R(g, '#1a1410', 2, 2, 7, 6); R(g, '#c4ccd6', 3, 3, 5, 4); },
 };
 const iconCache = new Map();
