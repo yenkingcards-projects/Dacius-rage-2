@@ -34,17 +34,27 @@ function fits(t, x, y, ignore) {
 const sel = () => S.yard.find(e => e.id === selId);
 
 // ---- corner buttons ----
+// Update buttons in place so a twice-a-second refresh never swaps the element under a finger.
+const tpl = document.createElement('template');
+function patchBar(box, html) {
+  tpl.innerHTML = html; const nw = tpl.content.children, old = box.children;
+  if (nw.length !== old.length) { box.innerHTML = html; return; }
+  for (let i = 0; i < nw.length; i++) {
+    if (old[i].className !== nw[i].className) old[i].className = nw[i].className;
+    if (old[i].innerHTML !== nw[i].innerHTML) old[i].innerHTML = nw[i].innerHTML;
+  }
+}
 export function corner() {
   const due = Date.now() >= S.nextRaid && S.tut >= 99;
   const n = S.yard.filter(e => B[e.t].kind === 'prod' && !e.fresh && (e.buf || 0) >= B[e.t].buf(e.lv) * .9).length;
-  $('#bar').innerHTML = `<button class="rb raid t" data-y="map">${icon('sword', 40)}Raid</button>
+  patchBar($('#bar'), `<button class="rb raid t" data-y="map">${icon('sword', 40)}Raid</button>
     <button class="rb duck t ${due ? 'alert' : ''}" data-y="duck">${icon('duck', 24)}${due ? 'Ducks!' : S.tut >= 99 ? time((S.nextRaid - Date.now()) / 1000) : 'Calm'}</button>
     <button class="rb crew t" data-y="crew">${icon('crew', 28)}Crew${S.queue.length ? `<span class="n">${S.queue.length}</span>` : ''}</button>
     <button class="rb shop t" data-y="build">${icon('build', 36)}Shop${n ? `<span class="n">${n}</span>` : ''}</button>
     <button class="rb menu t" data-y="menu" aria-label="Menu">${icon('gear', 24)}</button>
     <button class="rb lay t" data-y="layout" aria-label="Base layout">${icon('move', 24)}</button>
     <button class="rb story t" data-y="story" aria-label="Story">${icon('flag', 24)}${S.tut >= 99 && storyDue() ? '<span class="n">!</span>' : ''}</button>
-    <button class="rb friends t" data-y="friends" aria-label="Friends and clan">${icon('crew', 24)}</button>`;
+    <button class="rb friends t" data-y="friends" aria-label="Friends and clan">${icon('crew', 24)}</button>`);
   $('#bar').classList.toggle('hidden', !!place || !!selId || !!edit);
 }
 export function onBar(a) {
@@ -66,12 +76,12 @@ export function onBar(a) {
 }
 
 // ---- the action bar for the selected building ----
-let holdOk = false;
+let holdOk = false, barKey = '';
 export function selbar() {
   const e = sel(), el = $('#selbar');
   if (el.querySelector('.holding')) return;
   if (!e || place) { el.classList.add('hidden'); return; }
-  const d = B[e.t], btn = (a, ic, txt, cls = '') => `<button class="t ${cls}" data-s="${a}">${ic}${txt}</button>`, out = [];
+  const d = B[e.t], out = [], btn = (a, ic, txt, cls = '') => ({ a, cls, html: ic + txt });
   if (isDeco(e)) {
     out.push(btn('info', icon('info', 26), 'Info'));
     out.push(btn('clear', icon('axe', 26), `<small>${costHtml(d.clear)}</small>`, afford(d.clear) ? 'up' : 'off'));
@@ -88,9 +98,17 @@ export function selbar() {
     if (e.t === 'garage' && !e.fresh) out.push(btn('garage', icon('gear', 26), S.research ? time((S.research.end - Date.now()) / 1000) : 'Gadgets', S.research ? '' : 'up'));
     out.push(btn('move', icon('move', 26), 'Move'));
   }
-  el.innerHTML = `<div class="ttl t">${d.name}${isDeco(e) ? '' : ' · level ' + e.lv}</div>` + out.join('');
-  const g = el.querySelector('[data-s="finish"].gold');
-  if (g) { g.insertAdjacentHTML('afterbegin', '<i class="fill"></i>'); g.classList.add('hold'); holdButton(g, () => { holdOk = true; onSel('finish'); }); }
+  // Only rebuild the buttons when the set of buttons changes. This runs twice a second, and replacing
+  // the buttons every time replays their pop-in (a flash) and eats taps on phones.
+  const ttl = `${d.name}${isDeco(e) ? '' : ' · level ' + e.lv}`, key = e.id + '|' + ttl + '|' + out.map(b => b.a + ':' + b.cls).join(',');
+  if (key === barKey && !el.classList.contains('hidden')) {
+    out.forEach((b, i) => { const lb = el.querySelectorAll('button .lb')[i]; if (lb && lb.innerHTML !== b.html) lb.innerHTML = b.html; });
+  } else {
+    barKey = key;
+    el.innerHTML = `<div class="ttl t">${ttl}</div>` + out.map(b => `<button class="t ${b.cls}" data-s="${b.a}"><span class="lb">${b.html}</span></button>`).join('');
+    const g = el.querySelector('[data-s="finish"].gold');
+    if (g) { g.insertAdjacentHTML('afterbegin', '<i class="fill"></i>'); g.classList.add('hold'); holdButton(g, () => { holdOk = true; onSel('finish'); }); }
+  }
   el.classList.remove('hidden');
   $('#bar').classList.add('hidden');
 }
