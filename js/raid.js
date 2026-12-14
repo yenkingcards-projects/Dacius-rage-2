@@ -1,35 +1,39 @@
 // The battle screen: raids on duck camps, and duck raids on your Yard.
-import { B, U, UNIT_ORDER, HEROES, HERO_ORDER, POWER_CD, GRID, RES_KEYS } from './data.js';
-import { S, persist, lvOf, hallLv, gain, getWorld, bonus } from './save.js';
-import { Battle, DT, duckWaves, rectDist } from './battle.js';
-import { V, T, drawGround, drawBuildings, fitYard, toScreen } from './view.js';
-import { openSheet, closeSheet, toast, fmt, $ } from './ui.js';
-import { icon, drawUnit, heroCard, unitCard } from './art.js';
+import { B, U, UNIT_ORDER, HEROES, HERO_ORDER, POWER_CD, GRID, RES_KEYS, RES } from './data.js';
+import { S, persist, lvOf, hallLv, gain, bonus, isDeco } from './save.js';
+import { Battle, DT, duckWaves } from './battle.js';
+import { V, T, drawGround, drawScene, fitYard, focusOn, tileScreen, tileFill, shake, bar, pickAt, HW } from './view.js';
+import { openSheet, closeSheet, toast, fmt, $, flyTo, banner, showHud, floatText } from './ui.js';
+import { icon, drawUnit, heroCard, unitCard, buildingSprite, HEAD_H } from './art.js';
 import { sfx } from './audio.js';
 import { campFor } from './map.js';
+import { lootTotal } from './camp.js';
 import { key } from './world.js';
 import { hash } from './rng.js';
+import { tutNote, tutOn } from './tut.js';
 
-let bt = null, ctx = null, sel = null, acc = 0, speed = 1, holding = null, go = null, done = false, maskCv = null;
+const SCOUT = 30;
+let bt = null, ctx = null, sel = null, acc = 0, speed = 1, holding = null, go = null, done = false;
+let scout = 0, parts = [], maskTiles = [], flash = 0, warned = 0, pot = null, lastHud = 0;
 export const raid = { enter, exit, draw, update, tap, down, move, up };
 
 function enter(nav, opts) {
-  go = nav; ctx = opts; bt = null; sel = null; acc = 0; speed = 1; holding = null; done = false; maskCv = null;
-  fitYard();
-  $('#bar').classList.add('hidden');
+  go = nav; ctx = opts; bt = null; sel = null; acc = 0; speed = 1; holding = null; done = false; parts = []; flash = 0; warned = 0; scout = 0;
+  fitYard(false);
+  $('#bar').classList.add('hidden'); $('#selbar').classList.add('hidden'); showHud(false);
   if (opts.mode === 'defend') start(null);
   else heroPick();
 }
-function exit() { $('#bbar').classList.add('hidden'); $('#btop').classList.add('hidden'); bt = null; }
+function exit() { $('#bbar').classList.add('hidden'); $('#btop').classList.add('hidden'); showHud(true); bt = null; }
 
 function heroPick() {
   const cards = HERO_ORDER.map(id => {
     const h = HEROES[id];
     return `<button class="hcard ${S.hero === id ? 'on' : ''}" data-a="p:${id}"><img src="${heroCard(id, 64)}" width="64" height="64" alt=""><b>${h.name}</b><small><b>${h.pname}</b>: ${h.pdesc}</small></button>`;
   }).join('');
-  const crew = UNIT_ORDER.filter(k => S.crew[k]).map(k => `${U[k].name} x${S.crew[k]}`).join(', ') || 'none';
-  const t = ctx.tile;
-  openSheet(`Raid: level ${t.L} ${t.type === 'lair' ? t.name : t.type}`, `<p class="sub">Pick your commander. Crew: ${crew}.</p><div class="grid">${cards}</div>`,
+  const crew = UNIT_ORDER.filter(k => S.crew[k]).map(k => `<span class="queue"><span><img src="${unitCard(k, 28)}" width="28" height="28" alt=""><em>${S.crew[k]}</em></span></span>`).join('') || '<b>No crew yet. Train some first.</b>';
+  const t = ctx.tile, name = t.type === 'lair' ? t.name : t.type === 'outpost' ? RES[t.res].name + ' Outpost' : t.type === 'stronghold' ? 'Stronghold' : 'Duck Camp';
+  openSheet(`${name} · level ${t.L}`, `<div class="row" style="flex-wrap:wrap;gap:4px">${crew}</div><p class="sub">Pick your commander. Each one has a power you trigger in the fight.</p><div class="grid">${cards}</div>`,
     [{ label: 'Back to the Sprawl', fn: () => { closeSheet(); go('map'); } }], { wide: true });
   pickHero = id => { S.hero = id; closeSheet(); start(id); };
 }
@@ -38,15 +42,20 @@ export const raidPick = v => pickHero && pickHero(v);
 
 function start(hero) {
   if (ctx.mode === 'defend') {
-    const layout = S.yard.filter(e => !e.fresh).map(e => ({ t: e.t, lv: e.lv, x: e.x, y: e.y }));
+    const layout = S.yard.filter(e => !e.fresh && !isDeco(e)).map(e => ({ t: e.t, lv: e.lv, x: e.x, y: e.y }));
     const land = bonus().land, seed = hash(S.world.seed, Date.now() / 1000 | 0);
     bt = new Battle({ layout, mode: 'defend', waves: duckWaves(hallLv(), land, seed), duckMul: 1 + .12 * (hallLv() - 1) + land * .01, seed, limit: 120 });
-    sfx('alarm');
+    sfx('alarm'); banner('Ducks incoming!');
   } else {
     const layout = campFor(ctx.tile);
+    pot = lootTotal(layout);
     bt = new Battle({ layout, army: { ...S.crew }, hero, lawn: lvOf('lawn') || 1, mode: 'raid', seed: hash(ctx.tile.seed, Date.now() / 1000 | 0) });
     sel = UNIT_ORDER.find(k => bt.army[k] > 0) || 'hero';
+    scout = SCOUT; tutNote('raidstart');
+    maskTiles = [];
+    for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) if (bt.mask[j * GRID + i]) maskTiles.push([i, j]);
   }
+  focusOn(bt.bs);
   buildBar();
 }
 
@@ -54,60 +63,122 @@ function buildBar() {
   const bb = $('#bbar');
   if (bt.mode === 'defend') {
     bb.innerHTML = `<div class="tip">Ducks are raiding your Yard. Your defenses do the work.</div>
-      <button data-b="speed" id="b-speed">${icon('speed', 20)}<span>x${speed}</span></button>`;
+      <button data-b="speed" class="sp t" id="b-speed">${icon('speed', 22)}<small>x${speed}</small></button>`;
   } else {
-    bb.innerHTML = UNIT_ORDER.filter(k => S.crew[k]).map(k => `<button data-b="${k}" class="u"><img src="${unitCard(k, 36)}" width="36" height="36" alt=""><span id="n-${k}"></span></button>`).join('') +
-      `<button data-b="hero" class="u hero"><img src="${heroCard(bt.heroId, 36)}" width="36" height="36" alt=""><span id="n-hero"></span></button>
-       <button data-b="power" id="b-power" class="pw">${icon('power', 20)}<span>${HEROES[bt.heroId].pname}</span><i></i></button>
-       <button data-b="speed" id="b-speed">${icon('speed', 20)}<span>x${speed}</span></button>
-       <button data-b="end" class="end"><span>End</span></button>`;
+    bb.innerHTML = UNIT_ORDER.filter(k => S.crew[k]).map(k => `<button data-b="${k}" class="t"><img src="${unitCard(k, 44)}" width="44" height="44" alt=""><span id="n-${k}"></span><small>${U[k].name.split(' ').pop()}</small></button>`).join('') +
+      `<button data-b="hero" class="hero t"><img src="${heroCard(bt.heroId, 44)}" width="44" height="44" alt=""><span id="n-hero"></span><small>${HEROES[bt.heroId].name}</small></button>
+       <button data-b="power" id="b-power" class="pw t"><i></i>${icon('power', 26)}<small>${HEROES[bt.heroId].pname}</small></button>
+       <button data-b="speed" class="sp t" id="b-speed">${icon('speed', 22)}<small>x${speed}</small></button>
+       <button data-b="end" class="end t" id="b-end"><small>End</small></button>`;
   }
   bb.classList.remove('hidden'); $('#btop').classList.remove('hidden');
   hudBar();
 }
 export function onBattleBar(a) {
   if (!bt || bt.over) return;
-  if (a === 'speed') { speed = speed === 1 ? 2 : 1; $('#b-speed span').textContent = 'x' + speed; return; }
-  if (a === 'end') { bt.end(); return; }
-  if (a === 'power') { if (!bt.heroUnit) return toast('Drop your commander first.'); if (!bt.power()) toast(bt.heroUnit.dead ? 'Your commander is resting.' : 'Not ready yet.'); return; }
-  if (a === 'hero' ? bt.heroLeft : bt.army[a] > 0) sel = a;
+  if (a === 'speed') { speed = speed === 1 ? 2 : 1; $('#b-speed small').textContent = 'x' + speed; sfx('tap'); return; }
+  if (a === 'end') {
+    if (scout > 0 && !bt.units.length) { sfx('tap'); bt.end(); return; }
+    return openSheet('End the battle?', '<p>Your crew stops here and you keep what you have so far.</p>', [{ label: 'Keep fighting', fn: closeSheet }, { label: 'End battle', cls: 'danger', fn: () => { closeSheet(); bt.end(); } }]);
+  }
+  if (a === 'power') {
+    if (!bt.heroUnit) return toast('Drop your commander first.');
+    if (!bt.power()) toast(bt.heroUnit.dead ? 'Your commander is resting.' : 'Not ready yet.');
+    else { shake(4); banner(HEROES[bt.heroId].pname + '!'); }
+    return;
+  }
+  if (a === 'hero' ? bt.heroLeft : bt.army[a] > 0) { sel = a; sfx('tap'); }
   hudBar();
 }
 
-let lastHud = 0;
 function hudBar() {
   if (!bt) return;
   if (bt.mode === 'raid') {
     for (const k of UNIT_ORDER) { const el = $('#n-' + k); if (el) { el.textContent = 'x' + (bt.army[k] || 0); el.parentElement.classList.toggle('on', sel === k); el.parentElement.classList.toggle('off', !bt.army[k]); } }
     const he = $('#n-hero'); if (he) { he.textContent = bt.heroLeft ? 'x1' : ''; he.parentElement.classList.toggle('on', sel === 'hero'); he.parentElement.classList.toggle('off', !bt.heroLeft); }
     const pw = $('#b-power');
-    if (pw) { const ready = bt.heroUnit && !bt.heroUnit.dead && bt.powerCd <= 0; pw.classList.toggle('ready', !!ready); pw.querySelector('i').style.width = (bt.powerCd > 0 ? (1 - bt.powerCd / POWER_CD) * 100 : 100) + '%'; }
+    if (pw) {
+      const ready = bt.heroUnit && !bt.heroUnit.dead && bt.powerCd <= 0;
+      pw.classList.toggle('ready', !!ready); pw.classList.toggle('off', !bt.heroUnit || bt.heroUnit.dead);
+      pw.querySelector('i').style.height = (bt.powerCd > 0 ? (1 - bt.powerCd / POWER_CD) * 100 : 100) + '%';
+    }
+    const end = $('#b-end small'); if (end) end.textContent = bt.units.length ? 'End' : 'Leave';
   }
-  const stars = [0, 1, 2].map(i => `<span class="${i < bt.stars ? 'on' : ''}">${icon('star', 18)}</span>`).join('');
-  const lootTxt = bt.mode === 'raid' ? RES_KEYS.map(k => `${icon(k, 14)}${fmt(bt.loot[k])}`).join(' ') : `${icon('duck', 14)} ${bt.units.filter(u => !u.dead).length + bt.waves.length} left · bonked ${bt.kills}`;
-  $('#btop').innerHTML = `<div class="stars">${stars}</div><b>${Math.round(bt.pct * 100)}%</b><span>${Math.ceil(bt.limit - bt.t)}s</span><div class="loot">${lootTxt}</div>`;
+  const stars = [0, 1, 2].map(i => `<span class="${i < bt.stars ? 'on' : ''}">${icon('star', 26)}</span>`).join('');
+  const left = bt.mode === 'raid'
+    ? `<b class="t">Loot taken</b>${RES_KEYS.map(k => `<div>${icon(k, 18)}<b class="t" id="lt-${k}">${fmt(bt.loot[k])}</b><small>/ ${fmt(pot[k])}</small></div>`).join('')}`
+    : `<b class="t">Ducks</b><div>${icon('duck', 18)}<b class="t">${bt.units.filter(u => !u.dead && u.side === 'duck').length + bt.waves.length} left</b></div><div>${icon('star', 18)}<b class="t">${bt.kills} bonked</b></div>`;
+  const tm = scout > 0 ? `<div class="tm scout"><small>Scouting</small><b class="t">${Math.ceil(scout)}s</b></div>` : `<div class="tm"><small>Time left</small><b class="t">${tclock(bt.limit - bt.t)}</b></div>`;
+  $('#btop').innerHTML = `<div class="loot">${left}</div><div class="mid"><div class="pct t">${Math.round(bt.pct * 100)}%</div><div class="stars">${stars}</div></div>${tm}`;
 }
+const tclock = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
 function update(dt) {
   if (!bt) return;
-  acc += Math.min(.1, dt) * speed;
-  while (acc >= DT) { acc -= DT; bt.step(); }
+  if (flash > 0) flash -= dt;
+  if (scout > 0 && !bt.over) { scout -= dt; if (scout <= 0) { scout = 0; banner('Fight!'); } }
+  if (scout <= 0) {
+    acc += Math.min(.1, dt) * speed;
+    while (acc >= DT) { acc -= DT; bt.step(); }
+  }
   if (holding && bt.mode === 'raid') { holding.t -= dt; if (holding.t <= 0) { holding.t = .12; drop(holding.x, holding.y); } }
   for (const s of bt.sounds) sfx(s);
   bt.sounds.length = 0;
+  for (const e of bt.ev) event(e);
+  bt.ev.length = 0;
+  // debris and smoke
+  for (const p of parts) {
+    p.ttl -= dt;
+    if (p.k === 'chunk') { p.x += p.vx * dt; p.y += p.vy * dt; p.vh -= 420 * dt; p.h += p.vh * dt; if (p.h < 0) { p.h = 0; p.vh *= -.35; p.vx *= .5; p.vy *= .5; } p.rot += p.vr * dt; }
+    else { p.h += 22 * dt; p.r += 14 * dt; }
+  }
+  parts = parts.filter(p => p.ttl > 0);
   if ((lastHud += dt) > .15) { lastHud = 0; hudBar(); }
-  if (bt.over && !done) { done = true; setTimeout(results, 900); }
+  if (bt.over && !done) { done = true; setTimeout(results, 1100); }
+}
+
+function event(e) {
+  if (e.k === 'star') {
+    banner(`${icon('star', 44)} ${['', 'One star!', 'Two stars!', 'Three stars!'][e.n] || ''}`);
+    shake(6);
+  } else if (e.k === 'down') {
+    const b = e.b, big = b.s >= 3, cx = b.x + b.s / 2, cy = b.y + b.s / 2;
+    shake(b.kind === 'wall' ? 1.5 : big ? 9 : 4);
+    if (b.kind !== 'wall') sfx('thud');
+    const cols = b.kind === 'wall' ? ['#9a6a3a', '#c8a070'] : ['#8a5a32', '#c4ccd6', '#e8402a', '#6a6a72'];
+    const n = b.kind === 'wall' ? 4 : 10 + b.s * 3;
+    for (let i = 0; i < n && parts.length < 220; i++) {
+      const a = Math.random() * 7;
+      parts.push({ k: 'chunk', x: cx + (Math.random() - .5) * b.s * .6, y: cy + (Math.random() - .5) * b.s * .6, h: 10 + Math.random() * 20, vx: Math.cos(a) * (.6 + Math.random() * 1.6), vy: Math.sin(a) * (.6 + Math.random() * 1.6), vh: 120 + Math.random() * 160, rot: a, vr: (Math.random() - .5) * 12, c: cols[i % cols.length], s: 2 + Math.random() * 3, ttl: 1 + Math.random() * .6 });
+    }
+    if (b.kind !== 'wall') for (let i = 0; i < 4 + b.s; i++) parts.push({ k: 'smoke', x: cx + (Math.random() - .5) * b.s * .7, y: cy + (Math.random() - .5) * b.s * .7, h: 6 + Math.random() * 18, r: 6 + Math.random() * 6, ttl: 1.4 + Math.random() * .8, max: 2.2 });
+    if (bt.mode === 'raid' && b.loot) {
+      const [sx, sy] = tileScreen(cx, cy, 20);
+      for (const k of RES_KEYS) if (b.loot[k] > 0) flyTo(sx, sy, k, '#lt-' + k, 3);
+      sfx('coins');
+    }
+  } else if (e.k === 'boom') {
+    shake(5);
+    for (let i = 0; i < 6; i++) parts.push({ k: 'smoke', x: e.x + (Math.random() - .5), y: e.y + (Math.random() - .5), h: 4, r: 5, ttl: 1, max: 1 });
+  }
 }
 
 function drop(wx, wy) {
   if (!sel) return false;
   const x = wx / T, y = wy / T;
-  if (!bt.canDeploy(x, y)) return false;
+  if (!bt.canDeploy(x, y)) { blocked(); return false; }
   if (bt.deploy(sel, x, y)) {
+    if (scout > 0) { scout = 0; banner('Fight!'); }
     if (sel === 'hero' || !bt.army[sel]) sel = UNIT_ORDER.find(k => bt.army[k] > 0) || (bt.heroLeft ? 'hero' : null);
+    hudBar();
     return true;
   }
   return false;
+}
+function blocked() {
+  if (flash <= 0) sfx('crack');
+  flash = .7;
+  if (warned++ % 6 === 0) toast('Drop crew on the open grass, outside the white area.');
 }
 function down(wx, wy) {
   if (!bt || bt.over || bt.mode !== 'raid' || !sel) return false;
@@ -117,105 +188,122 @@ function down(wx, wy) {
 }
 function move(wx, wy) { if (holding) { holding.x = wx; holding.y = wy; } }
 function up() { holding = null; }
-function tap(wx, wy) {
+function tap(wx, wy, px, py) {
   if (!bt || bt.over || bt.mode !== 'raid') return;
-  const x = wx / T, y = wy / T;
-  const b = bt.bs.find(b => !b.dead && b.kind !== 'wall' && rectDist(x, y, b) === 0);
-  if (b && bt.units.some(u => u.side === 'crew' && !u.dead)) { bt.setFocus(b); toast('Crew: go for the ' + B[b.t].name + '!'); return; }
-  if (sel && !bt.canDeploy(x, y)) toast('Drop crew on the open grass, away from buildings.');
+  const b = pickAt(bt.bs.filter(b => b.kind !== 'wall'), px, py);
+  if (b && bt.units.some(u => u.side === 'crew' && !u.dead)) { bt.setFocus(b); floatText(px, py - 30, 'Go!'); return; }
+  if (sel && !bt.canDeploy(wx / T, wy / T)) blocked();
 }
 
+// ---- results ----
 function results() {
   if (!bt) return;
-  const stars = bt.stars;
-  let body = `<div class="bigstars">${[0, 1, 2].map(i => `<span class="${i < stars ? 'on' : ''}">${icon('star', 40)}</span>`).join('')}</div><p class="c"><b>${Math.round(bt.pct * 100)}% knocked down</b></p>`;
-  if (bt.mode === 'raid') {
+  const stars = bt.stars, raidMode = bt.mode === 'raid';
+  let gotLoot = {}, extra = '', gold = 0, win;
+  if (raidMode) {
     for (const k in bt.lost) S.crew[k] = Math.max(0, (S.crew[k] || 0) - bt.lost[k]);
     const loot = {}; for (const k of RES_KEYS) loot[k] = Math.floor(bt.loot[k]);
-    const got = gain(loot);
+    gotLoot = gain(loot);
     S.stats.raids++; S.stats.stars += stars;
-    body += `<p class="c">Loot: ${RES_KEYS.map(k => `${icon(k)} ${fmt(got[k] || 0)}`).join(' ')}</p>`;
-    if (RES_KEYS.some(k => (got[k] || 0) < loot[k])) body += `<p class="sub c">Some loot did not fit. Build a Storage Shed.</p>`;
+    if (RES_KEYS.some(k => (gotLoot[k] || 0) < loot[k])) extra += `<p class="sub c">Some loot did not fit. Upgrade a Storage Shed or your Rage Hall.</p>`;
     const lost = Object.entries(bt.lost).map(([k, n]) => `${U[k].name} x${n}`).join(', ');
-    body += `<p class="sub c">${lost ? 'Crew bonked: ' + lost + '.' : 'Everyone made it home.'}</p>`;
+    extra += `<p class="sub c">${lost ? 'Crew bonked: ' + lost + '.' : 'Everyone made it home.'}</p>`;
     const t = ctx.tile;
-    if (stars >= 2) {
+    win = stars >= 2;
+    if (win) {
       S.stats.wins++;
       S.world.owned[key(t.q, t.r)] = Date.now();
-      let gold = stars === 3 ? 1 : 0;
-      if (t.type === 'lair') gold += 5;
+      gold = (stars === 3 ? 1 : 0) + (t.type === 'lair' ? 5 : 0);
       S.gold += gold;
-      body += `<p class="hl c">Land claimed!${t.type === 'outpost' ? ' The outpost now sends you ' + t.res + '.' : t.type === 'stronghold' ? ' Your nearby land is safer now.' : ''}${gold ? ` +${gold} ${icon('gold')}` : ''}</p>`;
-      if (t.type === 'lair') body += `<p class="c">${t.name} waddles off in a huff. "This is not over!"</p>`;
-    } else body += `<p class="sub c">You need 2 stars to claim the land. Train up and try again.</p>`;
+      extra = `<p class="hl c">Land claimed!${t.type === 'outpost' ? ' The outpost now sends you ' + RES[t.res].name + '.' : t.type === 'stronghold' ? ' Your nearby land is safer now.' : ''}</p>` + extra;
+      if (t.type === 'lair') extra += `<p class="c">${t.name} waddles off in a huff. "This is not over!"</p>`;
+    } else extra = `<p class="sub c">You need 2 stars to claim the land. Train up and try again.</p>` + extra;
+    tutNote('raidend');
   } else {
     const per = 4 + hallLv() * 2, reward = { planks: bt.kills * per, bolts: bt.kills * per, snacks: bt.kills * per };
     S.stats.defends++; S.stats.ducks += bt.kills;
-    const got = gain(reward);
-    body = `<p class="c"><b>${stars ? 'The ducks got in a few honks.' : 'Your Yard held!'}</b></p>` + body.replace('knocked down', 'of your Yard knocked over');
-    body += `<p class="c">Ducks bonked: ${bt.kills}. Reward: ${RES_KEYS.map(k => `${icon(k)} ${fmt(got[k] || 0)}`).join(' ')}</p>`;
-    if (!stars) { S.gold += 1; body += `<p class="hl c">+1 ${icon('gold')} for keeping them out.</p>`; }
+    gotLoot = gain(reward);
+    win = !stars;
+    if (win) { gold = 1; S.gold += 1; extra += `<p class="hl c">Your Yard held! Golden Duck for keeping them out.</p>`; }
     else {
       const took = {}; for (const k of RES_KEYS) { took[k] = Math.floor(S.res[k] * .06 * stars); S.res[k] -= took[k]; }
-      body += `<p class="sub c">They waddled off with ${RES_KEYS.map(k => `${icon(k)} ${fmt(took[k])}`).join(' ')}. Everything gets fixed for free.</p>`;
+      extra += `<p class="sub c">They waddled off with ${RES_KEYS.map(k => `${icon(k)} ${fmt(took[k])}`).join(' ')}. Everything gets fixed for free.</p>`;
     }
+    extra = `<p class="c">Ducks bonked: <b>${bt.kills}</b></p>` + extra;
     S.nextRaid = Date.now() + (6 + Math.random() * 4) * 60e3;
   }
   persist();
-  const title = bt.mode === 'raid' ? (stars >= 2 ? 'Victory!' : 'Raid over') : (stars ? 'The ducks got in' : 'Ducks driven off!');
+  const title = raidMode ? (win ? 'Victory!' : 'Raid over') : (win ? 'Ducks driven off!' : 'The ducks got in');
+  const lootRow = `<div class="lootrow">${RES_KEYS.map(k => `<span>${icon(k, 26)} <b data-n="${gotLoot[k] || 0}">0</b></span>`).join('')}${gold ? `<span>${icon('gold', 26)} <b data-n="${gold}">0</b></span>` : ''}</div>`;
+  const body = `<div class="bigstars">${[0, 1, 2].map(i => `<span class="${i < stars ? 'on' : ''}">${icon('star', 54)}</span>`).join('')}</div>
+    <p class="pctbig"><b>${Math.round(bt.pct * 100)}%</b> ${raidMode ? 'knocked down' : 'of your Yard knocked over'}</p>${lootRow}${extra}`;
   openSheet(title, body, [
-    ...(bt.mode === 'raid' ? [{ label: 'The Sprawl', cls: 'main', fn: () => { closeSheet(); go('map'); } }] : []),
-    { label: 'Back to Yard', cls: bt.mode === 'raid' ? '' : 'main', fn: () => { closeSheet(); go('yard'); } },
-  ]);
+    ...(raidMode && !tutOn() ? [{ label: 'The Sprawl', cls: 'main', fn: () => { closeSheet(); go('map'); } }] : []),
+    { label: 'Back to Yard', cls: raidMode && !tutOn() ? '' : 'main', fn: () => { closeSheet(); go('yard'); } },
+  ], { cls: 'results' + (win ? '' : ' lose') });
+  if (win) setTimeout(() => sfx('cheer'), 300);
+  stars && [0, 1, 2].slice(0, stars).forEach(i => setTimeout(() => sfx('pop'), 250 + i * 400));
+  const nums = [...document.querySelectorAll('#sheet [data-n]')];
+  let k = 0;
+  const iv = setInterval(() => { k++; for (const el of nums) el.textContent = fmt(+el.dataset.n * Math.min(1, k / 25)); if (k >= 25) clearInterval(iv); else if (k % 3 === 0) sfx('coin'); }, 40);
 }
 
-function mask() {
-  const c = document.createElement('canvas'); c.width = GRID; c.height = GRID;
-  const g = c.getContext('2d');
-  for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) if (bt.mask[j * GRID + i]) { g.fillStyle = 'rgba(255,60,60,.22)'; g.fillRect(i, j, 1, 1); }
-  return c;
-}
-
+// ---- drawing ----
 function draw() {
-  drawGround();
+  drawGround(ctx && ctx.mode === 'defend' ? 'home' : 'duck');
   if (!bt) return;
-  const g = V.g, z = V.cam.z, s = T * z;
+  const g = V.g, z = V.cam.z;
   if (bt.mode === 'raid' && sel && !bt.over) {
-    if (!maskCv) maskCv = mask();
-    const [x, y] = toScreen(0, 0); g.imageSmoothingEnabled = false; g.drawImage(maskCv, x, y, GRID * s, GRID * s);
+    tileFill(maskTiles, flash > 0 ? `rgba(255,70,50,${.15 + .25 * Math.abs(Math.sin(flash * 9))})` : 'rgba(255,255,255,.11)');
   }
-  drawBuildings(bt.bs, { bars: true, extra: b => {} });
-  if (bt.focus && !bt.focus.dead) {
-    const [fx, fy] = toScreen((bt.focus.x + bt.focus.s / 2) * T, bt.focus.y * T);
-    g.fillStyle = '#1a1410'; g.fillRect(fx - 1, fy - 34 * z, 3 * z, 22 * z); g.fillStyle = '#e8402a'; g.fillRect(fx + 2 * z, fy - 34 * z + Math.sin(V.t * 8) * z, 10 * z, 7 * z);
+  const units = bt.units.filter(u => !u.dead || u.hit > 0);
+  drawScene(bt.bs, units, u => { const [x, y] = tileScreen(u.x, u.y); drawUnit(g, u, x, y, z, bt.heroId, V.t); }, { extra: (b, sx, sy) => {
+    if (b.hp < b.max && b.kind !== 'wall') {
+      const sp = buildingSprite(b.t, b.lv), w = Math.max(40, b.s * 20) * z, y = sy - (sp.ay - 6) * z - 8 * z;
+      bar(sx - w / 2, y, w, 6 * z, b.hp / b.max, bt.mode === 'raid' ? '#e8402a' : '#6ad04a');
+    }
+    if (bt.focus === b) {
+      const sp = buildingSprite(b.t, b.lv), fy = sy - (sp.ay - 6) * z - 22 * z + Math.sin(V.t * 6) * 3 * z;
+      g.fillStyle = '#20140c'; g.fillRect(sx - 1.5 * z, fy, 3 * z, 20 * z);
+      g.fillStyle = '#e8402a'; g.beginPath(); g.moveTo(sx + 1.5 * z, fy); g.lineTo(sx + 14 * z, fy + 4 * z + Math.sin(V.t * 9) * z); g.lineTo(sx + 1.5 * z, fy + 9 * z); g.closePath(); g.fill();
+    }
+  } });
+  for (const f of bt.fx) fx(g, f, z);
+  for (const p of parts) {
+    const [x, y] = tileScreen(p.x, p.y, p.h);
+    if (p.k === 'chunk') { g.save(); g.translate(x, y); g.rotate(p.rot); g.fillStyle = '#20140c'; g.fillRect(-p.s * z - 1, -p.s * z - 1, p.s * 2 * z + 2, p.s * 2 * z + 2); g.fillStyle = p.c; g.fillRect(-p.s * z, -p.s * z, p.s * 2 * z, p.s * 2 * z); g.restore(); }
+    else { g.globalAlpha = Math.max(0, p.ttl / p.max) * .55; g.fillStyle = '#d8d0c4'; g.beginPath(); g.arc(x, y, p.r * z, 0, 7); g.fill(); g.globalAlpha = 1; }
   }
-  const us = bt.units.filter(u => !u.dead || u.hit > 0).sort((a, b) => (a.fly - b.fly) || (a.y - b.y));
-  for (const u of us) { const [x, y] = toScreen(u.x * T, u.y * T); drawUnit(g, u, x, y, s, bt.heroId, V.t); }
-  for (const f of bt.fx) fx(g, f, z, s);
 }
 
-function fx(g, f, z, s) {
+function fx(g, f, z) {
   const p = 1 - f.ttl / f.max;
-  const P = (x, y) => toScreen(x * T, y * T);
+  const P = (x, y, h = 0) => tileScreen(x, y, h);
+  const ring = (x, y, r, col, w) => { const [cx, cy] = P(x, y); g.strokeStyle = col; g.lineWidth = w * z; g.beginPath(); g.ellipse(cx, cy, r * HW * 1.414 * z, r * HW * .707 * z, 0, 0, 7); g.stroke(); };
   g.globalAlpha = Math.max(0, 1 - p * .8);
   if (f.k === 'shot' || f.k === 'bullet' || f.k === 'beam' || f.k === 'paint') {
-    const [x1, y1] = P(f.x1, f.y1), [x2, y2] = P(f.x2, f.y2);
-    g.strokeStyle = f.k === 'beam' ? (p < .5 ? '#7aff8a' : '#ff5a3a') : f.k === 'paint' ? '#e86aa8' : f.c || '#fff3a0';
-    g.lineWidth = (f.k === 'beam' ? 4 : f.k === 'paint' ? 3 : 1.5) * z;
+    const h1 = f.b ? (HEAD_H[f.b.t] || 30) : (f.h1 || 12);
+    const [x1, y1] = P(f.x1, f.y1, h1), [x2, y2] = P(f.x2, f.y2, 12);
+    const col = f.k === 'beam' ? (p < .5 ? '#7aff8a' : '#ff5a3a') : f.k === 'paint' ? '#e86aa8' : f.c || '#fff3a0';
+    if (f.k === 'beam') { g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 7 * z; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
+    g.strokeStyle = col; g.lineWidth = (f.k === 'beam' ? 4 : f.k === 'paint' ? 4 : 2) * z;
     g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
-    if (f.k === 'paint') { g.fillStyle = '#e86aa8'; g.beginPath(); g.arc(x2, y2, 4 * z, 0, 7); g.fill(); }
+    if (f.k !== 'shot') { g.fillStyle = col; g.beginPath(); g.arc(x2, y2, (f.k === 'bullet' ? 2.5 : 5) * z, 0, 7); g.fill(); }
   } else if (f.k === 'clap' || f.k === 'honk') {
-    const [x, y] = P(f.x2, f.y2); g.strokeStyle = f.k === 'clap' ? '#9ac0ff' : '#c08aff'; g.lineWidth = 3 * z;
-    g.beginPath(); g.arc(x, y, (f.r || 1) * s * (.3 + p * .7), 0, 7); g.stroke();
+    ring(f.x2, f.y2, Math.max(.6, f.r || 1) * (.3 + p * .9), f.k === 'clap' ? '#bcd4ff' : '#d0a0ff', 4);
+    ring(f.x2, f.y2, Math.max(.6, f.r || 1) * (.15 + p * .6), '#ffffff', 2);
   } else if (f.k === 'boom') {
-    const [x, y] = P(f.x, f.y); g.fillStyle = p < .3 ? '#fff4b0' : '#ff8a3a';
-    g.beginPath(); g.arc(x, y, f.r * s * (.4 + p), 0, 7); g.fill();
+    const [x, y] = P(f.x, f.y, 10), r = f.r * HW * z * (.5 + p);
+    g.fillStyle = p < .25 ? '#fffbe0' : p < .5 ? '#ffd04a' : '#ff7a3a';
+    g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
   } else if (f.k === 'spark') {
-    const [x, y] = P(f.x, f.y); g.fillStyle = '#fff'; g.fillRect(x - 2 * z, y - 2 * z, 4 * z, 4 * z);
+    const [x, y] = P(f.x, f.y, 12); g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 3 * z * (1 - p) + 1, 0, 7); g.fill();
   } else if (f.k === 'poof') {
-    const [x, y] = P(f.x, f.y); g.fillStyle = f.c; for (let i = 0; i < 5; i++) g.fillRect(x + Math.cos(i * 1.3) * p * 14 * z - 2 * z, y - 8 * z + Math.sin(i * 1.3) * p * 10 * z, 4 * z, 4 * z);
+    const [x, y] = P(f.x, f.y, 8); g.fillStyle = f.c;
+    for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(x + Math.cos(i * 1.05) * p * 16 * z, y + Math.sin(i * 1.05) * p * 9 * z - p * 8 * z, (4 - p * 3) * z, 0, 7); g.fill(); }
   } else if (f.k === 'ring') {
-    const [x, y] = P(f.x, f.y); g.strokeStyle = f.c; g.lineWidth = 4 * z; g.beginPath(); g.arc(x, y, f.r * s * p, 0, 7); g.stroke();
+    ring(f.x, f.y, f.r * p, f.c, 5);
   }
   g.globalAlpha = 1;
 }
+

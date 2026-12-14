@@ -47,13 +47,16 @@ export function makeCamp(L, kind = 'camp', seed = 1, res = 'planks') {
 
   // Fences: a ring around the core from level 3, a bigger one from level 7.
   const fenceLv = Math.min(6, Math.max(1, lv - 1));
-  const box = (x0, y0, x1, y1) => {
-    for (let x = x0; x <= x1; x++) for (const y of [y0, y1]) fence(x, y);
-    for (let y = y0 + 1; y < y1; y++) for (const x of [x0, x1]) fence(x, y);
+  // gap: leave every nth fence out, so early camps have ways in.
+  const box = (x0, y0, x1, y1, gap = 0) => {
+    let n = 0;
+    const f = (x, y) => { n++; if (!gap || n % gap) fence(x, y); };
+    for (let x = x0; x <= x1; x++) for (const y of [y0, y1]) f(x, y);
+    for (let y = y0 + 1; y < y1; y++) for (const x of [x0, x1]) f(x, y);
   };
   const fence = (x, y) => { if (x >= 1 && y >= 1 && x < N - 1 && y < N - 1 && !occ[y * N + x]) put('fence', fenceLv, x, y); };
-  if (L >= 3) box(C - 4, C - 4, C + 3, C + 3);
-  if (L >= 7) box(C - 8, C - 8, C + 7, C + 7);
+  if (L >= 3) box(C - 4, C - 4, C + 3, C + 3, L === 3 ? 4 : L === 4 ? 7 : 0);
+  if (L >= 7) box(C - 8, C - 8, C + 7, C + 7, L < 9 ? 6 : 0);
 
   // Loot: a quarter in the core, the rest spread over resource buildings.
   const mul = kind === 'lair' ? 3 : kind === 'outpost' ? 1.5 : 1;

@@ -1,8 +1,8 @@
 // Save data (localStorage) and the Yard's clock: production, builds and training use real time,
 // so things keep going while the game is closed.
-import { B, U, RES_KEYS, BUILDERS, cost, buildTime } from './data.js';
+import { B, U, RES_KEYS, BUILDERS, FREE_FINISH, DECO, GRID, cost, buildTime } from './data.js';
 import { makeWorld, landBonus, retakeRoll } from './world.js';
-import { hash } from './rng.js';
+import { hash, rng } from './rng.js';
 
 const KEY = 'dr2-save-v1';
 let nextId = 1;
@@ -12,14 +12,16 @@ function fresh() {
   const yard = [
     { t: 'hall', lv: 1, x: 10, y: 10 }, { t: 'lumber', lv: 1, x: 5, y: 6 }, { t: 'bbq', lv: 1, x: 16, y: 6 },
     { t: 'scrap', lv: 1, x: 5, y: 16 }, { t: 'lawn', lv: 1, x: 15, y: 16 }, { t: 'bunk', lv: 1, x: 10, y: 17 },
-    { t: 'maptable', lv: 1, x: 17, y: 11 }, { t: 'gerald', lv: 1, x: 7, y: 11 }, { t: 'gerald', lv: 1, x: 11, y: 6 },
+    { t: 'maptable', lv: 1, x: 17, y: 11 }, { t: 'gerald', lv: 1, x: 7, y: 11 },
   ].map(e => ({ ...e, id: nextId++, buf: 0, last: now }));
+  const lumber = yard.find(e => e.t === 'lumber'); lumber.buf = 150;
+  addDeco(yard, (Math.random() * 1e9) >>> 0, 14);
   return {
     v: 1, res: { planks: 600, bolts: 450, snacks: 400 }, gold: 5, yard, nextId,
     crew: { hooper: 10, sniper: 4 }, queue: [], hero: 'dacius',
     world: { seed: (Math.random() * 1e9) >>> 0, owned: { '0,0': now } },
     nextRaid: now + 4 * 60e3, nextRetake: now + 10 * 60e3, log: [],
-    stats: { raids: 0, wins: 0, stars: 0, ducks: 0, defends: 0 }, intro: false, sound: true, last: now,
+    stats: { raids: 0, wins: 0, stars: 0, ducks: 0, defends: 0, cleared: 0 }, intro: false, tut: 0, decoDone: 1, sound: true, last: now,
   };
 }
 
@@ -30,10 +32,42 @@ export function getWorld() { if (!world) world = makeWorld(S.world.seed); return
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
-    if (s && s.v === 1) { const f = fresh(); for (const k in f) if (s[k] === undefined) s[k] = f[k]; nextId = s.nextId || 1000; return s; }
+    if (s && s.v === 1) {
+      const old = s.tut === undefined;
+      const f = fresh(); for (const k in f) if (s[k] === undefined) s[k] = f[k];
+      nextId = s.nextId || 1000;
+      if (old) s.tut = (s.stats.raids > 0 || s.intro) ? 99 : 0;
+      if (!s.decoDone) { addDeco(s.yard, s.world.seed, 12); s.decoDone = 1; }
+      return s;
+    }
   } catch (e) { /* bad save: start fresh */ }
   return fresh();
 }
+// Scatter rocks, trees and bushes on free ground.
+function addDeco(yard, seed, n) {
+  const r = rng(seed), occ = new Uint8Array(GRID * GRID);
+  for (const e of yard) { const s = B[e.t].size; for (let j = e.y - 1; j < e.y + s + 1; j++) for (let i = e.x - 1; i < e.x + s + 1; i++) if (i >= 0 && j >= 0 && i < GRID && j < GRID) occ[j * GRID + i] = 1; }
+  for (let k = 0, placed = 0; k < 400 && placed < n; k++) {
+    const t = DECO[Math.floor(r() * DECO.length)], s = B[t].size, x = 1 + Math.floor(r() * (GRID - 1 - s)), y = 1 + Math.floor(r() * (GRID - 1 - s));
+    let ok = true;
+    for (let j = y; j < y + s && ok; j++) for (let i = x; i < x + s; i++) if (occ[j * GRID + i]) { ok = false; break; }
+    if (!ok) continue;
+    for (let j = y - 1; j < y + s + 1; j++) for (let i = x - 1; i < x + s + 1; i++) if (i >= 0 && j >= 0 && i < GRID && j < GRID) occ[j * GRID + i] = 1;
+    yard.push({ id: nextId++, t, lv: 1, x, y, buf: 0, last: Date.now() }); placed++;
+  }
+}
+export function clearDeco(e) {
+  const d = B[e.t];
+  if (d.kind !== 'deco' || !afford(d.clear)) return null;
+  pay(d.clear);
+  S.yard.splice(S.yard.indexOf(e), 1);
+  S.stats.cleared = (S.stats.cleared || 0) + 1;
+  const out = { gold: Math.random() < .3 ? 1 + (Math.random() < .25 ? 1 : 0) : 0, got: d.back ? gain(d.back) : {} };
+  S.gold += out.gold;
+  return out;
+}
+export const isDeco = e => B[e.t].kind === 'deco';
+
 export function persist() { S.nextId = nextId; S.last = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage full or blocked */ } }
 export function reset() { localStorage.removeItem(KEY); S = fresh(); world = null; persist(); }
 export const newId = () => nextId++;
@@ -56,13 +90,14 @@ export function crewUsed(withQueue = true) {
   return n;
 }
 export const busy = () => S.yard.filter(e => e.up).length;
+export const buildings = () => S.yard.filter(e => B[e.t].kind !== 'deco');
 export const bonus = () => landBonus(getWorld(), S.world.owned, lvOf('maptable') || 1);
 
 export function afford(c) { for (const k in c) if ((S.res[k] || 0) < c[k]) return false; return true; }
 export function pay(c) { for (const k in c) S.res[k] -= c[k]; }
 export function gain(c) {
   const cap = capOf(), got = {};
-  for (const k of RES_KEYS) if (c[k]) { const before = S.res[k]; S.res[k] = Math.min(cap, S.res[k] + c[k]); got[k] = Math.round(S.res[k] - before); }
+  for (const k of RES_KEYS) if (c[k]) { const before = S.res[k]; S.res[k] = Math.max(before, Math.min(cap, before + c[k])); got[k] = Math.round(S.res[k] - before); }
   return got;
 }
 
@@ -91,7 +126,7 @@ export function rush(e) {
   if (S.gold < n) return false;
   S.gold -= n; e.lv = e.up.to; delete e.up; delete e.fresh; return true;
 }
-export const rushCost = e => e.up ? Math.max(1, Math.ceil((e.up.end - Date.now()) / 60e3)) : 0;
+export const rushCost = e => { if (!e.up) return 0; const left = (e.up.end - Date.now()) / 1000; return left <= FREE_FINISH ? 0 : Math.max(1, Math.ceil(left / 60)); };
 
 export function train(u) {
   const d = U[u];

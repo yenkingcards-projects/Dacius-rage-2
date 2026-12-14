@@ -28,6 +28,13 @@ const SFX = {
   rally: () => tone(740, .08, 'triangle', .05),
   win: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, .15, 'square', .05), i * 120)),
   lose: () => [392, 330, 262].forEach((f, i) => setTimeout(() => tone(f, .2, 'triangle', .05), i * 160)),
+  star: () => [784, 988, 1318].forEach((f, i) => setTimeout(() => tone(f, .12, 'square', .045), i * 70)),
+  cheer: () => [523, 659, 784, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, .12, 'triangle', .05), i * 90)),
+  thud: () => { tone(90, .18, 'sine', .12, .5); tone(160, .08, 'square', .03, .5); },
+  whoosh: () => tone(300, .18, 'sawtooth', .02, 3),
+  clear: () => { tone(200, .1, 'sawtooth', .04, .6); setTimeout(() => tone(700, .12, 'triangle', .04, 1.4), 90); },
+  pop: () => tone(900, .05, 'sine', .06, .5),
+  coins: () => [1046, 1318, 1568].forEach((f, i) => setTimeout(() => tone(f, .06, 'square', .03), i * 50)),
   alarm: () => { tone(600, .15, 'square', .04); setTimeout(() => tone(450, .15, 'square', .04), 170); },
 };
 export function sfx(n) { const now = performance.now(); if (last[n] && now - last[n] < 45) return; last[n] = now; (SFX[n] || SFX.tap)(); }

@@ -19,7 +19,7 @@ export class Battle {
     this.r = rng(o.seed || 1);
     this.mode = o.mode || 'raid';
     this.t = 0; this.limit = o.limit || RAID_TIME;
-    this.bs = o.layout.map((e, i) => {
+    this.bs = o.layout.filter(e => B[e.t].kind !== 'deco').map((e, i) => {
       const d = B[e.t], hp = Math.round(d.hp(e.lv));
       return { i, t: e.t, lv: e.lv, x: e.x, y: e.y, s: d.size, hp, max: hp, kind: d.kind,
         def: d.def && !(e.t === 'hall' && this.mode !== 'defend') ? { ...d.def, dmg: d.def.dmg(e.lv) } : null, cd: 0, stun: 0, off: 0, loot: e.loot || null, dead: false, aim: null, flash: 0 };
@@ -39,7 +39,7 @@ export class Battle {
     this.fx = []; this.loot = { planks: 0, bolts: 0, snacks: 0 };
     this.over = false; this.stars = 0; this.pct = 0; this.kills = 0; this.lost = {};
     this.powerCd = 0; this.buff = 0; this.focus = null; this.used = {};
-    this.sounds = [];
+    this.sounds = []; this.ev = [];
   }
 
   canDeploy(x, y) {
@@ -69,7 +69,7 @@ export class Battle {
     else if (side === 'crew') { d = U[type]; m = 1 + .12 * (this.lawn - 1); }
     else { d = DUCKS[type]; m = this.duckMul; }
     return { type, side, x, y, hp: d.hp * m, max: d.hp * m, dmg: d.dmg * m, rate: d.rate, range: d.range, spd: d.spd,
-      fly: !!d.fly, wall: d.wall || 1, pref: d.pref || null, cd: 0, tgt: null, slow: 0, stun: 0, shield: 0,
+      fly: !!d.fly, wall: d.wall || 1, pref: d.pref || null, boom: d.boom || 0, cd: 0, tgt: null, slow: 0, stun: 0, shield: 0,
       ox: (r() - .5) * .5, oy: (r() - .5) * .5, dead: false, hero: type === 'hero', face: 1, walk: 0, hit: 0 };
   }
 
@@ -100,18 +100,34 @@ export class Battle {
     if (this.buff > 0) this.buff -= DT;
     if (this.powerCd > 0) this.powerCd -= DT;
     while (this.waves.length && this.waves[0].at <= this.t) { const w = this.waves.shift(); this.units.push(this.mk(w.type, w.x, w.y, 'duck')); }
-    for (const b of this.bs) if (b.def && !b.dead) this.upDef(b);
+    for (const b of this.bs) { if (b.flash > 0) b.flash -= DT; if (b.def && !b.dead) this.upDef(b); }
     for (const u of this.units) if (!u.dead) this.upUnit(u);
+    this.spread();
     if (this.units.length > 60) this.units = this.units.filter(u => !u.dead || u.hit > 0);
     for (const f of this.fx) f.ttl -= DT;
     this.fx = this.fx.filter(f => f.ttl > 0);
     this.check();
   }
 
+  // Keep walkers from stacking on one spot.
+  spread() {
+    const us = this.units, n = us.length;
+    for (let i = 0; i < n; i++) {
+      const a = us[i]; if (a.dead || a.fly) continue;
+      for (let j = i + 1; j < n; j++) {
+        const b = us[j]; if (b.dead || b.fly || b.side !== a.side) continue;
+        const dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy;
+        if (d2 < .16 && d2 > 1e-6) { const d = Math.sqrt(d2), p = (.4 - d) * .2 / d; a.x -= dx * p; a.y -= dy * p; b.x += dx * p; b.y += dy * p; }
+      }
+    }
+  }
+
   check() {
     const dead = this.counted.filter(b => b.dead).length;
     this.pct = dead / Math.max(1, this.counted.length);
+    const was = this.stars;
     this.stars = (this.pct >= .5 ? 1 : 0) + (this.core && this.core.dead ? 1 : 0) + (this.pct >= 1 ? 1 : 0);
+    if (this.stars > was) { this.ev.push({ k: 'star', n: this.stars }); this.sounds.push('star'); }
     const alive = this.units.some(u => !u.dead && (this.mode === 'raid' ? u.side === 'crew' : u.side === 'duck'));
     const more = this.mode === 'raid' ? this.left() > 0 : this.waves.length > 0;
     if (this.t >= this.limit || this.pct >= 1 || (!alive && !more && (this.mode === 'defend' || this.t > 1))) this.end();
@@ -119,6 +135,16 @@ export class Battle {
   end() { if (!this.over) { this.over = true; this.sounds.push(this.stars ? 'win' : 'lose'); } }
 
   pick(u) {
+    if (u.pref === 'wall') {
+      const c = this.core && !this.core.dead ? this.core : null;
+      let best = null, bd = 1e9;
+      for (const b of this.bs) {
+        if (b.dead || b.kind !== 'wall') continue;
+        const d = rectDist(u.x, u.y, b) + (c ? .6 * rectDist(b.x + .5, b.y + .5, c) : 0);
+        if (d < bd) { bd = d; best = b; }
+      }
+      if (best) return best;
+    }
     let list = this.bs.filter(b => !b.dead && b.kind !== 'wall');
     if (u.pref === 'def') { const d = list.filter(b => b.def); if (d.length) list = d; }
     let best = null, bd = 1e9;
@@ -211,11 +237,22 @@ export class Battle {
     if (Math.abs(cx - u.x) > .05) u.face = cx > u.x ? 1 : -1;
     if (u.cd > 0) return;
     u.cd = u.rate;
+    if (u.boom) return this.pop(u);
     const dmg = u.dmg * (u.side === 'crew' && this.buff > 0 ? 2 : 1) * (b.kind === 'wall' ? u.wall : 1);
     const px = Math.max(b.x, Math.min(b.x + b.s, u.x)), py = Math.max(b.y, Math.min(b.y + b.s, u.y));
-    if (u.range > 1.5) this.fx.push({ k: 'shot', x1: u.x, y1: u.y - .3, x2: px, y2: py, ttl: .12, max: .12, c: u.side === 'crew' ? '#fff3a0' : '#ffb070' });
+    if (u.range > 1.5) this.fx.push({ k: 'shot', x1: u.x, y1: u.y, h1: 14, x2: px, y2: py, ttl: .12, max: .12, c: u.side === 'crew' ? '#fff3a0' : '#ffb070' });
     else this.fx.push({ k: 'spark', x: px, y: py, ttl: .15, max: .15 });
     this.hit(b, dmg);
+  }
+
+  // Gear Bot: blows up, big damage to fences around it, some to buildings.
+  pop(u) {
+    for (const b of this.bs) if (!b.dead && rectDist(u.x, u.y, b) <= u.boom) this.hit(b, u.dmg * (b.kind === 'wall' ? u.wall : 1));
+    u.hp = 0; u.dead = true; u.hit = .4;
+    this.lost[u.type] = (this.lost[u.type] || 0) + 1;
+    this.fx.push({ k: 'boom', x: u.x, y: u.y, r: u.boom, ttl: .45, max: .45 });
+    this.ev.push({ k: 'boom', x: u.x, y: u.y, n: 6 });
+    this.sounds.push('boom');
   }
 
   hit(b, d) {
@@ -227,12 +264,12 @@ export class Battle {
       b.hp = 0; b.dead = true; this.ver++;
       if (this.focus === b) this.focus = null;
       this.fx.push({ k: 'boom', x: b.x + b.s / 2, y: b.y + b.s / 2, r: b.s * .7, ttl: .5, max: .5 });
+      this.ev.push({ k: 'down', b });
       this.sounds.push(b.kind === 'wall' ? 'crack' : 'boom');
     }
   }
 
   upDef(b) {
-    if (b.flash > 0) b.flash -= DT;
     if (b.cd > 0) b.cd -= DT;
     if (b.stun > 0) { b.stun -= DT; return; }
     if (b.off > 0) { b.off -= DT; return; }
@@ -247,7 +284,7 @@ export class Battle {
     b.aim = best ? Math.atan2(best.y - cy, best.x - cx) : b.aim;
     if (!best) return;
     b.cd = D.rate;
-    this.fx.push({ k: D.shot, x1: cx, y1: cy - .4, x2: best.x, y2: best.y, ttl: D.shot === 'bullet' ? .06 : .25, max: D.shot === 'bullet' ? .06 : .25, r: D.splash || 0 });
+    this.fx.push({ k: D.shot, x1: cx, y1: cy, b, x2: best.x, y2: best.y, ttl: D.shot === 'bullet' ? .06 : .25, max: D.shot === 'bullet' ? .06 : .25, r: D.splash || 0 });
     if (D.splash) { for (const u of this.units) if (!u.dead && (u.fly ? D.air : D.ground) && Math.hypot(u.x - best.x, u.y - best.y) <= D.splash) this.hurt(u, D.dmg, D); }
     else this.hurt(best, D.dmg, D);
     if (D.shot !== 'bullet' || this.r() < .2) this.sounds.push(D.shot);

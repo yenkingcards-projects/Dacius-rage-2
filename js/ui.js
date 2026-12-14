@@ -1,5 +1,5 @@
-// DOM helpers: HUD, sheets (pop-up panels), toasts, floating text.
-import { RES_KEYS } from './data.js';
+// DOM helpers: HUD, sheets (pop-up panels), toasts, floating text, flying loot, banners.
+import { RES_KEYS, BUILDERS } from './data.js';
 import { icon } from './art.js';
 import { S } from './save.js';
 
@@ -8,20 +8,23 @@ export const fmt = n => { n = Math.floor(n); return n >= 1e6 ? (n / 1e6).toFixed
 export const time = s => { s = Math.max(0, Math.ceil(s)); return s >= 3600 ? Math.floor(s / 3600) + 'h ' + Math.floor(s % 3600 / 60) + 'm' : s >= 60 ? Math.floor(s / 60) + 'm ' + (s % 60) + 's' : s + 's'; };
 
 export function costHtml(c, have = S.res) {
-  return Object.entries(c).map(([k, v]) => `<span class="cost ${(have[k] || 0) < v ? 'short' : ''}">${icon(k)}${fmt(v)}</span>`).join(' ') || '<span class="cost">free</span>';
+  return Object.entries(c).map(([k, v]) => `<span class="cost ${(have[k] || 0) < v ? 'short' : ''}">${icon(k)} ${fmt(v)}</span>`).join(' ') || '<span class="cost">free</span>';
 }
 
-let acts = [];
+let acts = [], onClose = null;
 export function openSheet(title, body, actions = [], opts = {}) {
-  acts = actions;
+  acts = actions; onClose = opts.onClose || null;
   const el = $('#sheet');
-  el.className = 'sheet' + (opts.wide ? ' wide' : '');
-  el.innerHTML = `<div class="card"><div class="head"><b>${title}</b><button class="x" data-a="x">Close</button></div>
+  el.className = 'sheet' + (opts.wide ? ' wide' : '') + (opts.cls ? ' ' + opts.cls : '');
+  el.innerHTML = `<div class="card"><div class="head"><b>${title}</b><button class="x" data-a="x" aria-label="Close">✕</button></div>
     <div class="body">${body}</div>
     ${actions.length ? `<div class="acts">${actions.map((a, i) => `<button data-a="${i}" class="${a.cls || ''}" ${a.off ? 'disabled' : ''}>${a.label}</button>`).join('')}</div>` : ''}</div>`;
   $('#shade').classList.remove('hidden');
 }
-export function closeSheet() { $('#sheet').className = 'sheet hidden'; $('#shade').classList.add('hidden'); acts = []; }
+export function closeSheet() {
+  $('#sheet').className = 'sheet hidden'; $('#shade').classList.add('hidden'); acts = [];
+  const f = onClose; onClose = null; if (f) f();
+}
 export const sheetOpen = () => !$('#sheet').classList.contains('hidden');
 export function initSheet(onAny) {
   $('#sheet').addEventListener('click', e => {
@@ -32,34 +35,72 @@ export function initSheet(onAny) {
     if (a.startsWith('p:')) return pick && pick(a.slice(2));
     const act = acts[+a]; if (act && act.fn) act.fn();
   });
-  $('#shade').addEventListener('click', () => closeSheet());
+  $('#shade').addEventListener('click', () => { if (!$('#sheet').classList.contains('results')) closeSheet(); });
 }
 let pick = null;
 export const onPick = f => { pick = f; };
 
 export function toast(msg, cls = '') {
   const t = document.createElement('div'); t.className = 'toast ' + cls; t.innerHTML = msg;
-  $('#toasts').appendChild(t);
+  const box = $('#toasts');
+  while (box.children.length > 2) box.firstChild.remove();
+  box.appendChild(t);
   setTimeout(() => t.classList.add('out'), 2600); setTimeout(() => t.remove(), 3100);
 }
-export function floatText(x, y, html) {
+export function floatText(x, y, html, col) {
   const t = document.createElement('div'); t.className = 'float'; t.innerHTML = html;
-  t.style.left = x + 'px'; t.style.top = y + 'px';
+  t.style.left = x + 'px'; t.style.top = y + 'px'; if (col) t.style.color = col;
   document.body.appendChild(t); setTimeout(() => t.remove(), 1100);
 }
+// Little icons that fly from a screen point into a HUD element, then bump it.
+export function flyTo(x, y, name, target, n = 5) {
+  const el = typeof target === 'string' ? $(target) : target;
+  if (!el) return;
+  const r = el.getBoundingClientRect(), tx = r.left + r.width - 14, ty = r.top + r.height / 2;
+  for (let i = 0; i < n; i++) {
+    const d = document.createElement('div');
+    d.innerHTML = icon(name, 22); d.style.cssText = `position:fixed;left:0;top:0;z-index:12;pointer-events:none;`;
+    document.body.appendChild(d);
+    if (!d.animate) { d.remove(); continue; }
+    const sx = x + (Math.random() - .5) * 40, sy = y + (Math.random() - .5) * 24, mx = sx + (Math.random() - .5) * 60, my = sy - 40 - Math.random() * 40;
+    const a = d.animate([
+      { transform: `translate(${sx - 11}px,${sy - 11}px) scale(.4)`, opacity: .4 },
+      { transform: `translate(${mx - 11}px,${my - 11}px) scale(1.2)`, opacity: 1, offset: .3 },
+      { transform: `translate(${tx - 11}px,${ty - 11}px) scale(.8)`, opacity: 1 },
+    ], { duration: 650 + i * 60, easing: 'cubic-bezier(.5,0,.6,1)' });
+    a.onfinish = () => { d.remove(); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); };
+  }
+}
+export function banner(html) {
+  const old = $('#banner'); if (old) old.remove();
+  const b = document.createElement('div'); b.id = 'banner'; b.className = 't'; b.innerHTML = html;
+  document.body.appendChild(b); setTimeout(() => b.remove(), 1700);
+}
 
-export function hud(cap, used, room) {
+// Top HUD in the Yard (and on the map): level and builders on the left, resource bars on the right.
+export function hud(cap, used, room, busy, hallLv, land) {
   const h = $('#hud');
   if (!h.dataset.ready) {
-    h.innerHTML = RES_KEYS.map(k => `<div class="pill" id="r-${k}">${icon(k)}<span></span><i></i></div>`).join('') +
-      `<div class="pill gold">${icon('gold')}<span id="r-gold"></span></div><div class="pill">${icon('crew')}<span id="r-crew"></span></div>`;
+    h.innerHTML = `<div class="col"><div class="lvl"><div class="badge t" id="h-lv"></div><div><b class="t">Rage Hall</b><small id="h-land"></small></div></div>
+        <div class="chip">${icon('hammer', 18)}<b class="t" id="h-bld"></b></div></div>
+      <div class="col r">${RES_KEYS.map(k => `<div class="res" id="res-${k}"><i></i><span class="t"></span><em></em>${icon(k, 32)}</div>`).join('')}
+        <div class="res" id="res-gold"><i style="background:#f2c03a;width:100%;opacity:.25"></i><span class="t"></span>${icon('gold', 32)}</div>
+        <div class="res" id="res-crew"><i style="background:#3a7ae0"></i><span class="t"></span>${icon('crew', 32)}</div></div>`;
     h.dataset.ready = 1;
   }
+  const COL = { planks: '#c8783a', bolts: '#7a92b0', snacks: '#e0a020' };
   for (const k of RES_KEYS) {
-    const p = $('#r-' + k);
+    const p = $('#res-' + k), f = Math.min(1, S.res[k] / cap);
     p.querySelector('span').textContent = fmt(S.res[k]);
-    p.querySelector('i').style.width = Math.min(100, S.res[k] / cap * 100) + '%';
+    p.querySelector('em').textContent = 'max ' + fmt(cap);
+    const i = p.querySelector('i'); i.style.width = f * 100 + '%'; i.style.background = COL[k];
+    p.classList.toggle('full', f >= .999);
   }
-  $('#r-gold').textContent = S.gold;
-  $('#r-crew').textContent = used + '/' + room;
+  $('#res-gold span').textContent = S.gold;
+  $('#res-crew span').textContent = used + '/' + room;
+  $('#res-crew i').style.width = Math.min(100, used / room * 100) + '%';
+  $('#h-lv').textContent = hallLv;
+  $('#h-land').textContent = 'Land ' + land;
+  $('#h-bld').textContent = (BUILDERS - busy) + '/' + BUILDERS + ' builders free';
 }
+export const showHud = on => $('#hud').classList.toggle('hidden', !on);

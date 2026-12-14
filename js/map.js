@@ -14,15 +14,15 @@ let go = null, sel = null;
 export const sprawl = { enter, exit, draw, tap };
 
 function enter(nav) {
-  go = nav; sel = null;
+  go = nav; sel = null; V.iso = false;
   const ext = HS * 1.5 * WORLD_R + HS * 2;
   V.zmin = Math.min(.5, Math.min(V.W, V.H) / (ext * 2)); V.zmax = 2;
   V.cam.z = Math.max(V.zmin, Math.min(1.2, Math.min(V.W, V.H) / (HS * 12)));
   V.cam.x = 0; V.cam.y = 0;
   V.bounds = { x0: -ext, y0: -ext, x1: ext, y1: ext };
   const b = bonus();
-  $('#bar').innerHTML = `<button data-y="yard" class="main">${icon('home', 22)}<span>Back to Yard</span></button>
-    <div class="maptip">Land ${b.land} · production +${Math.round(b.prod * 100)}%<br><small>Raid a glowing hex. 2+ stars claims it.</small></div>`;
+  $('#bar').innerHTML = `<button data-y="yard" class="rb home t">${icon('home', 36)}Home</button>
+    <div class="maptip">Land ${b.land} · production +${Math.round(b.prod * 100)}%<br><small>Raid a glowing hex. 2 stars claims it.</small></div>`;
   $('#bar').classList.remove('hidden');
 }
 function exit() {}
@@ -80,6 +80,15 @@ function tap(wx, wy) {
   const W = getWorld(), k = key(...best), t = W.get(k);
   if (!t) { sel = null; return; }
   sel = k; sfx('tap'); info(t);
+}
+
+// Screen point of the easiest hex to raid (for Queen L's arrow).
+export function tutHex() {
+  const W = getWorld(), owned = S.world.owned;
+  const t = [...W.values()].filter(t => canRaid(W, owned, t.q, t.r)).sort((a, b) => a.L - b.L)[0];
+  if (!t) return null;
+  const [x, y] = toScreen(...center(t.q, t.r));
+  return [x, y - HS * V.cam.z * .5];
 }
 
 export function campFor(t) { return makeCamp(t.L, t.type === 'home' ? 'camp' : t.type, t.seed, t.res || 'planks'); }

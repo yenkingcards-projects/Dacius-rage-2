@@ -5,6 +5,7 @@ export const GRID = 24;
 export const RAID_TIME = 150;
 export const POWER_CD = 20;
 export const BUILDERS = 2;
+export const FREE_FINISH = 30; // timers with this many seconds or less left finish for free
 
 export const RES = {
   planks: { name: 'Planks', color: '#d2914e' },
@@ -53,8 +54,15 @@ export const B = {
   throne:   { name: 'Duck Throne', kind: 'boss', size: 4, max: 6, hp: lv => 4200 * sc(lv, .6), noBuild: 1,
               def: { range: 6.5, rate: 1.5, dmg: lv => 70 * sc(lv, .5), splash: 1.8, air: 1, ground: 1, shot: 'honk' },
               desc: 'A big honking throne. Knock it over to free the lair.' },
+  // Things growing in your Yard. Clear them for room (and sometimes a Golden Duck).
+  rock:     { name: 'Big Rock', kind: 'deco', size: 2, max: 1, hp: () => 1, noBuild: 1, clear: { snacks: 60 }, desc: 'A boulder. Your crew can roll it away.' },
+  tree:     { name: 'Old Oak', kind: 'deco', size: 2, max: 1, hp: () => 1, noBuild: 1, clear: { snacks: 40 }, back: { planks: 120 }, desc: 'Chop it down for Planks.' },
+  bush:     { name: 'Berry Bush', kind: 'deco', size: 1, max: 1, hp: () => 1, noBuild: 1, clear: { snacks: 15 }, back: { snacks: 30 }, desc: 'Full of berries. Clear it for a snack.' },
+  stump:    { name: 'Stump', kind: 'deco', size: 1, max: 1, hp: () => 1, noBuild: 1, clear: { snacks: 20 }, desc: 'In the way. Dig it out.' },
 };
+export const DECO = ['rock', 'tree', 'bush', 'stump'];
 export const BUILD_ORDER = ['lumber', 'scrap', 'bbq', 'shed', 'lawn', 'bunk', 'maptable', 'gerald', 'clap', 'laser', 'paint', 'fence'];
+export const SHOP_TABS = { res: { name: 'Resources', list: ['lumber', 'scrap', 'bbq', 'shed'] }, army: { name: 'Army', list: ['lawn', 'bunk', 'maptable'] }, def: { name: 'Defense', list: ['gerald', 'clap', 'laser', 'paint', 'fence'] } };
 
 export function cost(type, lv) {
   const b = B[type], m = Math.pow(b.grow, lv - 1), o = {};
@@ -67,11 +75,11 @@ export const buildTime = (type, lv) => Math.round(B[type].t * lv * lv);
 export const U = {
   hooper:  { name: 'Hooper', hp: 70, dmg: 9, rate: .7, range: .6, spd: 2.2, house: 1, cost: 20, time: 2, lawn: 1, desc: 'Quick hoop shoes. Cheap and fast.' },
   sniper:  { name: 'Cat Sniper', hp: 50, dmg: 16, rate: 1.1, range: 3.5, spd: 1.7, house: 2, cost: 45, time: 3, lawn: 1, desc: 'Shoots from far away. Fragile.' },
-  bruiser: { name: 'Bruiser', hp: 320, dmg: 22, rate: 1.1, range: .6, spd: 1.2, house: 4, cost: 100, time: 6, lawn: 2, wall: 4, desc: 'Big and tough. Smashes fences 4x faster.' },
-  monarch: { name: 'Monarch', hp: 110, dmg: 14, rate: .9, range: 1.2, spd: 2, house: 3, cost: 85, time: 5, lawn: 3, fly: 1, desc: 'Butterfly flyer. Floats right over fences.' },
-  gearbot: { name: 'Gear Bot', hp: 230, dmg: 30, rate: 1.2, range: .7, spd: 1.4, house: 4, cost: 120, time: 6, lawn: 4, pref: 'def', desc: 'Goes for defenses first.' },
+  gearbot: { name: 'Gear Bot', hp: 60, dmg: 30, rate: 1, range: .7, spd: 2.6, house: 2, cost: 50, time: 4, lawn: 2, pref: 'wall', boom: 1.5, wall: 20, desc: 'Runs at the nearest fence and pops, blasting a hole for everyone else.' },
+  bruiser: { name: 'Bruiser', hp: 420, dmg: 22, rate: 1.1, range: .6, spd: 1.2, house: 4, cost: 100, time: 6, lawn: 3, wall: 2, pref: 'def', desc: 'Big and tough. Walks straight at defenses and soaks up the hits.' },
+  monarch: { name: 'Monarch', hp: 110, dmg: 14, rate: .9, range: 1.2, spd: 2, house: 3, cost: 85, time: 5, lawn: 4, fly: 1, desc: 'Butterfly flyer. Floats right over fences.' },
 };
-export const UNIT_ORDER = ['hooper', 'sniper', 'bruiser', 'monarch', 'gearbot'];
+export const UNIT_ORDER = ['hooper', 'sniper', 'gearbot', 'bruiser', 'monarch'];
 
 // Ducks that raid your Yard.
 export const DUCKS = {
