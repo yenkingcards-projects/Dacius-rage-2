@@ -74,7 +74,7 @@ export function storyMenu() {
   if (!c) return openSheet('The End?', '<p>You beat the Duck Emperor. The Sprawl is yours... for now.</p>', [{ label: 'Watch the ending', cls: 'main', fn: () => { closeSheet(); play(ENDING); } }]);
   if (!s.seen[s.ch]) { s.seen[s.ch] = 1; persist(); return play(c.scene, storyMenu); }
   const [a, b] = c.prog(), ok = c.done();
-  const past = CHAPTERS.slice(0, s.ch).map((x, i) => `<button class="ucard" data-a="p:replay:${i}"><div><b>Chapter ${i + 1}: ${x.title}</b><br><small>Done. Tap to watch again.</small></div><div class="r">${icon('star', 22)}</div></button>`).join('');
+  const past = CHAPTERS.slice(0, s.ch).map((x, i) => `<button class="ucard" data-a="p:replay:${i}"><div><b>Chapter ${i + 1}: ${x.title}</b><br><small>Done. Tap to watch again.</small></div><div class="r">${icon('rduck', 22)}</div></button>`).join('');
   const rw = c.reward.gold ? `${icon('gold')} ${c.reward.gold} ` : '';
   const { gold, ...res } = c.reward;
   openSheet(`Chapter ${s.ch + 1}: ${c.title}`, `<div class="ucard"><div><b>${c.goal}</b><div class="meter"><i style="width:${Math.min(100, a / b * 100)}%"></i></div><small>${a} / ${b}</small></div></div>
@@ -89,6 +89,6 @@ function claim() {
   if (gold) S.gold += gold;
   gain(res);
   s.ch++; persist(); closeSheet(); sfx('cheer');
-  banner(`${icon('star', 40)} Chapter done!`);
+  banner(`${icon('rduck', 40)} Chapter done!`);
   setTimeout(() => (chapter() ? storyMenu() : play(ENDING)), 900);
 }

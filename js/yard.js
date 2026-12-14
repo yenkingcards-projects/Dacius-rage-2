@@ -5,7 +5,7 @@ import { PRESETS, applyPreset, saveSlot, loadSlot } from './layouts.js';
 import { storyMenu, storyDue, replay } from './story.js';
 import { friendsMenu, friendsPick } from './friends.js';
 import { ducksMenu, ducksPick, dailyDue, trophiesDue } from './ducks.js';
-import { V, T, HW, drawGround, drawScene, fitYard, tileScreen, toWorld, bar, label, pickAt } from './view.js';
+import { V, T, HW, drawGround, drawScene, fitYard, tileScreen, toWorld, bar, label, pickAt, pickAll } from './view.js';
 import { openSheet, closeSheet, toast, floatText, flyTo, costHtml, fmt, time, $, banner, holdButton } from './ui.js';
 import { icon, iconCanvas, buildingCard, unitCard, buildingSprite, drawUnit } from './art.js';
 import { sfx } from './audio.js';
@@ -241,6 +241,7 @@ function up() {
   if (place) place.grab = null;
 }
 
+let lastTap = null;
 function tap(wx, wy, px, py) {
   if (edit) return;
   if (place) {
@@ -248,7 +249,14 @@ function tap(wx, wy, px, py) {
     place.x = Math.max(1, Math.min(GRID - 1 - s, Math.floor(wx / T) - Math.floor(s / 2))); place.y = Math.max(1, Math.min(GRID - 1 - s, Math.floor(wy / T) - Math.floor(s / 2)));
     return;
   }
-  const e = px === undefined ? S.yard.find(e => { const s = B[e.t].size, x = wx / T, y = wy / T; return x >= e.x && y >= e.y && x < e.x + s && y < e.y + s; }) : pickAt(S.yard, px, py);
+  let e;
+  if (px === undefined) e = S.yard.find(e => { const s = B[e.t].size, x = wx / T, y = wy / T; return x >= e.x && y >= e.y && x < e.x + s && y < e.y + s; });
+  else {
+    // tap the same spot again to step through buildings that overlap there
+    const all = pickAll(S.yard, px, py), i = all.findIndex(b => b.id === selId);
+    e = i >= 0 && all.length > 1 && lastTap && Math.hypot(px - lastTap[0], py - lastTap[1]) < 24 ? all[(i + 1) % all.length] : all[0];
+    lastTap = [px, py];
+  }
   if (!e) { if (selId) { selId = null; selbar(); corner(); } return; }
   if (B[e.t].kind === 'prod' && !e.fresh && (e.buf || 0) >= Math.min(30, B[e.t].buf(e.lv) * .1) && selId !== e.id) { if (doCollect(e)) return; }
   sfx('tap'); selId = e.id; pop(e); selbar();
@@ -286,7 +294,7 @@ function upgradeSheet(e) {
   const c = cost(e.t, nx), bt = buildTime(e.t, nx);
   const body = `<div class="row"><img src="${buildingCard(e.t, nx)}" width="72" height="72" alt=""><div><b>Level ${e.lv} → ${nx}</b><br><small>${e.t === 'hall' ? 'Unlocks more buildings and higher levels for everything.' : d.desc}</small></div></div>${statRows(e, e.lv, nx)}
     <p class="c">${costHtml(c)} ${bt ? `· ${icon('clock')} ${time(bt)}` : ''}</p>${busy() >= builders() && bt ? '<p class="sub c">All builders are busy. A Builder Hut in the Golden Duck shop adds one.</p>' : ''}`;
-  openSheet('Upgrade ' + d.name, body, [{ label: 'Upgrade', cls: 'main', hold: S.tut >= 99, off: !afford(c) || (busy() >= builders() && bt > 0), fn: () => {
+  openSheet('Upgrade ' + d.name, body, [{ label: 'Upgrade', cls: 'main', off: !afford(c) || (busy() >= builders() && bt > 0), fn: () => {
     if (startUpgrade(e)) { sfx('build'); pop(e); persist(); closeSheet(); tutNote('up:' + e.t); selbar(); corner(); } else toast('Not enough resources.');
   } }]);
 }

@@ -121,7 +121,7 @@ export const HERO_STATS = { hp: 750, dmg: 28, rate: .8, spd: 1.8 };
 export const WORLD_R = 10;
 export const TILE = {
   home:       { name: 'Your Yard' },
-  camp:       { name: 'Duck Camp', desc: 'Raid it with 2+ stars to claim the land.' },
+  camp:       { name: 'Duck Camp', desc: 'Raid it with 2+ ducks to claim the land.' },
   outpost:    { name: 'Resource Outpost', desc: 'Claim it and it sends you a steady stream of one resource.' },
   stronghold: { name: 'Stronghold', desc: 'Claim it and your land next to it is much harder for ducks to take back.' },
   lair:       { name: 'Boss Lair', desc: 'A Duck Throne sits here. Big loot and Golden Ducks.' },

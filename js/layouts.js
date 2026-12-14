@@ -8,7 +8,7 @@ const N = GRID, C = N / 2;
 const isDeco = e => B[e.t].kind === 'deco';
 
 export const PRESETS = {
-  turtle: { name: 'Turtle Shell', desc: 'Rage Hall in the middle, every defense packed around it, fences all the way round. Hard to get two stars on.' },
+  turtle: { name: 'Turtle Shell', desc: 'Rage Hall in the middle, every defense packed around it, fences all the way round. Hard to get two ducks on.' },
   keeper: { name: 'Loot Keeper', desc: 'Storage and resource buildings in the middle under the guns. Raiders leave with less.' },
   spread: { name: 'Spread Out', desc: 'Everything spaced apart with defenses covering each other. Splash attacks hit less.' },
 };

@@ -29,7 +29,7 @@ let tipAt = 0;
 function tipBar() {
   const b = bonus(), n = npc(), mine = n.parties.filter(p => S.world.owned[p.to]).length;
   $('#bar').innerHTML = `<button data-y="yard" class="rb home t">${icon('home', 36)}Home</button>
-    <div class="maptip">Land ${b.land} · production +${Math.round(b.prod * 100)}%<br><small>${mine ? `<b style="color:#ffb070">${mine} war ${mine > 1 ? 'parties are' : 'party is'} marching on you. Tap to fight.</b>` : 'Raid a glowing hex. 2 stars claims it. Tap marching groups to fight them.'}</small></div>`;
+    <div class="maptip">Land ${b.land} · production +${Math.round(b.prod * 100)}%<br><small>${mine ? `<b style="color:#ffb070">${mine} war ${mine > 1 ? 'parties are' : 'party is'} marching on you. Tap to fight.</b>` : 'Raid a glowing hex. 2 ducks claims it. Tap marching groups to fight them.'}</small></div>`;
 }
 function exit() {}
 
@@ -195,7 +195,7 @@ function groupInfo(p) {
   const left = time((p.eta - Date.now()) / 1000), W = getWorld(), t = W.get(p.to);
   const target = cart ? 'Rolling between two of their forts.' : onMe ? (t.type === 'home' ? '<b>Heading for your Yard!</b>' : '<b>Heading for your land!</b> If it gets there it may take the hex.') : 'Heading for a duck camp. Anything it hits stays flattened for 10 minutes.';
   const body = `<p><b>Strength ${p.power}</b> · arrives in ${left}</p><p>${target}</p>
-    <p class="sub">${cart ? 'Ambush it to grab the supplies.' : 'Intercept it in the open field. Beat every one of them for 2 stars.'} Reward: ${costHtml(groupReward(p), { planks: 1e9, bolts: 1e9, snacks: 1e9 })}</p>`;
+    <p class="sub">${cart ? 'Ambush it to grab the supplies.' : 'Intercept it in the open field. Beat every one of them for 2 ducks.'} Reward: ${costHtml(groupReward(p), { planks: 1e9, bolts: 1e9, snacks: 1e9 })}</p>`;
   openSheet(cart ? who + ' supply cart' : who, body, [{ label: `${icon('sword')} ${cart ? 'Ambush' : 'Intercept'}`, cls: 'main', fn: () => { closeSheet(); go('raid', { field: { id: p.id } }); } }]);
 }
 export function groupReward(p) { const v = p.loot || Math.round(25 * Math.pow(p.power, 1.2)); return { planks: v, bolts: Math.round(v * .8), snacks: v }; }

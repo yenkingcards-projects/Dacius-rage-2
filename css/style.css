@@ -255,9 +255,10 @@ button.hold.nudge { animation: nudge .35s; }
 @keyframes daypulse { 50% { transform: scale(1.06); } }
 .tabs button { position: relative; }
 .tdot { position: absolute; top: -5px; right: -5px; width: 14px; height: 14px; border-radius: 50%; background: var(--red); border: 2px solid var(--ink); }
-.tst { color: #c8b48c; font-size: 14px; } .tst.on { color: #f2a81a; }
+.tst { display: inline-block; } .tst:not(.on) { opacity: .3; filter: grayscale(1); }
 .ucard.maxed { background: linear-gradient(#fff4c0, #f0d478); }
 .sico { flex: 0 0 auto; width: 36px; display: grid; place-items: center; }
 .sico .fl { display: block; width: 26px; height: 18px; border: 3px solid var(--ink); border-radius: 3px 8px 8px 3px; background: var(--fc); }
 button.mini.gold { background: linear-gradient(#ffe88a, #e8a830); color: var(--ink); }
 button.mini.off { filter: grayscale(.8); opacity: .6; }
+.ic.hi { image-rendering: auto; }

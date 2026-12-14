@@ -46,7 +46,7 @@ export function friendsMenu(go, tab = 'friends') {
       <div class="codebox" id="f-code">${code}</div>
       <div class="row" style="gap:6px"><button class="mini main" data-a="p:f:copy">Copy</button>${navigator.share ? '<button class="mini" data-a="p:f:share">Share</button>' : ''}</div>
       <p><b>Add a friend</b></p><div class="row"><input id="f-add" placeholder="Paste their code"><button class="mini main" data-a="p:f:add">Add</button></div>
-      <div class="list">${fr.length ? fr.map((f, i) => `<div class="ucard"><div><b>${esc(f.name)}</b>${f.clan ? ` <span class="lvb">${badge(f.clan.badge)} ${esc(f.clan.name)}</span>` : ''}<br><small>Hall ${f.hall}${f.best ? ` · your best: ${'★'.repeat(f.best)}` : ''}</small></div>
+      <div class="list">${fr.length ? fr.map((f, i) => `<div class="ucard"><div><b>${esc(f.name)}</b>${f.clan ? ` <span class="lvb">${badge(f.clan.badge)} ${esc(f.clan.name)}</span>` : ''}<br><small>Hall ${f.hall}${f.best ? ` · your best: ${icon('rduck', 14).repeat(f.best)}` : ''}</small></div>
         <div class="r row" style="gap:6px"><button class="mini main" data-a="p:f:raid:${i}">${icon('sword', 14)} Raid</button><button class="mini" data-a="p:f:del:${i}">✕</button></div></div>`).join('') : '<p class="sub">No friends yet. Paste a code above.</p>'}</div>`;
   } else {
     if (!clan) {

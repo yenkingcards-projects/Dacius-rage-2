@@ -62,7 +62,7 @@ function dailyBody() {
 // ---- trophies ----
 const TR = [
   ['raid', 'Raider', 'Raid duck camps', () => S.stats.raids, [1, 10, 50]],
-  ['star', 'Star Collector', 'Earn stars in raids', () => S.stats.stars, [10, 50, 150]],
+  ['star', 'Duck Collector', 'Win ducks in raids', () => S.stats.stars, [10, 50, 150]],
   ['land', 'Land Grabber', 'Claim hexes on the Sprawl', () => S.stats.wins, [3, 10, 30]],
   ['bonk', 'Duck Bonker', 'Bonk ducks', () => S.stats.ducks, [100, 1000, 5000]],
   ['guard', 'Yard Guard', 'Hold off duck raids', () => S.stats.defends, [3, 15, 50]],
@@ -80,17 +80,17 @@ export const trophiesDue = () => TR.filter(([id, , , val, goals]) => trTier(id) 
 function trophyBody() {
   return '<div class="list">' + TR.map(([id, name, what, val, goals]) => {
     const k = trTier(id), v = val(), maxed = k >= 3, goal = goals[Math.min(2, k)], ok = !maxed && v >= goal;
-    const stars = [0, 1, 2].map(i => `<span class="tst ${i < k ? 'on' : ''}">★</span>`).join('');
+    const stars = [0, 1, 2].map(i => `<span class="tst ${i < k ? 'on' : ''}">${icon('rduck', 16)}</span>`).join('');
     return `<div class="ucard ${maxed ? 'maxed' : ''}"><div><b>${name}</b> ${stars}<br><small>${maxed ? 'All done!' : what + ': ' + fmt(Math.min(v, goal)) + ' / ' + fmt(goal)}</small>
       ${maxed ? '' : `<div class="meter"><i style="width:${Math.min(100, v / goal * 100)}%"></i></div>`}</div>
-      <div class="r">${ok ? `<button class="mini gold" data-a="p:dk:tr:${id}">Claim ${TR_PAY[k]} ${icon('gold')}</button>` : maxed ? icon('star', 26) : `<small>${TR_PAY[k]} ${icon('gold')}</small>`}</div></div>`;
+      <div class="r">${ok ? `<button class="mini gold" data-a="p:dk:tr:${id}">Claim ${TR_PAY[k]} ${icon('gold')}</button>` : maxed ? icon('rduck', 26) : `<small>${TR_PAY[k]} ${icon('gold')}</small>`}</div></div>`;
   }).join('') + '</div>';
 }
 function claimTrophy(id, btn) {
   const t = TR.find(x => x[0] === id); if (!t) return;
   const k = trTier(id); if (k >= 3 || t[3]() < t[4][k]) return;
   S.trophies[id] = k + 1; S.gold += TR_PAY[k]; persist();
-  reward(btn, TR_PAY[k]); banner(`${icon('star', 40)} ${t[1]} ${'★'.repeat(k + 1)}`);
+  reward(btn, TR_PAY[k]); banner(`${icon('rduck', 40)} ${t[1]} ${icon('rduck', 28).repeat(k + 1)}`);
   ducksMenu('trophies');
 }
 

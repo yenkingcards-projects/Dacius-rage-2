@@ -225,7 +225,7 @@ export function drawScene(list, units = [], drawUnit = null, opts = {}) {
     const [sx, sy] = tileScreen(b.x, b.y);
     b.sx = sx; b.sy = sy;
     if (b.dead) rubble(g, b, sx, sy, z);
-    else if (b.sel || b.ghost) footprint(b.x, b.y, b.s, b.ghost ? (b.ok ? 'rgba(120,255,120,.35)' : 'rgba(255,80,80,.45)') : 'rgba(255,250,200,.28)', b.ghost ? (b.ok ? '#9aff9a' : '#ff7a6a') : '#fff6c0');
+    else if (b.sel || b.ghost) footprint(b.x, b.y, b.s, b.ghost ? (b.ok ? 'rgba(120,255,120,.35)' : 'rgba(255,80,80,.45)') : `rgba(255,250,200,${(.28 + .14 * Math.sin(V.t * 6)).toFixed(2)})`, b.ghost ? (b.ok ? '#9aff9a' : '#ff7a6a') : '#fff6c0');
   }
   // depth sort: reuse one pool of item records every frame
   let n = 0;
@@ -258,20 +258,27 @@ export function drawScene(list, units = [], drawUnit = null, opts = {}) {
 }
 
 // The building under a screen point. Tall sprites can be tapped anywhere on their body.
-export function pickAt(list, px, py) {
-  const z = V.cam.z; let best = null, bd = -1;
+// What's under a finger. The building whose ground footprint holds the touch wins outright, so a tall
+// building behind never steals a tap from the one you're on. Otherwise we take the closest building whose
+// picture you touched, measured to its footprint centre. Returns every candidate, best first.
+export function pickAll(list, px, py) {
+  const z = V.cam.z, [wx, wy] = toWorld(px, py), tx = wx / T, ty = wy / T, out = [];
   for (const b of list) {
     if (b.dead) continue;
-    const s = b.s || B[b.t].size, [sx, sy] = tileScreen(b.x, b.y);
+    const s = b.s || B[b.t].size, m = s === 1 ? .35 : .15;
+    if (tx >= b.x - m && ty >= b.y - m && tx < b.x + s + m && ty < b.y + s + m) {
+      const cx = b.x + s / 2, cy = b.y + s / 2; out.push([b, -10 + Math.hypot(tx - cx, ty - cy) / s]); continue;
+    }
+    const [sx, sy] = tileScreen(b.x, b.y);
     const ay = b.t === 'fence' ? 26 : buildingSprite(b.fresh ? 'site' : b.t, b.fresh ? s : b.lv).ay;
-    const half = s * HW * z * .95, topY = sy - (ay - 6) * z, botY = sy + s * HH * 2 * z;
+    const half = Math.max(22, s * HW * z * .9), topY = sy - (ay - 6) * z, botY = sy + s * HH * 2 * z;
     if (Math.abs(px - sx) > half || py < topY || py > botY) continue;
-    const dy = py - (sy + s * HH * z); if (dy > 0 && Math.abs(px - sx) / half + dy / (s * HH * z) > 1.05) continue;
-    const d = b.x + b.y + s;
-    if (d > bd) { bd = d; best = b; }
+    const cy = sy + s * HH * z;
+    out.push([b, Math.hypot(px - sx, (py - cy) * 1.4) / (s * HW * z + 1)]);
   }
-  return best;
+  return out.sort((a, b) => a[1] - b[1]).map(x => x[0]);
 }
+export const pickAt = (list, px, py) => pickAll(list, px, py)[0] || null;
 
 export function bar(x, y, w, h, p, c) {
   const g = V.g, r = h / 2;

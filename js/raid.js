@@ -98,8 +98,8 @@ function buildBar() {
   // the top bar is built once; hudBar only changes text and classes after this
   const left = bt.mode === 'raid'
     ? `<b class="t">Loot taken</b>${RES_KEYS.map(k => `<div>${icon(k, 18)}<b class="t" id="lt-${k}">0</b><small>/ ${fmt(pot[k])}</small></div>`).join('')}`
-    : `<b class="t">${bt.mode === 'field' ? 'Enemies' : 'Ducks'}</b><div>${icon('duck', 18)}<b class="t" id="hb-left"></b></div><div>${icon('star', 18)}<b class="t" id="hb-kills"></b></div>`;
-  $('#btop').innerHTML = `<div class="loot">${left}</div><div class="mid"><div class="pct t" id="hb-pct">0%</div><div class="stars">${[0, 1, 2].map(i => `<span id="hb-s${i}">${icon('star', 26)}</span>`).join('')}</div></div><div class="tm" id="hb-tm"><small id="hb-tl"></small><b class="t" id="hb-tv"></b></div>`;
+    : `<b class="t">${bt.mode === 'field' ? 'Enemies' : 'Ducks'}</b><div>${icon('duck', 18)}<b class="t" id="hb-left"></b></div><div>${icon('rduck', 18)}<b class="t" id="hb-kills"></b></div>`;
+  $('#btop').innerHTML = `<div class="loot">${left}</div><div class="mid"><div class="pct t" id="hb-pct">0%</div><div class="stars">${[0, 1, 2].map(i => `<span id="hb-s${i}">${icon('rduck', 26)}</span>`).join('')}</div></div><div class="tm" id="hb-tm"><small id="hb-tl"></small><b class="t" id="hb-tv"></b></div>`;
   hudBar();
 }
 export function onBattleBar(a) {
@@ -168,7 +168,7 @@ function update(dt) {
 
 function event(e) {
   if (e.k === 'star') {
-    banner(`${icon('star', 44)} ${['', 'One star!', 'Two stars!', 'Three stars!'][e.n] || ''}`);
+    banner(`${icon('rduck', 44)} ${['', 'One duck!', 'Two ducks!', 'Three ducks!'][e.n] || ''}`);
     shake(6);
   } else if (e.k === 'down') {
     const b = e.b, big = b.s >= 3, cx = b.x + b.s / 2, cy = b.y + b.s / 2;
@@ -264,7 +264,7 @@ function results() {
       extra = `<p class="hl c">Land claimed!${t.type === 'outpost' ? ' The outpost now sends you ' + RES[t.res].name + '.' : t.type === 'stronghold' ? ' Your nearby land is safer now.' : ''}</p>` + extra;
       if (t.type === 'lair') { extra += `<p class="c">${t.name} waddles off in a huff. "This is not over!"</p>`; S.stats.lairs = (S.stats.lairs || 0) + 1; }
       if (t.rival !== undefined) extra += `<p class="c">${RIVALS[t.rival].boss} shakes a fist at you from the next hex over.</p>`;
-    } else extra = `<p class="sub c">You need 2 stars to claim the land. Train up and try again.</p>` + extra;
+    } else extra = `<p class="sub c">You need 2 ducks to claim the land. Train up and try again.</p>` + extra;
     tutNote('raidend');
   } else {
     const per = 4 + hallLv() * 2, reward = { planks: bt.kills * per, bolts: bt.kills * per, snacks: bt.kills * per };
@@ -282,7 +282,7 @@ function results() {
   persist(); onResult && onResult({ mode: bt.mode, win, stars, tile: ctx.tile, group: ctx.group });
   const title = field ? (win ? 'Victory!' : 'They got past') : raidMode ? (win ? 'Victory!' : 'Raid over') : (win ? 'Ducks driven off!' : 'The ducks got in');
   const lootRow = `<div class="lootrow">${RES_KEYS.map(k => `<span>${icon(k, 26)} <b data-n="${gotLoot[k] || 0}">0</b></span>`).join('')}${gold ? `<span>${icon('gold', 26)} <b data-n="${gold}">0</b></span>` : ''}</div>`;
-  const body = `<div class="bigstars">${[0, 1, 2].map(i => `<span class="${i < stars ? 'on' : ''}">${icon('star', 54)}</span>`).join('')}</div>
+  const body = `<div class="bigstars">${[0, 1, 2].map(i => `<span class="${i < stars ? 'on' : ''}">${icon('rduck', 54)}</span>`).join('')}</div>
     <p class="pctbig"><b>${Math.round(bt.pct * 100)}%</b> ${field ? 'of them bonked' : raidMode ? 'knocked down' : 'of your Yard knocked over'}</p>${lootRow}${extra}`;
   openSheet(title, body, [
     ...(raidMode && !tutOn() && !ctx.friendly ? [{ label: 'The Sprawl', cls: 'main', fn: () => { closeSheet(); go('map'); } }] : []),

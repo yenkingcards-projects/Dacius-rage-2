@@ -30,9 +30,9 @@ function menu() {
   const st = S.stats;
   openSheet('Dacius Rage 2', `<p class="sub">The Rage Rages Back</p>
     <div class="stat"><span>Raids</span><b>${st.raids}</b></div><div class="stat"><span>Land claimed</span><b>${st.wins}</b></div>
-    <div class="stat"><span>Stars earned</span><b>${st.stars}</b></div><div class="stat"><span>Duck raids held off</span><b>${st.defends}</b></div>
+    <div class="stat"><span>Raid ducks earned</span><b>${st.stars}</b></div><div class="stat"><span>Duck raids held off</span><b>${st.defends}</b></div>
     <div class="stat"><span>Ducks bonked</span><b>${st.ducks}</b></div><div class="stat"><span>Rocks and trees cleared</span><b>${st.cleared || 0}</b></div>
-    <p><b>How to play</b><br>Collect from your Lumber Yard, Scrap Shop and BBQ Pit. Spend it on buildings and upgrades in the Shop. Train crew, then tap Raid to open the Sprawl and attack duck camps next to your land. Two stars claims the hex. In a fight, press and hold on the grass to drop crew, and tap a building to send them at it.</p>`, [
+    <p><b>How to play</b><br>Collect from your Lumber Yard, Scrap Shop and BBQ Pit. Spend it on buildings and upgrades in the Shop. Train crew, then tap Raid to open the Sprawl and attack duck camps next to your land. Two ducks claims the hex. In a fight, press and hold on the grass to drop crew, and tap a building to send them at it.</p>`, [
     { label: S.sound ? 'Sound: on' : 'Sound: off', fn: () => { S.sound = !S.sound; setSound(S.sound); persist(); menu(); } },
     { label: S.haptics !== false ? 'Vibration: on' : 'Vibration: off', fn: () => { S.haptics = S.haptics === false; persist(); menu(); } },
     ...(S.tut < 99 ? [{ label: 'Skip Queen L\'s tips', fn: () => { skipTut(); closeSheet(); corner(); } }] : [{ label: 'Story', fn: () => { closeSheet(); storyMenu(); } }]),

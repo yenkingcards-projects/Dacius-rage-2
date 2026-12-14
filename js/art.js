@@ -717,13 +717,39 @@ const ICON_DRAW = {
   shield: g => { R(g, '#1a1410', 2, 1, 12, 10); R(g, '#1a1410', 4, 11, 8, 3); R(g, '#1a1410', 6, 14, 4, 1); R(g, '#3a8ae0', 3, 2, 10, 8); R(g, '#3a8ae0', 5, 10, 6, 3); R(g, '#f2c03a', 7, 3, 2, 9); R(g, '#9ad0ff', 4, 3, 2, 3); },
   axe: g => { R(g, '#1a1410', 7, 1, 3, 14); R(g, '#c88a50', 8, 2, 1, 12); R(g, '#1a1410', 2, 2, 7, 6); R(g, '#c4ccd6', 3, 3, 5, 4); },
 };
+// Smooth (not pixel) icons, drawn at 96px. 'rduck' is the raid score: a rubber duck with a rage scowl.
+const HI_DRAW = {
+  rduck: g => {
+    const ink = '#1b0d06';
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    // body
+    g.beginPath(); g.moveTo(14, 58); g.bezierCurveTo(10, 84, 40, 90, 60, 86); g.bezierCurveTo(80, 83, 90, 70, 86, 54);
+    g.bezierCurveTo(84, 46, 78, 46, 74, 50); g.bezierCurveTo(70, 56, 58, 58, 50, 56); g.bezierCurveTo(36, 54, 22, 46, 14, 58); g.closePath();
+    let gr = g.createLinearGradient(0, 46, 0, 88); gr.addColorStop(0, '#ffe56a'); gr.addColorStop(1, '#f29a16');
+    g.fillStyle = gr; g.fill(); g.lineWidth = 6; g.strokeStyle = ink; g.stroke();
+    // wing
+    g.beginPath(); g.moveTo(34, 64); g.bezierCurveTo(40, 80, 60, 80, 66, 68); g.bezierCurveTo(56, 72, 44, 70, 34, 64); g.fillStyle = '#f2a81e'; g.fill(); g.lineWidth = 4; g.stroke();
+    // head
+    g.beginPath(); g.arc(58, 32, 22, 0, 7); gr = g.createRadialGradient(52, 24, 4, 58, 32, 24); gr.addColorStop(0, '#fff4a8'); gr.addColorStop(1, '#ffc82a');
+    g.fillStyle = gr; g.fill(); g.lineWidth = 6; g.stroke();
+    // beak
+    g.beginPath(); g.moveTo(74, 34); g.quadraticCurveTo(92, 30, 94, 40); g.quadraticCurveTo(86, 48, 72, 44); g.closePath(); g.fillStyle = '#ff7a1a'; g.fill(); g.lineWidth = 5; g.stroke();
+    // angry eye + brow
+    g.beginPath(); g.arc(64, 30, 4.5, 0, 7); g.fillStyle = ink; g.fill();
+    g.beginPath(); g.moveTo(54, 20); g.lineTo(72, 26); g.lineWidth = 6; g.stroke();
+    // shine
+    g.beginPath(); g.arc(48, 22, 5, 0, 7); g.fillStyle = 'rgba(255,255,255,.75)'; g.fill();
+    g.beginPath(); g.ellipse(30, 62, 7, 4, -.4, 0, 7); g.fill();
+  },
+};
 const iconCache = new Map();
 export function iconCanvas(name) {
+  if (!iconCache.has(name) && HI_DRAW[name]) { const c = mk(96, 96); HI_DRAW[name](c.getContext('2d')); iconCache.set(name, c); }
   if (!iconCache.has(name)) { const c = mk(16, 16); (ICON_DRAW[name] || ICON_DRAW.star)(c.getContext('2d')); iconCache.set(name, c); }
   return iconCache.get(name);
 }
 export function icon(name, size = 16) {
   const k = 'icon:' + name;
   if (!cache.has(k)) cache.set(k, iconCanvas(name).toDataURL());
-  return `<img class="ic" src="${cache.get(k)}" width="${size}" height="${size}" alt="">`;
+  return `<img class="ic${HI_DRAW[name] ? ' hi' : ''}" src="${cache.get(k)}" width="${size}" height="${size}" alt="">`;
 }
