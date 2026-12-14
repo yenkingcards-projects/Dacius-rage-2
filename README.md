@@ -3,7 +3,17 @@
 A browser base-builder and raid game set in the Dacius Rage universe.
 Build your Yard, train a crew, raid duck camps, and conquer the hex world map (the Sprawl).
 
-Play: https://yenkingcards-projects.github.io/dacius-rage-2/
+Play: https://dacius-rage-2.vercel.app/
+
+## What's in v0.3 (the big one)
+- **10 crew types:** new Skaters, Medics (heal), Balloon lobbers (splash), Tanks and Kites (flyers). Research crew levels 1 to 5 in the new Gadget Garage.
+- **Base layouts:** 3 pre-made layouts (Turtle, Keeper, Spread), 3 save slots, and a drag-to-edit layout mode.
+- **Living Sprawl:** three rival crews (Raccoon Rascals, Garden Gnomes, Possum Posse) hold forts, march on camps and on your land, and run supply carts. Duck war parties march at your border. Tap any group to ambush it. Terrain (forest, rocky, orchard, hill, lake) changes income and defense. Flattened camps come back after 10 minutes.
+- **Story:** 7 chapters with Queen L, goals and rewards, replayable scenes.
+- **Friends and clans (offline):** share a friend code, add friends, practice-raid their base, make a clan with a badge.
+- **Premium feel:** hold-to-confirm on gold spends, upgrades and quitting; burst animations; iris scene transitions; sheets slide out.
+- **Loading screen** with the game's name and a real progress bar (sprites are pre-drawn while it loads).
+- **Speed:** battles use a spatial grid, a typed-array path heap and no per-frame garbage. About 315 units step in ~0.13 ms. `?debug` shows FPS.
 
 ## What's in v0.2 (the quality pass)
 - Angled 3D-style Yard and battles, with hand-drawn (in code) buildings that move: turrets aim and fire, saws spin, smoke rises.
@@ -33,3 +43,8 @@ Then open http://localhost:8642. Add `?debug` to expose `window.__dr2`.
 node test/sim.mjs
 ```
 Runs headless raid and defense sims and checks the battle sim is deterministic.
+
+```
+node test/balance.mjs
+```
+Checks camp, lair and field-battle difficulty by level and benchmarks a 300+ unit battle.

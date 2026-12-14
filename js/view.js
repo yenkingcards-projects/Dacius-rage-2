@@ -215,21 +215,26 @@ export function footprint(x, y, s, fill, stroke) {
 // list: { t, lv, x, y, s, hp, max, dead, aim, flash, cd, up, fresh, sel, ghost, ok, def, stun, off }
 // units: anything with { x, y } in tiles; drawUnit(u) draws one.
 // opts.extra(b, sx, sy, z) runs after everything, for labels and bars on top.
+const FENCE = new Uint8Array(32 * 32), POOL = [], ITEMS = [], byD = (p, q) => p.d - q.d;
 export function drawScene(list, units = [], drawUnit = null, opts = {}) {
   const g = V.g, z = V.cam.z;
-  const fences = new Set();
-  for (const b of list) if (b.t === 'fence' && !b.dead) fences.add(b.x + ',' + b.y);
+  // fences look at their neighbours through a tile bitmap instead of a string Set (no garbage per frame)
+  const fences = FENCE.fill(0);
+  for (const b of list) if (b.t === 'fence' && !b.dead && b.x >= 0 && b.y >= 0 && b.x < 32 && b.y < 32) fences[b.y * 32 + b.x] = 1;
   for (const b of list) {
     const [sx, sy] = tileScreen(b.x, b.y);
     b.sx = sx; b.sy = sy;
     if (b.dead) rubble(g, b, sx, sy, z);
     else if (b.sel || b.ghost) footprint(b.x, b.y, b.s, b.ghost ? (b.ok ? 'rgba(120,255,120,.35)' : 'rgba(255,80,80,.45)') : 'rgba(255,250,200,.28)', b.ghost ? (b.ok ? '#9aff9a' : '#ff7a6a') : '#fff6c0');
   }
-  const items = [];
-  for (const b of list) if (!b.dead) items.push({ d: b.x + b.y + b.s - (b.t === 'fence' ? .3 : 0), b });
-  for (const u of units) items.push({ d: u.x + u.y + (u.fly ? 1.2 : .2), u });
-  items.sort((p, q) => p.d - q.d);
-  for (const it of items) {
+  // depth sort: reuse one pool of item records every frame
+  let n = 0;
+  const slot = () => { let it = POOL[n]; if (!it) it = POOL[n] = { d: 0, b: null, u: null }; n++; return it; };
+  for (const b of list) if (!b.dead) { const it = slot(); it.d = b.x + b.y + b.s - (b.t === 'fence' ? .3 : 0); it.b = b; it.u = null; }
+  for (const u of units) { const it = slot(); it.d = u.x + u.y + (u.fly ? 1.2 : .2); it.u = u; it.b = null; }
+  ITEMS.length = n; for (let i = 0; i < n; i++) ITEMS[i] = POOL[i];
+  ITEMS.sort(byD);
+  for (const it of ITEMS) {
     if (it.u) { drawUnit(it.u); continue; }
     const b = it.b, sx = b.sx, sy = b.sy;
     if (sx < -400 || sy < -300 || sx > V.W + 400 || sy > V.H + 260) continue;

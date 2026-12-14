@@ -18,11 +18,41 @@ export function openSheet(title, body, actions = [], opts = {}) {
   el.className = 'sheet' + (opts.wide ? ' wide' : '') + (opts.cls ? ' ' + opts.cls : '');
   el.innerHTML = `<div class="card"><div class="head"><b>${title}</b><button class="x" data-a="x" aria-label="Close">✕</button></div>
     <div class="body">${body}</div>
-    ${actions.length ? `<div class="acts">${actions.map((a, i) => `<button data-a="${i}" class="${a.cls || ''}" ${a.off ? 'disabled' : ''}>${a.label}</button>`).join('')}</div>` : ''}</div>`;
+    ${actions.length ? `<div class="acts">${actions.map((a, i) => `<button data-a="${i}" class="${a.cls || ''}${a.hold ? ' hold' : ''}" ${a.off ? 'disabled' : ''}>${a.hold ? '<i class="fill"></i>' : ''}<span>${a.label}</span>${a.hold ? '<small class="hint">Hold</small>' : ''}</button>`).join('')}</div>` : ''}</div>`;
   $('#shade').classList.remove('hidden');
+  for (const b of el.querySelectorAll('.acts button.hold')) { const act = actions[+b.dataset.a]; holdButton(b, () => act.fn && act.fn()); }
+}
+
+// ---- hold-to-confirm: press and keep holding until the bar fills ----
+export const HOLD_MS = 650;
+export function holdButton(el, fn) {
+  let timer = 0, t0 = 0;
+  const stop = () => { if (!timer) return; clearTimeout(timer); timer = 0; el.classList.remove('holding'); if (performance.now() - t0 < 160) { el.classList.add('nudge'); setTimeout(() => el.classList.remove('nudge'), 400); } };
+  el.addEventListener('pointerdown', e => {
+    if (el.disabled) return; e.preventDefault(); t0 = performance.now();
+    el.classList.add('holding'); holdTick && holdTick(0);
+    timer = setTimeout(() => { timer = 0; el.classList.remove('holding'); el.classList.add('done'); burst(el); holdTick && holdTick(1); setTimeout(() => el.classList.remove('done'), 500); fn(); }, HOLD_MS);
+  });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, stop);
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+let holdTick = null;
+export const onHoldSound = f => { holdTick = f; };
+export function burst(el) {
+  const r = el.getBoundingClientRect(), box = document.createElement('div');
+  box.className = 'burst'; box.style.left = (r.left + r.width / 2) + 'px'; box.style.top = (r.top + r.height / 2) + 'px';
+  for (let i = 0; i < 10; i++) { const p = document.createElement('i'); p.style.setProperty('--a', (i * 36) + 'deg'); box.appendChild(p); }
+  document.body.appendChild(box); setTimeout(() => box.remove(), 600);
+}
+// Iris wipe between scenes. The new scene is drawn underneath right away.
+export function wipe() {
+  const w = $('#wipe'); if (!w) return;
+  w.classList.remove('go'); void w.offsetWidth; w.classList.add('go');
 }
 export function closeSheet() {
-  $('#sheet').className = 'sheet hidden'; $('#shade').classList.add('hidden'); acts = [];
+  const el = $('#sheet');
+  if (!el.classList.contains('hidden')) { const ghost = el.cloneNode(true); ghost.id = ''; ghost.classList.add('leaving'); document.body.appendChild(ghost); setTimeout(() => ghost.remove(), 200); }
+  el.className = 'sheet hidden'; $('#shade').classList.add('hidden'); acts = [];
   const f = onClose; onClose = null; if (f) f();
 }
 export const sheetOpen = () => !$('#sheet').classList.contains('hidden');
@@ -33,8 +63,9 @@ export function initSheet(onAny) {
     const a = b.dataset.a;
     if (a === 'x') return closeSheet();
     if (a.startsWith('p:')) return pick && pick(a.slice(2));
-    const act = acts[+a]; if (act && act.fn) act.fn();
+    const act = acts[+a]; if (act && act.fn && !act.hold) act.fn();
   });
+
   $('#shade').addEventListener('click', () => { if (!$('#sheet').classList.contains('results')) closeSheet(); });
 }
 let pick = null;

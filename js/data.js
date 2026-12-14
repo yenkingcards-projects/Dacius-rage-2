@@ -35,6 +35,8 @@ export const B = {
               limit: [1, 1, 1, 2, 2, 2], desc: 'Trains your crew. Higher levels unlock new crew and make everyone tougher.' },
   bunk:     { name: 'Bunkhouse', kind: 'army', size: 3, max: 6, hp: lv => 450 * sc(lv, .4), base: { planks: 120, bolts: 60 }, grow: 2, t: 5,
               room: lv => 12 * lv, limit: [1, 1, 2, 2, 3, 3], desc: 'Room for more crew.' },
+  garage:   { name: 'Gadget Garage', kind: 'army', size: 3, max: 4, hp: lv => 600 * sc(lv, .4), base: { planks: 300, bolts: 350 }, grow: 2.6, t: 10,
+              limit: [0, 1, 1, 1, 1, 1], desc: 'Upgrades your crew. Each level lets crew train one level higher.' },
   maptable: { name: 'Map Table', kind: 'army', size: 2, max: 3, hp: lv => 400 * sc(lv, .4), base: { planks: 100, bolts: 100 }, grow: 3, t: 8,
               limit: [1, 1, 1, 1, 1, 1], desc: 'Opens the Sprawl. Each level adds +5% to land bonuses.' },
   gerald:   { name: 'Gerald Turret', kind: 'def', size: 2, max: 6, hp: lv => 420 * sc(lv, .4), base: { planks: 100, bolts: 120 }, grow: 2, t: 5,
@@ -61,8 +63,8 @@ export const B = {
   stump:    { name: 'Stump', kind: 'deco', size: 1, max: 1, hp: () => 1, noBuild: 1, clear: { snacks: 20 }, desc: 'In the way. Dig it out.' },
 };
 export const DECO = ['rock', 'tree', 'bush', 'stump'];
-export const BUILD_ORDER = ['lumber', 'scrap', 'bbq', 'shed', 'lawn', 'bunk', 'maptable', 'gerald', 'clap', 'laser', 'paint', 'fence'];
-export const SHOP_TABS = { res: { name: 'Resources', list: ['lumber', 'scrap', 'bbq', 'shed'] }, army: { name: 'Army', list: ['lawn', 'bunk', 'maptable'] }, def: { name: 'Defense', list: ['gerald', 'clap', 'laser', 'paint', 'fence'] } };
+export const BUILD_ORDER = ['lumber', 'scrap', 'bbq', 'shed', 'lawn', 'bunk', 'garage', 'maptable', 'gerald', 'clap', 'laser', 'paint', 'fence'];
+export const SHOP_TABS = { res: { name: 'Resources', list: ['lumber', 'scrap', 'bbq', 'shed'] }, army: { name: 'Army', list: ['lawn', 'bunk', 'garage', 'maptable'] }, def: { name: 'Defense', list: ['gerald', 'clap', 'laser', 'paint', 'fence'] } };
 
 export function cost(type, lv) {
   const b = B[type], m = Math.pow(b.grow, lv - 1), o = {};
@@ -75,11 +77,21 @@ export const buildTime = (type, lv) => Math.round(B[type].t * lv * lv);
 export const U = {
   hooper:  { name: 'Hooper', hp: 70, dmg: 9, rate: .7, range: .6, spd: 2.2, house: 1, cost: 20, time: 2, lawn: 1, desc: 'Quick hoop shoes. Cheap and fast.' },
   sniper:  { name: 'Cat Sniper', hp: 50, dmg: 16, rate: 1.1, range: 3.5, spd: 1.7, house: 2, cost: 45, time: 3, lawn: 1, desc: 'Shoots from far away. Fragile.' },
+  skater:  { name: 'Skate Kid', hp: 90, dmg: 12, rate: .6, range: .6, spd: 3.1, house: 2, cost: 40, time: 3, lawn: 2, pref: 'res', resX: 2, desc: 'Zooms straight for loot buildings and hits them twice as hard.' },
   gearbot: { name: 'Gear Bot', hp: 60, dmg: 30, rate: 1, range: .7, spd: 2.6, house: 2, cost: 50, time: 4, lawn: 2, pref: 'wall', boom: 1.5, wall: 20, desc: 'Runs at the nearest fence and pops, blasting a hole for everyone else.' },
   bruiser: { name: 'Bruiser', hp: 420, dmg: 22, rate: 1.1, range: .6, spd: 1.2, house: 4, cost: 100, time: 6, lawn: 3, wall: 2, pref: 'def', desc: 'Big and tough. Walks straight at defenses and soaks up the hits.' },
+  medic:   { name: 'Snack Medic', hp: 130, dmg: 0, heal: 26, rate: 1, range: 2.6, spd: 1.9, house: 3, cost: 70, time: 5, lawn: 3, desc: 'Follows the crew and tosses healing snacks. Does not attack.' },
   monarch: { name: 'Monarch', hp: 110, dmg: 14, rate: .9, range: 1.2, spd: 2, house: 3, cost: 85, time: 5, lawn: 4, fly: 1, desc: 'Butterfly flyer. Floats right over fences.' },
+  balloon: { name: 'Balloon Lobber', hp: 85, dmg: 28, rate: 1.6, range: 3.3, splash: 1, spd: 1.5, house: 3, cost: 75, time: 5, lawn: 4, desc: 'Lobs water balloons over fences. Splashes a few buildings at once.' },
+  tank:    { name: 'Trash Can Tank', hp: 1500, dmg: 40, rate: 1.5, range: .7, spd: .9, house: 8, cost: 220, time: 10, lawn: 5, wall: 3, pref: 'def', desc: 'A rolling trash can of pure stubborn. Huge health, goes for defenses.' },
+  kite:    { name: 'Kite Bomber', hp: 230, dmg: 44, rate: 1.7, range: 1, splash: 1.2, spd: 1.6, house: 5, cost: 160, time: 8, lawn: 6, fly: 1, desc: 'Flies over everything and drops paint bombs that splash.' },
 };
-export const UNIT_ORDER = ['hooper', 'sniper', 'gearbot', 'bruiser', 'monarch'];
+export const UNIT_ORDER = ['hooper', 'sniper', 'skater', 'gearbot', 'bruiser', 'medic', 'monarch', 'balloon', 'tank', 'kite'];
+// Crew levels from the Gadget Garage. Level 1 is where everyone starts.
+export const UNIT_MAX = 5;
+export const unitMul = lv => 1 + .2 * ((lv || 1) - 1);
+export const researchCost = (type, lv) => ({ bolts: Math.round(U[type].house * 90 * lv * lv / 5) * 5, snacks: Math.round(U[type].cost * 3 * lv / 5) * 5 });
+export const researchTime = lv => 25 * lv * lv;
 
 // Ducks that raid your Yard.
 export const DUCKS = {
@@ -87,7 +99,10 @@ export const DUCKS = {
   honker:  { name: 'Honk Brute', hp: 380, dmg: 26, rate: 1.2, range: .7, spd: 1.1, wall: 4, color: '#e9e4d4', big: 1 },
   gunner:  { name: 'Goose Gunner', hp: 60, dmg: 18, rate: 1.2, range: 3.5, spd: 1.5, color: '#9aa0a8' },
   drake:   { name: 'Drake Drone', hp: 120, dmg: 14, rate: 1, range: 1.2, spd: 1.9, fly: 1, color: '#3aa06a' },
+  tosser:  { name: 'Bread Tosser', hp: 90, dmg: 22, rate: 1.6, range: 3.2, splash: .9, spd: 1.4, color: '#d8c8a0' },
+  knight:  { name: 'Duck Knight', hp: 600, dmg: 20, rate: 1.1, range: .7, spd: 1, armor: .5, wall: 3, color: '#c4ccd6', big: 1 },
 };
+export const DUCK_ORDER = ['waddler', 'gunner', 'honker', 'drake', 'tosser', 'knight'];
 
 // Hero commanders: one per raid. power is used with the POWER button.
 export const HEROES = {
@@ -98,6 +113,7 @@ export const HEROES = {
   thrillhouse: { name: 'Thrillhouse', color: '#a0a8b4', trim: '#5ad8ff', hair: '#5a3a20', range: 1, power: 'pals', pname: 'PALS',     pdesc: 'Four friendly pals join the fight.' },
   bbear:       { name: 'BBear', color: '#3a6ab0', trim: '#ff8a1a', hair: '#f4d35e', wings: 1, range: 1, power: 'heal', pname: 'BUTTERFLIES', pdesc: 'Heals the whole crew and shields them for 4s.' },
 };
+export const BADGES = ['🔥', '🦆', '⚡', '🏀', '🛡️', '👑', '🐻', '🎲', '🚀', '🌵'];
 export const HERO_ORDER = ['dacius', 'twobeard', 'wheresscuba', 'barnold', 'thrillhouse', 'bbear'];
 export const HERO_STATS = { hp: 750, dmg: 28, rate: .8, spd: 1.8 };
 

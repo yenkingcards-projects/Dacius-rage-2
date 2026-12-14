@@ -225,6 +225,23 @@ const DRAW = {
     p.box(2.55, 2.45, .3, .15, 0, 4, '#8a5a30'); p.box(2.3, 2.75, .15, .2, 0, 4, '#8a5a30');
     p.cyl(2.55, 2.75, .14, 0, 2, '#5a5550');
   },
+  garage(p, lv) {
+    // a big two-door garage with a gear sign and a workbench out front
+    const T = tier(lv), wall = ['#d8c8a8', '#b8b8c0', '#e8c060'][T];
+    p.flat(.1, .1, 2.8, 2.8, 0, '#8a8478', null);
+    p.box(.3, .35, 2.3, 1.9, 0, 28, wall);
+    p.qL(.5, 1.45, 2.25, 0, 20, '#5a626e'); p.qL(1.6, 2.45, 2.25, 0, 20, '#5a626e');
+    for (let i = 1; i < 5; i++) { p.qL(.5, 1.45, 2.25, i * 4, i * 4 + .8, '#8f98a6', null); p.qL(1.6, 2.45, 2.25, i * 4, i * 4 + .8, '#8f98a6', null); }
+    p.win('R', .7, 2.6, .5, 11, 19);
+    p.gableU(.3, .35, 2.3, 1.9, 28, 18, T === 2 ? '#c89820' : '#5a6a7a', wall, .16);
+    // gear sign on the roof
+    const g = p.g, [cx, cy] = p.P(1.45, 1.3, 58);
+    g.fillStyle = '#20140c'; g.beginPath(); g.arc(cx, cy, 11, 0, 7); g.fill();
+    g.fillStyle = '#f2c03a'; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.fillRect(cx + Math.cos(a) * 8 - 2.5, cy + Math.sin(a) * 8 - 2.5, 5, 5); }
+    g.beginPath(); g.arc(cx, cy, 8, 0, 7); g.fill(); g.fillStyle = '#20140c'; g.beginPath(); g.arc(cx, cy, 3, 0, 7); g.fill();
+    p.box(2.6, .6, .3, .9, 0, 9, '#8a5a30'); p.box(2.62, .7, .2, .25, 9, 13, '#e8402a');
+    p.cyl(2.75, 1.85, .14, 0, 11, '#3a6ae0');
+  },
   maptable(p, lv) {
     const T = tier(lv);
     p.flat(.1, .1, 1.8, 1.8, 0, '#b8a27a', null);
@@ -437,8 +454,8 @@ export function drawFence(g, b, set, z) {
     else { quad([L(u1, v1 + w, h0), L(u2, v1 + w, h0), L(u2, v1 + w, h1), L(u1, v1 + w, h1)], col); quad([L(u1, v1 - w, h1), L(u2, v1 - w, h1), L(u2, v1 + w, h1), L(u1, v1 + w, h1)], top); }
     if (!T) { if (u1 === u2) quad([L(u1 + w, v1, 10), L(u1 + w, v2, 10), L(u1 + w, v2, 13), L(u1 + w, v1, 13)], shade(col, -.3)); else quad([L(u1, v1 + w, 10), L(u2, v1 + w, 10), L(u2, v1 + w, 13), L(u1, v1 + w, 13)], col); }
   };
-  if (set.has((b.x + 1) + ',' + b.y)) seg(.5, .5, 1.5, .5);
-  if (set.has(b.x + ',' + (b.y + 1))) seg(.5, .5, .5, 1.5);
+  if (set[b.y * 32 + b.x + 1] && b.x < 31) seg(.5, .5, 1.5, .5);
+  if (set[(b.y + 1) * 32 + b.x] && b.y < 31) seg(.5, .5, .5, 1.5);
   // post
   const w = T ? .24 : .14, u0 = .5 - w, v0 = .5 - w, u1 = .5 + w, v1 = .5 + w;
   quad([L(u0, v1, 0), L(u1, v1, 0), L(u1, v1, H), L(u0, v1, H)], col);
@@ -473,21 +490,42 @@ export function scaffold(g, b, sx, sy, z, t) {
 
 // ---- units ----
 // (x, y) = screen point on the ground. z = zoom.
+// Units are drawn from cached sprites: one canvas per (look, walk frame), made the first time it is
+// needed, then just stamped with drawImage. Flashes reuse the same sprite with an additive pass.
+const USC = 2, uCache = new Map();
+const BIG = { bruiser: 1.35, gearbot: .95, tank: 1.45, kite: 1.1 };
+function unitBig(u) { return u.hero ? 1.4 : u.side === 'duck' ? (DUCKS[u.type].big ? 1.35 : 1) : (BIG[u.type] || 1); }
+function unitSprite(u, heroId, frame, big) {
+  const key = (u.hero ? 'h' + heroId : u.side[0] + u.type) + (u.pal ? 'p' : '') + frame;
+  let c = uCache.get(key);
+  if (c) return c;
+  const w = Math.ceil(56 * big), h = Math.ceil(64 * big);
+  c = mk(w * USC, h * USC); c.ax = w / 2; c.ay = h - 8 * big; c.w = w; c.h = h;
+  const g = c.getContext('2d'); g.scale(USC, USC); g.translate(c.ax, c.ay);
+  const step = frame * Math.PI / 4, t = frame / 8 * (Math.PI * 2 / 16) * 2 + .3, k = big;
+  if (u.side === 'duck') duck(g, u, k, false, t, step);
+  else if (u.hero) hero(g, HEROES[heroId], k, false, step, t);
+  else crew(g, u, k, false, t, step);
+  uCache.set(key, c);
+  return c;
+}
 export function drawUnit(g, u, x, y, z, heroId, t) {
   const ix = u.x - u.y;
   if (u._ix !== undefined && Math.abs(ix - u._ix) > .002) u._f = ix > u._ix ? 1 : -1;
   u._ix = ix;
   const f = u._f || 1, step = u.walk || 0, bob = Math.abs(Math.sin(step)) * 1.5 * z;
   if (u.dead) g.globalAlpha = Math.max(0, u.hit / .4);
-  const big = u.hero ? 1.4 : u.side === 'duck' ? (DUCKS[u.type].big ? 1.35 : 1) : ({ bruiser: 1.35, gearbot: .95 }[u.type] || 1);
-  const k = z * big;
+  const big = unitBig(u), k = z * big;
   ell(g, x, y, 7 * k, 3 * k, 'rgba(0,0,0,.28)', null);
   const lift = u.fly ? 22 * z + Math.sin(t * 5 + u.ox * 9) * 3 * z : 0;
   const fl = u.hit > 0 && !u.dead;
-  g.save(); g.translate(x, y - lift - bob); if (f < 0) g.scale(-1, 1);
-  if (u.side === 'duck') duck(g, u, k, fl, t, step);
-  else if (u.hero) hero(g, HEROES[heroId], k, fl, step, t);
-  else crew(g, u, k, fl, t, step);
+  // walkers animate by stride, flyers and bots by the clock
+  const frame = (u.fly || u.type === 'gearbot' || u.type === 'tank' ? ((t * 10 + u.ox * 20) | 0) : ((step * 4 / Math.PI) | 0)) & 7;
+  const sp = unitSprite(u, heroId, frame, big);
+  const sx = sp.w * z, sy = sp.h * z, dy = y - lift - bob - sp.ay * z;
+  g.save(); g.translate(x, 0); if (f < 0) g.scale(-1, 1);
+  g.drawImage(sp, -sp.ax * z, dy, sx, sy);
+  if (fl) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = .7; g.drawImage(sp, -sp.ax * z, dy, sx, sy); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; }
   g.restore();
   const top = y - lift - (u.hero ? 46 : u.side === 'duck' ? 30 : 32) * k;
   if (u.shield > 0) circ(g, x, y - lift - 14 * k, 17 * k, null, 'rgba(255,210,100,.85)', 2 * z);
@@ -530,7 +568,32 @@ function crew(g, u, k, fl, t, step) {
     g.fillStyle = '#ffd04a'; g.fillRect(-5 * k, -29 * k, 8 * k, 1.4 * k);
     return;
   }
-  const shirt = { hooper: '#ff8a1a', sniper: '#2a2a30', bruiser: '#8a5a32' }[ty] || '#ff8a1a';
+  if (ty === 'tank') {
+    // a trash can on wheels with a kid peeking out the top
+    for (const s of [-1, 1]) circ(g, s * 7 * k, -3 * k, 4 * k, '#2a2a30', INK, 1.4 * k);
+    circ(g, -7 * k, -3 * k, 1.4 * k, '#8f98a6', null); circ(g, 7 * k, -3 * k, 1.4 * k, '#8f98a6', null);
+    g.beginPath(); g.moveTo(-10 * k, -6 * k); g.lineTo(-8.5 * k, -26 * k); g.lineTo(8.5 * k, -26 * k); g.lineTo(10 * k, -6 * k); g.closePath();
+    g.fillStyle = W || '#7a8a7a'; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.6 * k; g.stroke();
+    for (const x of [-5, 0, 5]) stick(g, x * k, -8 * k, x * .9 * k, -24 * k, 1.2 * k, 'rgba(32,20,12,.35)');
+    face(g, k, -30, W || '#eba57c', 4.6);
+    ell(g, 0, -33 * k, 11 * k, 3 * k, '#9aa8a0', INK, 1.4 * k, -.15);
+    circ(g, 0, -36 * k, 2 * k, '#5a6a5a', INK, 1 * k);
+    stick(g, 8 * k, -16 * k, 15 * k, -16 * k, 3 * k, INK); stick(g, 8 * k, -16 * k, 15 * k, -16 * k, 1.6 * k, '#e8402a');
+    return;
+  }
+  if (ty === 'kite') {
+    const sw = Math.sin(t * 10 + u.ox * 5) * 2 * k;
+    g.beginPath(); g.moveTo(0, -42 * k); g.lineTo(11 * k, -27 * k); g.lineTo(0, -12 * k); g.lineTo(-11 * k, -27 * k); g.closePath();
+    g.fillStyle = W || '#ff5a3a'; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.5 * k; g.stroke();
+    g.beginPath(); g.moveTo(0, -42 * k); g.lineTo(11 * k, -27 * k); g.lineTo(0, -27 * k); g.closePath(); g.fillStyle = '#ffd04a'; g.fill();
+    g.beginPath(); g.moveTo(0, -12 * k); g.lineTo(-11 * k, -27 * k); g.lineTo(0, -27 * k); g.closePath(); g.fillStyle = '#ffd04a'; g.fill();
+    stick(g, 0, -42 * k, 0, -12 * k, 1 * k, INK); stick(g, -11 * k, -27 * k, 11 * k, -27 * k, 1 * k, INK);
+    g.strokeStyle = INK; g.lineWidth = 1 * k; g.beginPath(); g.moveTo(0, -12 * k); g.quadraticCurveTo(sw, -6 * k, -sw, 0); g.stroke();
+    for (const [x, y] of [[sw * .5, -7], [-sw * .5, -2]]) { g.fillStyle = '#3a6ae0'; g.fillRect(x - 1.5 * k, y * k, 3 * k, 2 * k); }
+    circ(g, 4 * k, -20 * k, 3 * k, '#e86aa8', INK, 1 * k);
+    return;
+  }
+  const shirt = { hooper: '#ff8a1a', sniper: '#2a2a30', bruiser: '#8a5a32', skater: '#2ab0a0', medic: '#6ac04a', balloon: '#e8c040' }[ty] || '#ff8a1a';
   legs(g, k, step, ty === 'hooper' ? '#f2efe6' : '#3a2e28');
   if (ty === 'bruiser') { torso(g, k, W || shirt, 16, 13); circ(g, 9 * k, -12 * k, 4 * k, W || '#eba57c'); circ(g, -8 * k, -13 * k, 4 * k, W || '#eba57c'); face(g, k, -24, W || '#eba57c', 6.5); g.fillStyle = '#4a2a16'; g.fillRect(-6 * k, -31 * k, 12 * k, 3 * k); return; }
   torso(g, k, W || shirt);
@@ -539,6 +602,21 @@ function crew(g, u, k, fl, t, step) {
   if (ty === 'sniper') {
     for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * 2 * k, -27 * k); g.lineTo(s * 5.5 * k, -32 * k); g.lineTo(s * 6 * k, -25 * k); g.closePath(); g.fillStyle = '#2a2a30'; g.fill(); g.strokeStyle = INK; g.stroke(); }
     stick(g, -2 * k, -13 * k, 12 * k, -15 * k, 2.4 * k, INK); stick(g, -2 * k, -13 * k, 12 * k, -15 * k, 1.2 * k, '#c4ccd6');
+  }
+  if (ty === 'skater') {
+    g.fillStyle = '#d8303a'; g.beginPath(); g.ellipse(-1 * k, -26 * k, 6.5 * k, 4 * k, 0, Math.PI, 0); g.fill(); g.strokeStyle = INK; g.lineWidth = 1.2 * k; g.stroke();
+    g.fillStyle = INK; g.fillRect(-9 * k, -1.5 * k, 18 * k, 3 * k); g.fillStyle = '#a0683a'; g.fillRect(-8.5 * k, -1 * k, 17 * k, 2 * k);
+    circ(g, -6 * k, 2 * k, 1.6 * k, '#f2efe6', INK, 1 * k); circ(g, 6 * k, 2 * k, 1.6 * k, '#f2efe6', INK, 1 * k);
+  }
+  if (ty === 'medic') {
+    circ(g, 0, -12 * k, 2.6 * k, '#ff6a8a', INK, 1 * k);
+    g.fillStyle = '#f2efe6'; g.fillRect(-6 * k, -28 * k, 12 * k, 3 * k);
+    g.fillStyle = INK; g.fillRect(6 * k, -14 * k, 9 * k, 7 * k); g.fillStyle = '#e8402a'; g.fillRect(7 * k, -13 * k, 7 * k, 5 * k); g.fillStyle = '#ffd04a'; g.fillRect(7 * k, -13 * k, 7 * k, 1.6 * k);
+  }
+  if (ty === 'balloon') {
+    for (const [x, y, c] of [[-8, -20, '#6ac8ff'], [-10, -14, '#ff8ac8'], [-6, -15, '#8aff9a']]) circ(g, x * k, y * k, 3.2 * k, c, INK, 1 * k);
+    stick(g, 3 * k, -13 * k, 11 * k, -19 * k, 1.6 * k, '#8a5a32'); stick(g, 11 * k, -19 * k, 11 * k, -23 * k, 1.2 * k, '#8a5a32'); stick(g, 11 * k, -19 * k, 14 * k, -22 * k, 1.2 * k, '#8a5a32');
+    g.fillStyle = '#3a6ae0'; g.fillRect(-6 * k, -26 * k, 12 * k, 2.4 * k);
   }
   if (u.pal) { g.fillStyle = '#3ae07a'; g.fillRect(-5 * k, -29 * k, 10 * k, 2 * k); }
 }
@@ -567,6 +645,13 @@ function duck(g, u, k, fl, t, step) {
   stick(g, 3.5 * k, -24.5 * k, 8.5 * k, -23 * k, 1.4 * k, INK);
   if (u.type === 'gunner') { stick(g, 2 * k, -9 * k, 13 * k, -9 * k, 3 * k, INK); stick(g, 2 * k, -9 * k, 13 * k, -9 * k, 1.6 * k, '#7a8898'); }
   if (u.type === 'honker') { g.fillStyle = '#c8302a'; g.fillRect(1 * k, -27 * k, 8 * k, 2 * k); }
+  if (u.type === 'tosser') { g.beginPath(); g.ellipse(-8 * k, -16 * k, 5 * k, 3.4 * k, -.4, 0, 7); g.fillStyle = '#d8a058'; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.2 * k; g.stroke(); g.fillStyle = '#f2d8a0'; g.fillRect(-10 * k, -17.5 * k, 4 * k, 1.2 * k); }
+  if (u.type === 'knight') {
+    g.beginPath(); g.ellipse(5 * k, -22 * k, 6.4 * k, 5 * k, 0, Math.PI, 0); g.fillStyle = '#9aa4b2'; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.2 * k; g.stroke();
+    g.fillStyle = '#e8402a'; g.fillRect(3 * k, -30 * k, 3 * k, 4 * k);
+    g.beginPath(); g.moveTo(-12 * k, -16 * k); g.lineTo(-4 * k, -16 * k); g.lineTo(-4 * k, -7 * k); g.lineTo(-8 * k, -3 * k); g.lineTo(-12 * k, -7 * k); g.closePath(); g.fillStyle = '#c4ccd6'; g.fill(); g.stroke();
+    g.fillStyle = '#e3b23a'; g.fillRect(-9 * k, -14 * k, 2 * k, 8 * k);
+  }
 }
 
 // ---- menu pictures ----
@@ -578,7 +663,7 @@ export function heroCard(id, size = 48) {
 }
 export function unitCard(type, size = 40) {
   const k = 'unit:' + type + size;
-  if (!cache.has(k)) cache.set(k, snap(g => { g.translate(size / 2, size - 3 - (type === 'monarch' ? 0 : 0)); crew(g, { type, ox: 0 }, size / (type === 'bruiser' ? 46 : 38), false, .3, 0); }, size, size));
+  if (!cache.has(k)) cache.set(k, snap(g => { g.translate(size / 2, size - 3 - (type === 'monarch' ? 0 : 0)); crew(g, { type, ox: 0 }, size / ({ bruiser: 46, tank: 46, kite: 48 }[type] || 38), false, .3, 0); }, size, size));
   return cache.get(k);
 }
 export function duckCard(type, size = 40) {

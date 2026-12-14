@@ -21,7 +21,7 @@ export function makeWorld(seed) {
   for (let q = -WORLD_R; q <= WORLD_R; q++) for (let r = -WORLD_R; r <= WORLD_R; r++) {
     const d = hexDist(q, r);
     if (d > WORLD_R) continue;
-    const rr = rng(hash(seed, q, r)), v = rr(), v2 = rr();
+    const rr = rng(hash(seed, q, r)), v = rr(), v2 = rr(), v3 = rr();
     let type = 'camp', res = null, name = null;
     if (d === 0) type = 'home';
     else if (lairs.has(key(q, r))) { type = 'lair'; name = LAIRS[lairs.get(key(q, r))]; }
@@ -30,7 +30,11 @@ export function makeWorld(seed) {
     let L = Math.max(1, Math.min(14, Math.round(d * 1.25 + (v2 - .5) * 1.6)));
     if (type === 'lair') L = Math.min(15, Math.round(d * 1.3) + 2);
     if (type === 'stronghold') L = Math.min(15, L + 1);
-    tiles.set(key(q, r), { q, r, d, type, res, L, name, seed: hash(seed, q, r, 77) });
+    // Terrain, like Map Room 2: each hex has ground that changes what it gives you.
+    let land = v3 < .3 ? 'meadow' : v3 < .5 ? 'forest' : v3 < .66 ? 'rocky' : v3 < .8 ? 'orchard' : v3 < .93 ? 'hill' : 'lake';
+    if (type !== 'camp' || d < 3) { if (land === 'lake') land = 'meadow'; }
+    if (type === 'home') land = 'meadow';
+    tiles.set(key(q, r), { q, r, d, type, res, L, name, land, seed: hash(seed, q, r, 77) });
   }
   return tiles;
 }
@@ -40,7 +44,15 @@ export function ownedNb(tiles, owned, q, r) {
   for (const [dq, dr] of NB) { const k = key(q + dq, r + dr); if (owned[k]) { n++; if (tiles.get(k) && tiles.get(k).type === 'stronghold') strong++; } }
   return { n, strong };
 }
-export const canRaid = (tiles, owned, q, r) => tiles.has(key(q, r)) && !owned[key(q, r)] && ownedNb(tiles, owned, q, r).n > 0;
+export const canRaid = (tiles, owned, q, r) => { const t = tiles.get(key(q, r)); return !!t && t.land !== 'lake' && !owned[key(q, r)] && ownedNb(tiles, owned, q, r).n > 0; };
+export const TERRAIN = {
+  meadow:  { name: 'Meadow', desc: 'Open grass. Nothing special.', col: '#5a8a3a' },
+  forest:  { name: 'Forest', desc: 'Pays a few extra Planks while you hold it.', col: '#2f6a32', give: 'planks' },
+  rocky:   { name: 'Rocky ground', desc: 'Pays a few extra Bolts while you hold it.', col: '#7a7468', give: 'bolts' },
+  orchard: { name: 'Orchard', desc: 'Pays a few extra Snacks while you hold it.', col: '#6a8a2a', give: 'snacks' },
+  hill:    { name: 'Hill', desc: 'Easy to defend. War parties have a harder time taking it back.', col: '#8a7a4a' },
+  lake:    { name: 'Duck Pond', desc: 'Ducks only. You can\'t claim water.', col: '#2a6aa8' },
+};
 export function visible(owned, q, r) {
   for (const k in owned) { const [a, b] = unkey(k); if (hexDist(q - a, r - b) <= 2) return true; }
   return false;
@@ -56,6 +68,7 @@ export function landBonus(tiles, owned, mapLv) {
     land++;
     if (t.type === 'outpost') income[t.res] += .3 * (1 + t.L * .08);
     if (t.type === 'lair') for (const r of RES_KEYS) income[r] += .15 * (1 + t.L * .05);
+    const tg = TERRAIN[t.land] && TERRAIN[t.land].give; if (tg) income[tg] += .08 * (1 + t.L * .05);
   }
   return { land, prod: Math.min(.6, land * .02) * (1 + .05 * (mapLv - 1)), income };
 }

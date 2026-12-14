@@ -1,4 +1,6 @@
 // Boot, scene switching and the main loop.
+import { B, UNIT_ORDER, HERO_ORDER } from './data.js';
+import { buildingSprite, unitCard, heroCard } from './art.js';
 import { S, persist, tick, reset, roomOf, crewUsed, capOf, hallLv, busy, bonus } from './save.js';
 import { V, initView, stepShake } from './view.js';
 import { initSheet, onPick, openSheet, closeSheet, toast, hud, $, sheetOpen } from './ui.js';
@@ -7,6 +9,9 @@ import { sprawl } from './map.js';
 import { raid, onBattleBar, raidPick } from './raid.js';
 import { unlock, sfx, setSound } from './audio.js';
 import { intro, tutFrame, skipTut } from './tut.js';
+import './npc.js';
+import { storyMenu } from './story.js';
+import { wipe, onHoldSound } from './ui.js';
 
 const scenes = { yard, map: sprawl, raid };
 let cur = null, curName = '';
@@ -15,7 +20,7 @@ function go(name, opts) {
   if (name === 'menu') return menu();
   if (name === 'defend') { name = 'raid'; opts = { mode: 'defend' }; }
   if (cur && cur.exit) cur.exit();
-  closeSheet();
+  closeSheet(); if (cur) wipe();
   curName = name; cur = scenes[name]; V.scene = cur;
   cur.enter(go, opts || {});
 }
@@ -28,13 +33,14 @@ function menu() {
     <div class="stat"><span>Ducks bonked</span><b>${st.ducks}</b></div><div class="stat"><span>Rocks and trees cleared</span><b>${st.cleared || 0}</b></div>
     <p><b>How to play</b><br>Collect from your Lumber Yard, Scrap Shop and BBQ Pit. Spend it on buildings and upgrades in the Shop. Train crew, then tap Raid to open the Sprawl and attack duck camps next to your land. Two stars claims the hex. In a fight, press and hold on the grass to drop crew, and tap a building to send them at it.</p>`, [
     { label: S.sound ? 'Sound: on' : 'Sound: off', fn: () => { S.sound = !S.sound; setSound(S.sound); persist(); menu(); } },
-    ...(S.tut < 99 ? [{ label: 'Skip Queen L\'s tips', fn: () => { skipTut(); closeSheet(); corner(); } }] : [{ label: 'Story', fn: () => intro(true) }]),
-    { label: 'Start over', cls: 'danger', fn: () => openSheet('Start over?', '<p>This wipes your Yard, crew and land on this device.</p>', [{ label: 'Yes, start over', cls: 'danger', fn: () => { reset(); go('yard'); intro(); } }]) },
+    ...(S.tut < 99 ? [{ label: 'Skip Queen L\'s tips', fn: () => { skipTut(); closeSheet(); corner(); } }] : [{ label: 'Story', fn: () => { closeSheet(); storyMenu(); } }]),
+    { label: 'Start over', cls: 'danger', fn: () => openSheet('Start over?', '<p>This wipes your Yard, crew and land on this device.</p>', [{ label: 'Yes, start over', cls: 'danger', hold: true, fn: () => { reset(); go('yard'); intro(); } }]) },
   ]);
 }
 
 function boot() {
   initView($('#cv'));
+  onHoldSound(done => sfx(done ? 'build' : 'tap'));
   setSound(S.sound);
   initSheet(() => { unlock(); sfx('tap'); });
   onPick(v => (curName === 'raid' ? raidPick : yardPick)(v));
@@ -46,8 +52,9 @@ function boot() {
   for (const n of tick()) toast(n);
   go('yard');
   refreshHud();
-  if (S.tut === 0) intro();
-  let last = performance.now(), slow = 0, fast = 0;
+  loadScreen(() => { if (S.tut === 0) intro(); });
+  let last = performance.now(), slow = 0, fast = 0, fps = 60, fpsN = 0, fpsT = 0;
+  const DEBUG = location.search.includes('debug');
   let wasDue = S.nextRaid <= Date.now();
   const loop = now => {
     const dt = Math.min(.1, (now - last) / 1000); last = now; V.t += dt;
@@ -55,6 +62,7 @@ function boot() {
     if (cur.update) cur.update(dt);
     const g = V.g; g.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
     cur.draw();
+    if (DEBUG) { fpsN++; if ((fpsT += dt) >= .5) { fps = Math.round(fpsN / fpsT); fpsN = 0; fpsT = 0; } g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(V.W - 70, 4, 66, 20); g.fillStyle = fps >= 55 ? '#7aff8a' : fps >= 40 ? '#ffd04a' : '#ff6a4a'; g.font = 'bold 12px system-ui'; g.fillText(fps + ' fps', V.W - 62, 18); }
     if ((fast += dt) > .1) { fast = 0; tutFrame(curName); }
     if ((slow += dt) > .5) {
       slow = 0;
@@ -72,6 +80,25 @@ function boot() {
   setInterval(persist, 5000);
   addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
   if (location.search.includes('debug')) window.__dr2 = { S, go, hallLv };
+}
+// The title card. Sprites get drawn into their caches while it shows, so the first frames are smooth.
+function loadScreen(done) {
+  const el = $('#load'); if (!el) return done();
+  const bar = $('#loadbar'), tip = $('#loadtip'), btn = $('#loadgo');
+  const TIPS = ['Warming up the Rage Hall…', 'Counting ducks…', 'Inflating water balloons…', 'Polishing trash cans…', 'Waking up Queen L…'];
+  const jobs = [...Object.keys(B).map(t => () => buildingSprite(t, 1)), ...UNIT_ORDER.map(k => () => unitCard(k, 48)), ...HERO_ORDER.map(h => () => heroCard(h, 48))];
+  let i = 0;
+  const step = () => {
+    const end = performance.now() + 8;
+    while (i < jobs.length && performance.now() < end) { try { jobs[i](); } catch (e) {} i++; }
+    bar.style.width = (12 + 88 * i / jobs.length) + '%';
+    tip.textContent = TIPS[Math.min(TIPS.length - 1, Math.floor(i / jobs.length * TIPS.length))];
+    if (i < jobs.length) return requestAnimationFrame(step);
+    tip.textContent = S.name ? `Welcome back, ${S.name}!` : 'Ready!';
+    if (S.tut === 0 || !location.search.includes('skipload')) { btn.hidden = false; btn.onclick = () => { unlock(); sfx('cheer'); el.classList.add('out'); setTimeout(() => el.remove(), 500); done(); }; }
+  };
+  if (location.search.includes('skipload') || navigator.webdriver) { el.remove(); return done(); }
+  requestAnimationFrame(step);
 }
 function refreshHud() { hud(capOf(), crewUsed(false), roomOf(), busy(), hallLv(), bonus().land); }
 boot();

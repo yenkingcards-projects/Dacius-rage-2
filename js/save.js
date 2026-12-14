@@ -1,6 +1,6 @@
 // Save data (localStorage) and the Yard's clock: production, builds and training use real time,
 // so things keep going while the game is closed.
-import { B, U, RES_KEYS, BUILDERS, FREE_FINISH, DECO, GRID, cost, buildTime } from './data.js';
+import { B, U, RES_KEYS, BUILDERS, FREE_FINISH, DECO, GRID, UNIT_MAX, cost, buildTime, researchCost, researchTime } from './data.js';
 import { makeWorld, landBonus, retakeRoll } from './world.js';
 import { hash, rng } from './rng.js';
 
@@ -21,11 +21,15 @@ function fresh() {
     crew: { hooper: 10, sniper: 4 }, queue: [], hero: 'dacius',
     world: { seed: (Math.random() * 1e9) >>> 0, owned: { '0,0': now } },
     nextRaid: now + 4 * 60e3, nextRetake: now + 10 * 60e3, log: [],
-    stats: { raids: 0, wins: 0, stars: 0, ducks: 0, defends: 0, cleared: 0 }, intro: false, tut: 0, decoDone: 1, sound: true, last: now,
+    stats: { raids: 0, wins: 0, stars: 0, ducks: 0, defends: 0, cleared: 0, parties: 0, lairs: 0 }, levels: {}, research: null, layouts: [null, null, null],
+    story: { ch: 0, seen: {} }, npc: null, name: '', friends: [], clan: null, intro: false, tut: 0, decoDone: 1, sound: true, last: now,
   };
 }
 
 export let S = load();
+// The living map hooks its clock in here (set by npc.js) so it runs with the Yard's clock.
+let npcTick = null;
+export const setNpcTick = f => { npcTick = f; };
 let world = null;
 export function getWorld() { if (!world) world = makeWorld(S.world.seed); return world; }
 
@@ -128,6 +132,24 @@ export function rush(e) {
 }
 export const rushCost = e => { if (!e.up) return 0; const left = (e.up.end - Date.now()) / 1000; return left <= FREE_FINISH ? 0 : Math.max(1, Math.ceil(left / 60)); };
 
+// ---- Gadget Garage: crew levels ----
+export const unitLv = u => S.levels[u] || 1;
+export const unitCap = () => Math.min(UNIT_MAX, 1 + lvOf('garage'));
+export function startResearch(u) {
+  const to = unitLv(u) + 1, c = researchCost(u, to);
+  if (S.research || !lvOf('garage') || to > unitCap() || !afford(c)) return false;
+  pay(c);
+  const t = researchTime(to);
+  S.research = { u, to, end: Date.now() + t * 1000, total: t };
+  return true;
+}
+export const researchRush = () => { if (!S.research) return 0; const left = (S.research.end - Date.now()) / 1000; return left <= FREE_FINISH ? 0 : Math.max(1, Math.ceil(left / 60)); };
+export function rushResearch() {
+  const n = researchRush();
+  if (!S.research || S.gold < n) return false;
+  S.gold -= n; S.levels[S.research.u] = S.research.to; S.research = null; return true;
+}
+
 export function train(u) {
   const d = U[u];
   if (lvOf('lawn') < d.lawn || crewUsed() + d.house > roomOf() || S.res.snacks < d.cost) return false;
@@ -153,7 +175,9 @@ export function tick(now = Date.now()) {
   S.lastIncome = now;
   for (const k of RES_KEYS) if (b.income[k]) S.res[k] = Math.min(cap, S.res[k] + b.income[k] * dt);
   while (S.queue.length && now >= S.queue[0].end) { const q = S.queue.shift(); S.crew[q.u] = (S.crew[q.u] || 0) + 1; }
-  if (now >= S.nextRetake) {
+  if (S.research && now >= S.research.end) { S.levels[S.research.u] = S.research.to; notes.push(U[S.research.u].name + ' reached level ' + S.research.to + '!'); S.research = null; }
+  if (npcTick) for (const n of npcTick(now)) notes.push(n);
+  if (!npcTick && now >= S.nextRetake) {
     S.nextRetake = now + 10 * 60e3;
     const roll = retakeRoll(getWorld(), S.world.owned, hash(S.world.seed, now / 60e3 | 0), now);
     if (roll) {

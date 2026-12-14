@@ -1,12 +1,13 @@
 // The battle screen: raids on duck camps, and duck raids on your Yard.
 import { B, U, UNIT_ORDER, HEROES, HERO_ORDER, POWER_CD, GRID, RES_KEYS, RES } from './data.js';
 import { S, persist, lvOf, hallLv, gain, bonus, isDeco } from './save.js';
-import { Battle, DT, duckWaves } from './battle.js';
+import { Battle, DT, duckWaves, partyWaves, campGuards } from './battle.js';
+import { beat, claimed, groupById, RIVALS } from './npc.js';
 import { V, T, drawGround, drawScene, fitYard, focusOn, tileScreen, tileFill, shake, bar, pickAt, HW } from './view.js';
 import { openSheet, closeSheet, toast, fmt, $, flyTo, banner, showHud, floatText } from './ui.js';
 import { icon, drawUnit, heroCard, unitCard, buildingSprite, HEAD_H } from './art.js';
 import { sfx } from './audio.js';
-import { campFor } from './map.js';
+import { campFor, groupReward } from './map.js';
 import { lootTotal } from './camp.js';
 import { key } from './world.js';
 import { hash } from './rng.js';
@@ -16,11 +17,15 @@ const SCOUT = 30;
 let bt = null, ctx = null, sel = null, acc = 0, speed = 1, holding = null, go = null, done = false;
 let scout = 0, parts = [], maskTiles = [], flash = 0, warned = 0, pot = null, lastHud = 0;
 export const raid = { enter, exit, draw, update, tap, down, move, up };
+let onResult = null;
+export const setOnResult = f => { onResult = f; };
 
 function enter(nav, opts) {
   go = nav; ctx = opts; bt = null; sel = null; acc = 0; speed = 1; holding = null; done = false; parts = []; flash = 0; warned = 0; scout = 0;
   fitYard(false);
   $('#bar').classList.add('hidden'); $('#selbar').classList.add('hidden'); showHud(false);
+  if (opts.friend) ctx.friendly = opts.friend;
+  if (opts.field) { ctx.group = groupById(opts.field.id); if (!ctx.group) { toast('They already got where they were going.'); return go('map'); } }
   if (opts.mode === 'defend') start(null);
   else heroPick();
 }
@@ -32,9 +37,10 @@ function heroPick() {
     return `<button class="hcard ${S.hero === id ? 'on' : ''}" data-a="p:${id}"><img src="${heroCard(id, 64)}" width="64" height="64" alt=""><b>${h.name}</b><small><b>${h.pname}</b>: ${h.pdesc}</small></button>`;
   }).join('');
   const crew = UNIT_ORDER.filter(k => S.crew[k]).map(k => `<span class="queue"><span><img src="${unitCard(k, 28)}" width="28" height="28" alt=""><em>${S.crew[k]}</em></span></span>`).join('') || '<b>No crew yet. Train some first.</b>';
-  const t = ctx.tile, name = t.type === 'lair' ? t.name : t.type === 'outpost' ? RES[t.res].name + ' Outpost' : t.type === 'stronghold' ? 'Stronghold' : 'Duck Camp';
-  openSheet(`${name} · level ${t.L}`, `<div class="row" style="flex-wrap:wrap;gap:4px">${crew}</div><p class="sub">Pick your commander. Each one has a power you trigger in the fight.</p><div class="grid">${cards}</div>`,
-    [{ label: 'Back to the Sprawl', fn: () => { closeSheet(); go('map'); } }], { wide: true });
+  const t = ctx.tile || {}, gp = ctx.group;
+  const name = ctx.friendly ? ctx.friendly.name + '\'s Yard' : gp ? (gp.loot ? 'Supply cart' : gp.kind === 'duck' ? 'Duck war party' : RIVALS[gp.kind].short + ' war party') : t.rival !== undefined ? RIVALS[t.rival].short + ' fort' : t.type === 'lair' ? t.name : t.type === 'outpost' ? RES[t.res].name + ' Outpost' : t.type === 'stronghold' ? 'Stronghold' : 'Duck Camp';
+  openSheet(ctx.friendly ? `Friendly raid: ${name}` : gp ? `${name} · strength ${gp.power}` : `${name} · level ${t.L}`, `<div class="row" style="flex-wrap:wrap;gap:4px">${crew}</div><p class="sub">Pick your commander. Each one has a power you trigger in the fight.</p><div class="grid">${cards}</div>`,
+    [{ label: ctx.friendly ? 'Back to Yard' : 'Back to the Sprawl', fn: () => { closeSheet(); go(ctx.friendly ? 'yard' : 'map'); } }], { wide: true });
   pickHero = id => { S.hero = id; closeSheet(); start(id); };
 }
 let pickHero = null;
@@ -46,16 +52,33 @@ function start(hero) {
     const land = bonus().land, seed = hash(S.world.seed, Date.now() / 1000 | 0);
     bt = new Battle({ layout, mode: 'defend', waves: duckWaves(hallLv(), land, seed), duckMul: 1 + .12 * (hallLv() - 1) + land * .01, seed, limit: 120 });
     sfx('alarm'); banner('Ducks incoming!');
+  } else if (ctx.friendly) {
+    // practice raid on a friend's Yard: no loot, no crew lost
+    const layout = ctx.friendly.layout.map(e => ({ ...e, loot: B[e.t].kind === 'core' || B[e.t].kind === 'store' || B[e.t].kind === 'prod' ? { planks: 1, bolts: 1, snacks: 1 } : null }));
+    pot = { planks: 0, bolts: 0, snacks: 0 };
+    bt = new Battle({ layout, army: { ...S.crew }, hero, lawn: lvOf('lawn') || 1, levels: S.levels, mode: 'raid', seed: hash(7, Date.now() / 1000 | 0), defendAll: 1 });
+    sel = UNIT_ORDER.find(k => bt.army[k] > 0) || 'hero';
+    scout = SCOUT; maskTiles = [];
+    for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) if (bt.mask[j * GRID + i]) maskTiles.push([i, j]);
+  } else if (ctx.group) {
+    const gp = ctx.group, seed = hash(gp.id, gp.t0 / 1000 | 0);
+    pot = groupReward(gp);
+    bt = new Battle({ layout: [], army: { ...S.crew }, hero, lawn: lvOf('lawn') || 1, levels: S.levels, mode: 'field', waves: partyWaves(gp.power, seed), duckMul: 1 + .1 * (hallLv() - 1), seed, limit: 120 });
+    sel = UNIT_ORDER.find(k => bt.army[k] > 0) || 'hero';
+    scout = 10; maskTiles = [];
+    for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) if (bt.mask[j * GRID + i]) maskTiles.push([i, j]);
+    banner(gp.loot ? 'Ambush!' : 'Intercept!');
   } else {
-    const layout = campFor(ctx.tile);
+    const t = ctx.tile, layout = campFor(t);
     pot = lootTotal(layout);
-    bt = new Battle({ layout, army: { ...S.crew }, hero, lawn: lvOf('lawn') || 1, mode: 'raid', seed: hash(ctx.tile.seed, Date.now() / 1000 | 0) });
+    bt = new Battle({ layout, army: { ...S.crew }, hero, lawn: lvOf('lawn') || 1, levels: S.levels, mode: 'raid', seed: hash(t.seed, Date.now() / 1000 | 0),
+      guards: campGuards(t.L, layout, t.seed), duckMul: 1 + .12 * (t.L - 1) + (t.type === 'lair' ? .02 * t.L : 0) });
     sel = UNIT_ORDER.find(k => bt.army[k] > 0) || 'hero';
     scout = SCOUT; tutNote('raidstart');
     maskTiles = [];
     for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) if (bt.mask[j * GRID + i]) maskTiles.push([i, j]);
   }
-  focusOn(bt.bs);
+  focusOn(bt.bs.length ? bt.bs : [{ x: 6, y: 6, s: 12 }]);
   buildBar();
 }
 
@@ -72,6 +95,11 @@ function buildBar() {
        <button data-b="end" class="end t" id="b-end"><small>End</small></button>`;
   }
   bb.classList.remove('hidden'); $('#btop').classList.remove('hidden');
+  // the top bar is built once; hudBar only changes text and classes after this
+  const left = bt.mode === 'raid'
+    ? `<b class="t">Loot taken</b>${RES_KEYS.map(k => `<div>${icon(k, 18)}<b class="t" id="lt-${k}">0</b><small>/ ${fmt(pot[k])}</small></div>`).join('')}`
+    : `<b class="t">${bt.mode === 'field' ? 'Enemies' : 'Ducks'}</b><div>${icon('duck', 18)}<b class="t" id="hb-left"></b></div><div>${icon('star', 18)}<b class="t" id="hb-kills"></b></div>`;
+  $('#btop').innerHTML = `<div class="loot">${left}</div><div class="mid"><div class="pct t" id="hb-pct">0%</div><div class="stars">${[0, 1, 2].map(i => `<span id="hb-s${i}">${icon('star', 26)}</span>`).join('')}</div></div><div class="tm" id="hb-tm"><small id="hb-tl"></small><b class="t" id="hb-tv"></b></div>`;
   hudBar();
 }
 export function onBattleBar(a) {
@@ -79,7 +107,7 @@ export function onBattleBar(a) {
   if (a === 'speed') { speed = speed === 1 ? 2 : 1; $('#b-speed small').textContent = 'x' + speed; sfx('tap'); return; }
   if (a === 'end') {
     if (scout > 0 && !bt.units.length) { sfx('tap'); bt.end(); return; }
-    return openSheet('End the battle?', '<p>Your crew stops here and you keep what you have so far.</p>', [{ label: 'Keep fighting', fn: closeSheet }, { label: 'End battle', cls: 'danger', fn: () => { closeSheet(); bt.end(); } }]);
+    return openSheet('End the battle?', '<p>Your crew stops here and you keep what you have so far.</p>', [{ label: 'Keep fighting', fn: closeSheet }, { label: 'End battle', cls: 'danger', hold: true, fn: () => { closeSheet(); bt.end(); } }]);
   }
   if (a === 'power') {
     if (!bt.heroUnit) return toast('Drop your commander first.');
@@ -93,7 +121,7 @@ export function onBattleBar(a) {
 
 function hudBar() {
   if (!bt) return;
-  if (bt.mode === 'raid') {
+  if (bt.mode !== 'defend') {
     for (const k of UNIT_ORDER) { const el = $('#n-' + k); if (el) { el.textContent = 'x' + (bt.army[k] || 0); el.parentElement.classList.toggle('on', sel === k); el.parentElement.classList.toggle('off', !bt.army[k]); } }
     const he = $('#n-hero'); if (he) { he.textContent = bt.heroLeft ? 'x1' : ''; he.parentElement.classList.toggle('on', sel === 'hero'); he.parentElement.classList.toggle('off', !bt.heroLeft); }
     const pw = $('#b-power');
@@ -104,12 +132,13 @@ function hudBar() {
     }
     const end = $('#b-end small'); if (end) end.textContent = bt.units.length ? 'End' : 'Leave';
   }
-  const stars = [0, 1, 2].map(i => `<span class="${i < bt.stars ? 'on' : ''}">${icon('star', 26)}</span>`).join('');
-  const left = bt.mode === 'raid'
-    ? `<b class="t">Loot taken</b>${RES_KEYS.map(k => `<div>${icon(k, 18)}<b class="t" id="lt-${k}">${fmt(bt.loot[k])}</b><small>/ ${fmt(pot[k])}</small></div>`).join('')}`
-    : `<b class="t">Ducks</b><div>${icon('duck', 18)}<b class="t">${bt.units.filter(u => !u.dead && u.side === 'duck').length + bt.waves.length} left</b></div><div>${icon('star', 18)}<b class="t">${bt.kills} bonked</b></div>`;
-  const tm = scout > 0 ? `<div class="tm scout"><small>Scouting</small><b class="t">${Math.ceil(scout)}s</b></div>` : `<div class="tm"><small>Time left</small><b class="t">${tclock(bt.limit - bt.t)}</b></div>`;
-  $('#btop').innerHTML = `<div class="loot">${left}</div><div class="mid"><div class="pct t">${Math.round(bt.pct * 100)}%</div><div class="stars">${stars}</div></div>${tm}`;
+  const T_ = (id, v) => { const el = document.getElementById(id); if (el && el.textContent !== v) el.textContent = v; };
+  for (let i = 0; i < 3; i++) { const el = document.getElementById('hb-s' + i); if (el) el.className = i < bt.stars ? 'on' : ''; }
+  if (bt.mode === 'raid') for (const k of RES_KEYS) T_('lt-' + k, fmt(bt.loot[k]));
+  else { T_('hb-left', (bt.alive.duck + bt.waves.length) + ' left'); T_('hb-kills', bt.kills + ' bonked'); }
+  T_('hb-pct', Math.round(bt.pct * 100) + '%');
+  const tm = document.getElementById('hb-tm'); if (tm) tm.classList.toggle('scout', scout > 0);
+  T_('hb-tl', scout > 0 ? 'Scouting' : 'Time left'); T_('hb-tv', scout > 0 ? Math.ceil(scout) + 's' : tclock(bt.limit - bt.t));
 }
 const tclock = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
@@ -121,7 +150,7 @@ function update(dt) {
     acc += Math.min(.1, dt) * speed;
     while (acc >= DT) { acc -= DT; bt.step(); }
   }
-  if (holding && bt.mode === 'raid') { holding.t -= dt; if (holding.t <= 0) { holding.t = .12; drop(holding.x, holding.y); } }
+  if (holding && bt.mode !== 'defend') { holding.t -= dt; if (holding.t <= 0) { holding.t = .12; drop(holding.x, holding.y); } }
   for (const s of bt.sounds) sfx(s);
   bt.sounds.length = 0;
   for (const e of bt.ev) event(e);
@@ -181,7 +210,7 @@ function blocked() {
   if (warned++ % 6 === 0) toast('Drop crew on the open grass, outside the white area.');
 }
 function down(wx, wy) {
-  if (!bt || bt.over || bt.mode !== 'raid' || !sel) return false;
+  if (!bt || bt.over || bt.mode === 'defend' || !sel) return false;
   if (!bt.canDeploy(wx / T, wy / T)) return false;
   drop(wx, wy); holding = { x: wx, y: wy, t: .3 };
   return true;
@@ -189,7 +218,7 @@ function down(wx, wy) {
 function move(wx, wy) { if (holding) { holding.x = wx; holding.y = wy; } }
 function up() { holding = null; }
 function tap(wx, wy, px, py) {
-  if (!bt || bt.over || bt.mode !== 'raid') return;
+  if (!bt || bt.over || bt.mode === 'defend') return;
   const b = pickAt(bt.bs.filter(b => b.kind !== 'wall'), px, py);
   if (b && bt.units.some(u => u.side === 'crew' && !u.dead)) { bt.setFocus(b); floatText(px, py - 30, 'Go!'); return; }
   if (sel && !bt.canDeploy(wx / T, wy / T)) blocked();
@@ -198,9 +227,26 @@ function tap(wx, wy, px, py) {
 // ---- results ----
 function results() {
   if (!bt) return;
-  const stars = bt.stars, raidMode = bt.mode === 'raid';
+  const stars = bt.stars, raidMode = bt.mode !== 'defend', field = bt.mode === 'field';
   let gotLoot = {}, extra = '', gold = 0, win;
-  if (raidMode) {
+  if (ctx.friendly) {
+    const f = S.friends[ctx.friendly.i]; if (f) f.best = Math.max(f.best || 0, stars);
+    win = stars >= 2;
+    extra = `<p class="sub c">Friendly raid. Nobody loses crew or loot. Send ${ctx.friendly.name} a screenshot!</p>`;
+  } else if (field) {
+    const gp = ctx.group;
+    for (const k in bt.lost) S.crew[k] = Math.max(0, (S.crew[k] || 0) - bt.lost[k]);
+    win = stars >= 2;
+    S.stats.raids++; S.stats.stars += stars; S.stats.ducks += bt.kills;
+    if (win) {
+      beat(gp.id); S.stats.parties = (S.stats.parties || 0) + 1;
+      const rw = groupReward(gp), m = stars === 3 ? 1 : .75; for (const k in rw) rw[k] = Math.round(rw[k] * m);
+      gotLoot = gain(rw); gold = stars === 3 ? 1 : 0; S.gold += gold;
+      extra = `<p class="hl c">${gp.loot ? 'Cart captured! The supplies are yours.' : 'They turned tail and ran home!'}</p>`;
+    } else extra = `<p class="sub c">They pushed through and keep marching. You can try again before they arrive.</p>`;
+    const lost = Object.entries(bt.lost).map(([k, n]) => `${U[k].name} x${n}`).join(', ');
+    extra += `<p class="sub c">${lost ? 'Crew bonked: ' + lost + '.' : 'Everyone made it home.'}</p>`;
+  } else if (raidMode) {
     for (const k in bt.lost) S.crew[k] = Math.max(0, (S.crew[k] || 0) - bt.lost[k]);
     const loot = {}; for (const k of RES_KEYS) loot[k] = Math.floor(bt.loot[k]);
     gotLoot = gain(loot);
@@ -212,11 +258,12 @@ function results() {
     win = stars >= 2;
     if (win) {
       S.stats.wins++;
-      S.world.owned[key(t.q, t.r)] = Date.now();
+      S.world.owned[key(t.q, t.r)] = Date.now(); claimed(key(t.q, t.r));
       gold = (stars === 3 ? 1 : 0) + (t.type === 'lair' ? 5 : 0);
       S.gold += gold;
       extra = `<p class="hl c">Land claimed!${t.type === 'outpost' ? ' The outpost now sends you ' + RES[t.res].name + '.' : t.type === 'stronghold' ? ' Your nearby land is safer now.' : ''}</p>` + extra;
-      if (t.type === 'lair') extra += `<p class="c">${t.name} waddles off in a huff. "This is not over!"</p>`;
+      if (t.type === 'lair') { extra += `<p class="c">${t.name} waddles off in a huff. "This is not over!"</p>`; S.stats.lairs = (S.stats.lairs || 0) + 1; }
+      if (t.rival !== undefined) extra += `<p class="c">${RIVALS[t.rival].boss} shakes a fist at you from the next hex over.</p>`;
     } else extra = `<p class="sub c">You need 2 stars to claim the land. Train up and try again.</p>` + extra;
     tutNote('raidend');
   } else {
@@ -232,13 +279,13 @@ function results() {
     extra = `<p class="c">Ducks bonked: <b>${bt.kills}</b></p>` + extra;
     S.nextRaid = Date.now() + (6 + Math.random() * 4) * 60e3;
   }
-  persist();
-  const title = raidMode ? (win ? 'Victory!' : 'Raid over') : (win ? 'Ducks driven off!' : 'The ducks got in');
+  persist(); onResult && onResult({ mode: bt.mode, win, stars, tile: ctx.tile, group: ctx.group });
+  const title = field ? (win ? 'Victory!' : 'They got past') : raidMode ? (win ? 'Victory!' : 'Raid over') : (win ? 'Ducks driven off!' : 'The ducks got in');
   const lootRow = `<div class="lootrow">${RES_KEYS.map(k => `<span>${icon(k, 26)} <b data-n="${gotLoot[k] || 0}">0</b></span>`).join('')}${gold ? `<span>${icon('gold', 26)} <b data-n="${gold}">0</b></span>` : ''}</div>`;
   const body = `<div class="bigstars">${[0, 1, 2].map(i => `<span class="${i < stars ? 'on' : ''}">${icon('star', 54)}</span>`).join('')}</div>
-    <p class="pctbig"><b>${Math.round(bt.pct * 100)}%</b> ${raidMode ? 'knocked down' : 'of your Yard knocked over'}</p>${lootRow}${extra}`;
+    <p class="pctbig"><b>${Math.round(bt.pct * 100)}%</b> ${field ? 'of them bonked' : raidMode ? 'knocked down' : 'of your Yard knocked over'}</p>${lootRow}${extra}`;
   openSheet(title, body, [
-    ...(raidMode && !tutOn() ? [{ label: 'The Sprawl', cls: 'main', fn: () => { closeSheet(); go('map'); } }] : []),
+    ...(raidMode && !tutOn() && !ctx.friendly ? [{ label: 'The Sprawl', cls: 'main', fn: () => { closeSheet(); go('map'); } }] : []),
     { label: 'Back to Yard', cls: raidMode && !tutOn() ? '' : 'main', fn: () => { closeSheet(); go('yard'); } },
   ], { cls: 'results' + (win ? '' : ' lose') });
   if (win) setTimeout(() => sfx('cheer'), 300);
@@ -253,7 +300,7 @@ function draw() {
   drawGround(ctx && ctx.mode === 'defend' ? 'home' : 'duck');
   if (!bt) return;
   const g = V.g, z = V.cam.z;
-  if (bt.mode === 'raid' && sel && !bt.over) {
+  if (bt.mode !== 'defend' && sel && !bt.over) {
     tileFill(maskTiles, flash > 0 ? `rgba(255,70,50,${.15 + .25 * Math.abs(Math.sin(flash * 9))})` : 'rgba(255,255,255,.11)');
   }
   const units = bt.units.filter(u => !u.dead || u.hit > 0);
@@ -301,6 +348,17 @@ function fx(g, f, z) {
   } else if (f.k === 'poof') {
     const [x, y] = P(f.x, f.y, 8); g.fillStyle = f.c;
     for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(x + Math.cos(i * 1.05) * p * 16 * z, y + Math.sin(i * 1.05) * p * 9 * z - p * 8 * z, (4 - p * 3) * z, 0, 7); g.fill(); }
+  } else if (f.k === 'lob') {
+    // arcing water balloon / bread
+    const [x1, y1] = P(f.x1, f.y1, 14), [x2, y2] = P(f.x2, f.y2, 6), hx = x1 + (x2 - x1) * p, hy = y1 + (y2 - y1) * p - Math.sin(p * Math.PI) * 40 * z;
+    g.globalAlpha = 1; g.fillStyle = '#1a1410'; g.beginPath(); g.arc(hx, hy, 4.5 * z, 0, 7); g.fill(); g.fillStyle = f.c === '#fff3a0' ? '#6ac8ff' : '#e8c890'; g.beginPath(); g.arc(hx, hy, 3.4 * z, 0, 7); g.fill();
+  } else if (f.k === 'splat') {
+    const [x, y] = P(f.x, f.y, 2); g.fillStyle = f.c;
+    for (let i = 0; i < 7; i++) { const a = i * .9; g.beginPath(); g.arc(x + Math.cos(a) * p * f.r * HW * z, y + Math.sin(a) * p * f.r * HW * .5 * z, (3.5 - p * 2.5) * z, 0, 7); g.fill(); }
+    ring(f.x, f.y, f.r * (.3 + p * .7), f.c, 2);
+  } else if (f.k === 'heal') {
+    ring(f.x, f.y, f.r * (.2 + p * .8), '#7aff8a', 2.5);
+    const [x, y] = P(f.x, f.y, 20 + p * 14); g.fillStyle = '#7aff8a'; g.fillRect(x - 1.5 * z, y - 5 * z, 3 * z, 10 * z); g.fillRect(x - 5 * z, y - 1.5 * z, 10 * z, 3 * z);
   } else if (f.k === 'ring') {
     ring(f.x, f.y, f.r * p, f.c, 5);
   }

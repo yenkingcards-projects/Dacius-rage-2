@@ -1,20 +1,23 @@
 // Your Yard: build, upgrade, move, collect, clear and train.
-import { GRID, B, U, UNIT_ORDER, BUILDERS, SHOP_TABS, cost, buildTime, RES } from './data.js';
-import { S, persist, hallLv, lvOf, countOf, limitOf, roomOf, crewUsed, busy, startUpgrade, rush, rushCost, train, collect, placeNew, bonus, clearDeco, isDeco, afford } from './save.js';
+import { GRID, B, U, UNIT_ORDER, BUILDERS, SHOP_TABS, UNIT_MAX, cost, buildTime, researchCost, researchTime, unitMul, RES } from './data.js';
+import { S, persist, hallLv, lvOf, countOf, limitOf, roomOf, crewUsed, busy, startUpgrade, rush, rushCost, train, collect, placeNew, bonus, clearDeco, isDeco, afford, unitLv, unitCap, startResearch, researchRush, rushResearch } from './save.js';
+import { PRESETS, applyPreset, saveSlot, loadSlot } from './layouts.js';
+import { storyMenu, storyDue, replay } from './story.js';
+import { friendsMenu, friendsPick } from './friends.js';
 import { V, T, HW, drawGround, drawScene, fitYard, tileScreen, toWorld, bar, label, pickAt } from './view.js';
-import { openSheet, closeSheet, toast, floatText, flyTo, costHtml, fmt, time, $ } from './ui.js';
+import { openSheet, closeSheet, toast, floatText, flyTo, costHtml, fmt, time, $, banner, holdButton } from './ui.js';
 import { icon, iconCanvas, buildingCard, unitCard, buildingSprite, drawUnit } from './art.js';
 import { sfx } from './audio.js';
 import { tut, tutNote } from './tut.js';
 
 let place = null; // { t, x, y, id (when moving), grab }
-let selId = null, go = null, tab = 'res', walkers = [], pops = new Map();
+let selId = null, go = null, tab = 'res', walkers = [], pops = new Map(), edit = null;
 export const yard = { enter, exit, draw, update, tap, down, move, up, refresh };
 
 function enter(nav) {
-  go = nav; place = null; selId = null; fitYard(); corner(); selbar(); makeWalkers();
+  go = nav; place = null; selId = null; edit = null; fitYard(); corner(); selbar(); makeWalkers();
 }
-function exit() { place = null; selId = null; $('#placebar').classList.add('hidden'); $('#selbar').classList.add('hidden'); }
+function exit() { if (edit) cancelEdit(); place = null; selId = null; $('#placebar').classList.add('hidden'); $('#selbar').classList.add('hidden'); }
 function refresh() { corner(); selbar(); }
 
 const occ = () => { const o = new Int32Array(GRID * GRID).fill(-1); S.yard.forEach((e, n) => { const s = B[e.t].size; for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) o[(e.y + j) * GRID + e.x + i] = n; }); return o; };
@@ -38,8 +41,11 @@ export function corner() {
     <button class="rb duck t ${due ? 'alert' : ''}" data-y="duck">${icon('duck', 24)}${due ? 'Ducks!' : S.tut >= 99 ? time((S.nextRaid - Date.now()) / 1000) : 'Calm'}</button>
     <button class="rb crew t" data-y="crew">${icon('crew', 28)}Crew${S.queue.length ? `<span class="n">${S.queue.length}</span>` : ''}</button>
     <button class="rb shop t" data-y="build">${icon('build', 36)}Shop${n ? `<span class="n">${n}</span>` : ''}</button>
-    <button class="rb menu t" data-y="menu" aria-label="Menu">${icon('gear', 24)}</button>`;
-  $('#bar').classList.toggle('hidden', !!place || !!selId);
+    <button class="rb menu t" data-y="menu" aria-label="Menu">${icon('gear', 24)}</button>
+    <button class="rb lay t" data-y="layout" aria-label="Base layout">${icon('move', 24)}</button>
+    <button class="rb story t" data-y="story" aria-label="Story">${icon('flag', 24)}${S.tut >= 99 && storyDue() ? '<span class="n">!</span>' : ''}</button>
+    <button class="rb friends t" data-y="friends" aria-label="Friends and clan">${icon('crew', 24)}</button>`;
+  $('#bar').classList.toggle('hidden', !!place || !!selId || !!edit);
 }
 export function onBar(a) {
   if (a === 'build') { tutNote('shop'); return shop(); }
@@ -54,11 +60,16 @@ export function onBar(a) {
     return go('defend');
   }
   if (a === 'menu') return go('menu');
+  if (a === 'layout') return layoutSheet();
+  if (a === 'story') { pickFn = v => v.startsWith('replay:') && replay(+v.split(':')[1]); return storyMenu(); }
+  if (a === 'friends') { pickFn = v => v.startsWith('f:') && friendsPick(v.slice(2)); return friendsMenu(go); }
 }
 
 // ---- the action bar for the selected building ----
+let holdOk = false;
 export function selbar() {
   const e = sel(), el = $('#selbar');
+  if (el.querySelector('.holding')) return;
   if (!e || place) { el.classList.add('hidden'); return; }
   const d = B[e.t], btn = (a, ic, txt, cls = '') => `<button class="t ${cls}" data-s="${a}">${ic}${txt}</button>`, out = [];
   if (isDeco(e)) {
@@ -74,9 +85,12 @@ export function selbar() {
     if (d.kind === 'prod' && !e.fresh) out.push(btn('collect', icon(d.res, 26), fmt(e.buf || 0)));
     if (e.t === 'lawn' && !e.fresh) out.push(btn('train', icon('crew', 26), 'Train'));
     if (e.t === 'maptable' && !e.fresh) out.push(btn('raid', icon('map', 26), 'Sprawl'));
+    if (e.t === 'garage' && !e.fresh) out.push(btn('garage', icon('gear', 26), S.research ? time((S.research.end - Date.now()) / 1000) : 'Gadgets', S.research ? '' : 'up'));
     out.push(btn('move', icon('move', 26), 'Move'));
   }
   el.innerHTML = `<div class="ttl t">${d.name}${isDeco(e) ? '' : ' · level ' + e.lv}</div>` + out.join('');
+  const g = el.querySelector('[data-s="finish"].gold');
+  if (g) { g.insertAdjacentHTML('afterbegin', '<i class="fill"></i>'); g.classList.add('hold'); holdButton(g, () => { holdOk = true; onSel('finish'); }); }
   el.classList.remove('hidden');
   $('#bar').classList.add('hidden');
 }
@@ -85,9 +99,10 @@ export function onSel(a) {
   sfx('tap');
   if (a === 'info') return info(e);
   if (a === 'up') return upgradeSheet(e);
-  if (a === 'finish') { if (rush(e)) { sfx('build'); pop(e); persist(); toast(B[e.t].name + ' is done.'); tutNote('finish'); selbar(); } else toast('Not enough Golden Ducks.'); return; }
+  if (a === 'finish') { if (!e.up || (rushCost(e) && !holdOk)) return; holdOk = false; if (rush(e)) { sfx('build'); pop(e); persist(); toast(B[e.t].name + ' is done.'); tutNote('finish'); selbar(); } else toast('Not enough Golden Ducks.'); return; }
   if (a === 'collect') return doCollect(e);
   if (a === 'train') return crewMenu();
+  if (a === 'garage') return garageMenu();
   if (a === 'raid') { tutNote('map'); return go('map'); }
   if (a === 'move') { const t = e.t, id = e.id; selId = null; return startPlace(t, id); }
   if (a === 'clear') {
@@ -151,6 +166,12 @@ function startPlace(t, id) {
   $('#placebar').classList.remove('hidden'); $('#bar').classList.add('hidden'); $('#selbar').classList.add('hidden');
 }
 export function onPlace(a) {
+  if (edit) {
+    if (a === 'no') { cancelEdit(); sfx('tap'); return; }
+    if (a === 'lay') { sfx('tap'); return layoutSheet(); }
+    if (a === 'ok') { sfx('build'); persist(); endEdit(); banner('Layout saved!'); return; }
+    return;
+  }
   if (!place) return;
   if (a === 'no') { place = null; $('#placebar').classList.add('hidden'); corner(); return; }
   if (!fits(place.t, place.x, place.y, place.id)) { sfx('crack'); return toast('It does not fit there.'); }
@@ -168,20 +189,39 @@ export function onPlace(a) {
 }
 
 function down(wx, wy, px, py) {
+  if (edit) {
+    const e = px === undefined ? null : pickAt(S.yard.filter(e => !isDeco(e)), px, py);
+    if (!e) return false;
+    edit.grab = { e, off: [wx / T - e.x, wy / T - e.y], from: [e.x, e.y] }; sfx('tap');
+    return true;
+  }
   if (!place) return false;
   const tx = wx / T, ty = wy / T, s = B[place.t].size;
   if (tx >= place.x - .7 && ty >= place.y - .7 && tx < place.x + s + .7 && ty < place.y + s + .7) { place.grab = [tx - place.x, ty - place.y]; return true; }
   return false;
 }
 function move(wx, wy) {
+  if (edit && edit.grab) {
+    const g = edit.grab, s = B[g.e.t].size;
+    g.e.x = Math.max(1, Math.min(GRID - 1 - s, Math.round(wx / T - g.off[0]))); g.e.y = Math.max(1, Math.min(GRID - 1 - s, Math.round(wy / T - g.off[1])));
+    return;
+  }
   if (!place || !place.grab) return;
   const s = B[place.t].size;
   const nx = Math.max(1, Math.min(GRID - 1 - s, Math.round(wx / T - place.grab[0]))), ny = Math.max(1, Math.min(GRID - 1 - s, Math.round(wy / T - place.grab[1])));
   if (nx !== place.x || ny !== place.y) { place.dx = Math.sign(nx - place.x); place.dy = Math.sign(ny - place.y); if (place.dx && place.dy) place.dy = 0; place.x = nx; place.y = ny; }
 }
-function up() { if (place) place.grab = null; }
+function up() {
+  if (edit && edit.grab) {
+    const g = edit.grab; edit.grab = null;
+    if (!fits(g.e.t, g.e.x, g.e.y, g.e.id)) { g.e.x = g.from[0]; g.e.y = g.from[1]; sfx('crack'); } else { sfx('thud'); pops.set(g.e.id, .4); }
+    return;
+  }
+  if (place) place.grab = null;
+}
 
 function tap(wx, wy, px, py) {
+  if (edit) return;
   if (place) {
     const s = B[place.t].size;
     place.x = Math.max(1, Math.min(GRID - 1 - s, Math.floor(wx / T) - Math.floor(s / 2))); place.y = Math.max(1, Math.min(GRID - 1 - s, Math.floor(wy / T) - Math.floor(s / 2)));
@@ -202,7 +242,8 @@ function stats(e, lv) {
   if (d.cap) out.push(['Stores', '+' + fmt(d.cap(lv)) + ' of each']);
   if (d.room) out.push(['Crew room', '+' + d.room(lv)]);
   if (e.t === 'hall') out.push(['Stores', fmt(800 + 700 * lv) + ' of each']);
-  if (e.t === 'lawn') out.push(['Crew bonus', `+${(lv - 1) * 12}% health and damage`]);
+  if (e.t === 'lawn') out.push(['Crew bonus', `+${(lv - 1) * 6}% health and damage`]);
+  if (e.t === 'garage') out.push(['Crew level cap', Math.min(UNIT_MAX, 1 + lv)]);
   return out;
 }
 function statRows(e, lv, nx) {
@@ -224,7 +265,7 @@ function upgradeSheet(e) {
   const c = cost(e.t, nx), bt = buildTime(e.t, nx);
   const body = `<div class="row"><img src="${buildingCard(e.t, nx)}" width="72" height="72" alt=""><div><b>Level ${e.lv} → ${nx}</b><br><small>${e.t === 'hall' ? 'Unlocks more buildings and higher levels for everything.' : d.desc}</small></div></div>${statRows(e, e.lv, nx)}
     <p class="c">${costHtml(c)} ${bt ? `· ${icon('clock')} ${time(bt)}` : ''}</p>${busy() >= BUILDERS && bt ? '<p class="sub c">Both builders are busy.</p>' : ''}`;
-  openSheet('Upgrade ' + d.name, body, [{ label: 'Upgrade', cls: 'main', off: !afford(c) || (busy() >= BUILDERS && bt > 0), fn: () => {
+  openSheet('Upgrade ' + d.name, body, [{ label: 'Upgrade', cls: 'main', hold: S.tut >= 99, off: !afford(c) || (busy() >= BUILDERS && bt > 0), fn: () => {
     if (startUpgrade(e)) { sfx('build'); pop(e); persist(); closeSheet(); tutNote('up:' + e.t); selbar(); corner(); } else toast('Not enough resources.');
   } }]);
 }
@@ -234,7 +275,7 @@ export function crewMenu() {
   const rows = UNIT_ORDER.map(k => {
     const u = U[k], locked = lawn < u.lawn;
     return `<button class="ucard ${locked ? 'off' : ''} ${glow === 'p:' + k ? 'tutglow' : ''}" data-a="p:${k}"><img src="${unitCard(k, 48)}" width="48" height="48" alt="">
-      <div><b>${u.name}</b> <span class="have">${S.crew[k] || 0}</span><br><small>${locked ? 'Training Lawn level ' + u.lawn + ' unlocks' : u.desc}</small></div>
+      <div><b>${u.name}</b> <span class="have">${S.crew[k] || 0}</span> <span class="lvb">Lv ${unitLv(k)}</span><br><small>${locked ? 'Training Lawn level ' + u.lawn + ' unlocks' : u.desc}</small></div>
       <div class="r">${locked ? '' : costHtml({ snacks: u.cost }) + `<br><small>${icon('crew', 12)} ${u.house} · ${u.time}s</small>`}</div></button>`;
   }).join('');
   const q = S.queue.length ? `<div class="queue">${S.queue.slice(0, 12).map(q => `<span><img src="${unitCard(q.u, 28)}" width="28" height="28" alt=""></span>`).join('')}${S.queue.length > 12 ? `<b>+${S.queue.length - 12}</b>` : ''}</div><p class="sub">All trained in ${time((S.queue[S.queue.length - 1].end - Date.now()) / 1000)}</p>` : '';
@@ -246,6 +287,58 @@ export function crewMenu() {
     sfx('pop'); persist(); tutNote('train'); crewMenu(); corner();
   };
 }
+
+// ---- Gadget Garage: crew levels ----
+function garageMenu() {
+  const cap = unitCap(), r = S.research, lawn = lvOf('lawn');
+  const rows = UNIT_ORDER.filter(k => lawn >= U[k].lawn).map(k => {
+    const lv = unitLv(k), to = lv + 1, c = researchCost(k, to), maxed = lv >= UNIT_MAX, capped = to > cap, busyNow = !!r;
+    const why = maxed ? 'Max level' : capped ? 'Upgrade the Garage' : busyNow ? (r.u === k ? 'Working on it' : 'Garage busy') : '';
+    const pips = Array.from({ length: UNIT_MAX }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('');
+    return `<button class="ucard ${why ? 'off' : ''}" data-a="p:${k}"><img src="${unitCard(k, 48)}" width="48" height="48" alt="">
+      <div><b>${U[k].name}</b><div class="pips">${pips}</div><small>${maxed ? 'Fully upgraded.' : `Level ${to}: +${Math.round((unitMul(to) - 1) * 100)}% health and damage`}</small></div>
+      <div class="r">${why ? `<small>${why}</small>` : costHtml(c) + `<br><small>${icon('clock', 12)} ${time(researchTime(to))}</small>`}</div></button>`;
+  }).join('');
+  const now = r ? `<div class="ucard"><img src="${unitCard(r.u, 48)}" width="48" height="48" alt=""><div><b>${U[r.u].name} → level ${r.to}</b>
+      <div class="meter"><i style="width:${Math.min(100, (1 - (r.end - Date.now()) / 1000 / r.total) * 100)}%"></i></div><small>${time((r.end - Date.now()) / 1000)} left</small></div></div>` : '';
+  const fin = r ? researchRush() : 0;
+  openSheet('Gadget Garage', `<p class="sub">Crew can reach level ${cap} right now. One upgrade at a time.</p>${now}<div class="list">${rows}</div>`,
+    r ? [{ label: fin ? `Finish now ${icon('gold')} ${fin}` : 'Finish (free)', cls: 'gold', hold: fin > 0, fn: () => { if (rushResearch()) { sfx('build'); persist(); banner(`${icon('up', 36)} Level up!`); garageMenu(); } else toast('Not enough Golden Ducks.'); } }] : [], { wide: true });
+  pickFn = k => {
+    if (S.research) return toast('The Garage is busy. One upgrade at a time.');
+    if (unitLv(k) >= UNIT_MAX) return toast('Already max level.');
+    if (unitLv(k) + 1 > unitCap()) return toast('Upgrade the Gadget Garage to go higher.');
+    if (!startResearch(k)) return toast('Not enough resources.');
+    sfx('build'); persist(); garageMenu(); selbar();
+  };
+}
+
+// ---- base layouts ----
+function layoutSheet() {
+  const slot = i => { const L = S.layouts[i]; return `<div class="ucard"><div><b>${L ? L.name : 'Empty slot ' + (i + 1)}</b><br><small>${L ? 'Saved ' + new Date(L.at).toLocaleDateString() : 'Save your current layout here.'}</small></div>
+    <div class="r row" style="gap:6px"><button class="mini" data-a="p:save:${i}">Save</button>${L ? `<button class="mini main" data-a="p:load:${i}">Use</button>` : ''}</div></div>`; };
+  const pre = Object.entries(PRESETS).map(([k, p]) => `<button class="ucard" data-a="p:pre:${k}"><div><b>${p.name}</b><br><small>${p.desc}</small></div><div class="r">${icon('build', 22)}</div></button>`).join('');
+  openSheet('Base layout', `<p class="sub">Duck raids hit your Yard as it is laid out. Drag things around, or start from a ready-made plan.</p>
+    <div class="list">${pre}</div><p><b>Your saved layouts</b></p><div class="list">${[0, 1, 2].map(slot).join('')}</div>`,
+    [{ label: `${icon('move')} Edit layout`, cls: 'main', fn: () => { closeSheet(); startEdit(); } }], { wide: true });
+  pickFn = v => {
+    const [a, b] = v.split(':');
+    if (a === 'save') { saveSlot(+b); persist(); sfx('pop'); toast('Layout saved.'); return layoutSheet(); }
+    if (a === 'load') { startEdit(); loadSlot(+b); afterShuffle(); return; }
+    if (a === 'pre') { startEdit(); applyPreset(b); afterShuffle(); return; }
+  };
+}
+function afterShuffle() { closeSheet(); sfx('whoosh'); for (const e of S.yard) pops.set(e.id, .4); toast('Here is the plan. Drag anything you like, then tap the check.'); }
+function startEdit() {
+  if (edit) return;
+  edit = { snap: new Map(S.yard.map(e => [e.id, [e.x, e.y]])), grab: null };
+  place = null; selId = null; selbar();
+  $('#placebar').innerHTML = `<button class="no t" data-pl="no" aria-label="Cancel">✕</button><button class="mid t" data-pl="lay" aria-label="Layouts">${icon('build', 26)}</button><button class="ok t" data-pl="ok" aria-label="Save layout">✓</button>`;
+  $('#placebar').classList.remove('hidden'); $('#bar').classList.add('hidden');
+  $('#tip').classList.add('hidden');
+}
+function endEdit() { edit = null; $('#placebar').classList.add('hidden'); corner(); makeWalkers(); }
+function cancelEdit() { for (const e of S.yard) { const p = edit.snap.get(e.id); if (p) { e.x = p[0]; e.y = p[1]; } } endEdit(); }
 
 // ---- crew wandering around the Yard ----
 function makeWalkers() {
@@ -283,12 +376,19 @@ function update(dt) {
 function draw() {
   drawGround();
   const g = V.g, z = V.cam.z, cur = sel();
-  const list = S.yard.map(e => ({ ...e, s: B[e.t].size, sel: e.id === selId, pop: pops.get(e.id) || 0, ref: e }));
+  const list = viewList();
+  if (edit) for (const b of list) { if (edit.grab && b.ref === edit.grab.e) { b.ghost = 1; b.ok = fits(b.t, b.x, b.y, b.id); } else b.ghost = 0; }
   if (place) {
     const ok = fits(place.t, place.x, place.y, place.id);
     let lv = 1;
     if (place.id) { const i = list.findIndex(b => b.id === place.id); if (i >= 0) { lv = list[i].lv; list.splice(i, 1); } }
     list.push({ t: place.t, lv, x: place.x, y: place.y, s: B[place.t].size, ghost: 1, ok });
+  }
+  if (edit) {
+    // show the whole grid while editing
+    g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 1; g.beginPath();
+    for (let i = 1; i < GRID; i++) { const [a, b] = tileScreen(i, 1), [c, d] = tileScreen(i, GRID - 1), [e1, f1] = tileScreen(1, i), [g1, h1] = tileScreen(GRID - 1, i); g.moveTo(a, b); g.lineTo(c, d); g.moveTo(e1, f1); g.lineTo(g1, h1); }
+    g.stroke();
   }
   if (cur && B[cur.t].def && !place) {
     // range ring for a selected defense
@@ -297,6 +397,21 @@ function draw() {
     g.beginPath(); g.ellipse(cx, cy, r * HW * 1.414 * z, r * HW * .707 * z, 0, 0, 7); g.fill(); g.stroke();
   }
   drawScene(list, walkers, w => { const [x, y] = tileScreen(w.x, w.y); drawUnit(g, w, x, y, z, null, V.t); }, { extra: (b, sx, sy) => overlay(b, sx, sy, z) });
+}
+
+// One view object per building, reused every frame (no garbage while drawing).
+const views = new Map(), vlist = [];
+function viewList() {
+  vlist.length = 0;
+  for (const e of S.yard) {
+    let v = views.get(e.id);
+    if (!v) { v = { ref: e }; views.set(e.id, v); }
+    v.id = e.id; v.t = e.t; v.lv = e.lv; v.x = e.x; v.y = e.y; v.s = B[e.t].size; v.up = e.up; v.fresh = e.fresh; v.buf = e.buf; v.ref = e;
+    v.sel = e.id === selId; v.pop = pops.get(e.id) || 0; v.ghost = 0; v.ok = 0; v.dead = false;
+    vlist.push(v);
+  }
+  if (views.size > vlist.length + 40) { const ids = new Set(S.yard.map(e => e.id)); for (const k of views.keys()) if (!ids.has(k)) views.delete(k); }
+  return vlist;
 }
 
 function overlay(b, sx, sy, z) {

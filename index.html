@@ -23,8 +23,19 @@
 <link rel="modulepreload" href="js/raid.js">
 <link rel="modulepreload" href="js/audio.js">
 <link rel="modulepreload" href="js/tut.js">
+<link rel="modulepreload" href="js/layouts.js">
+<link rel="modulepreload" href="js/npc.js">
+<link rel="modulepreload" href="js/story.js">
+<link rel="modulepreload" href="js/friends.js">
 </head>
 <body>
+<div id="load"><div class="rays"></div>
+  <div class="logo"><b>DACIUS<br>RAGE <em>2</em></b><span>The Rage Rages Back</span></div>
+  <div class="pbar"><i id="loadbar" style="width:12%"></i></div>
+  <div class="tipline" id="loadtip">Warming up the Rage Hall…</div>
+  <button class="go" id="loadgo" hidden>Tap to play</button>
+</div>
+<div id="wipe"></div>
 <canvas id="cv"></canvas>
 <div id="hud"></div>
 <div id="btop" class="hidden"></div>
