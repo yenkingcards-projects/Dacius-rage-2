@@ -10,11 +10,13 @@ export const TOWERS = {
   gerald: { cost: 60, hall: 1, dmg: 1.15, range: 1.1, hint: 'Fast. Air and ground' },
   paint:  { cost: 70, hall: 1, dmg: 1.3, range: 1.1, hint: 'Slows ducks' },
   clap:   { cost: 110, hall: 2, dmg: 1.05, range: 1, hint: 'Hits a crowd' },
+  flak:   { cost: 90, hall: 2, dmg: 1.25, range: 1.1, hint: 'Flyers only. Bursts on flocks' },
   laser:  { cost: 130, hall: 3, dmg: 1.35, range: 1.35, hint: 'Long shot' },
 };
 export const TOWER_ORDER = Object.keys(TOWERS);
 export const upCost = (t, lv) => Math.round(TOWERS[t].cost * (.7 + .45 * lv) / 5) * 5;
-const VALUE = { waddler: 1, gunner: 2, drake: 3, tosser: 3, honker: 4, knight: 6 };
+const VALUE = { waddler: 1, gunner: 2, drake: 3, tosser: 3, honker: 4, knight: 6, boss: 12 };
+export const isBossLevel = L => L % 5 === 0; // every fifth level ends with a big one
 // Roads run from the back corner to the front one and stay near the middle (x - y within 9), so the whole
 // fight fits a tall phone screen with big pads. Rows that double back are 4 apart: pads fit between them.
 const ROADS = [
@@ -61,6 +63,7 @@ export function makeWave(level, n, seed) {
   const last = n === waveCount(level) - 1, main = kinds[Math.floor(r() * kinds.length)], out = [];
   let pow = (5 + level * 1.15) * (1 + .36 * n) * (last ? 1.25 : 1);
   while (pow > 0) { const t = r() < .55 ? main : kinds[Math.floor(r() * kinds.length)]; out.push(t); pow -= VALUE[t]; }
+  if (last && isBossLevel(level)) out.splice(Math.floor(out.length / 2), 0, 'boss');
   return out;
 }
 
@@ -125,10 +128,13 @@ export class Siege {
     if (this.lives <= 0) { this.over = true; this.sounds.push('lose'); }
     else if (this.wave >= this.waves && !this.queue.length && !this.ducks.some(u => !u.dead)) { this.over = true; this.win = true; this.sounds.push('win'); }
   }
+  // What is in the next wave: { type: count }
+  next() { const o = {}; if (this.wave < this.waves) for (const t of makeWave(this.level, this.wave, this.seed)) o[t] = (o[t] || 0) + 1; return o; }
   get stars() { return !this.win ? 0 : this.lives >= FLAG ? 3 : this.lives >= FLAG * .5 ? 2 : 1; }
-  spawn(type) {
+  spawn(kind) {
+    const boss = kind === 'boss', type = boss ? this.level >= 10 ? 'knight' : 'honker' : kind, hpm = this.mul * (boss ? type === 'knight' ? 5 : 8 : 1);
     const d = DUCKS[type], off = (this.r() - .5) * 1.1;
-    this.ducks.push({ type, side: 'duck', d: 0, off, x: 0, y: 0, hp: d.hp * this.mul, max: d.hp * this.mul, dmg: d.dmg * (1 + .1 * (this.level - 1)), rate: d.rate, range: d.range, spd: d.spd * .62, fly: !!d.fly, armor: d.armor || 0, cd: 0, slow: 0, stun: 0, foe: null, ox: this.r() - .5, walk: 0, hit: 0, dead: false });
+    this.ducks.push({ type, side: 'duck', d: 0, off, x: 0, y: 0, boss, hp: d.hp * hpm, max: d.hp * hpm, dmg: (boss ? 2 : 1) * d.dmg * (1 + .1 * (this.level - 1)), rate: d.rate, range: d.range, spd: d.spd * (boss ? .45 : .62), fly: !!d.fly, armor: d.armor || 0, cd: 0, slow: 0, stun: 0, foe: null, ox: this.r() - .5, walk: 0, hit: 0, dead: false });
     this.place(this.ducks[this.ducks.length - 1]);
   }
   place(u) { const [x, y, dx, dy] = at(this.road, u.d); u.x = x - dy * u.off; u.y = y + dx * u.off; }
@@ -145,7 +151,7 @@ export class Siege {
       }
     }
     const v = u.spd * (u.slow > 0 ? .5 : 1) * DT; u.d += v; u.walk += v * 7; this.place(u);
-    if (u.d >= this.road.total) { u.dead = true; u.hit = 0; this.lives -= DUCKS[u.type].big ? 2 : 1; this.lives = Math.max(0, this.lives); this.sounds.push('honk'); this.ev.push({ k: 'leak', x: u.x, y: u.y }); }
+    if (u.d >= this.road.total) { u.dead = true; u.hit = 0; this.lives -= u.boss ? 6 : DUCKS[u.type].big ? 2 : 1; this.lives = Math.max(0, this.lives); this.sounds.push('honk'); this.ev.push({ k: 'leak', x: u.x, y: u.y }); }
   }
   guard(u) {
     if (u.dead) { if (u.hit > 0) u.hit -= DT; if (u.hero && (u.down -= DT) <= 0) { u.dead = false; u.hp = u.max; u.hit = 0; } return; }
@@ -175,9 +181,9 @@ export class Siege {
     for (const u of this.ducks) if (!u.dead && (u.fly ? D.air : D.ground) && Math.hypot(u.x - cx, u.y - cy) <= D.range) { const v = u.d + (D.slow && u.slow <= .3 ? 100 : 0); if (v > far) { far = v; f = u; } }
     if (!f) { b.cd = 0; return; }
     b.cd = D.rate; b.aim = Math.atan2(f.y - cy, f.x - cx);
-    const tt = D.shot === 'bullet' ? .06 : .25; this.fx.push({ k: D.shot, x1: cx, y1: cy, b, x2: f.x, y2: f.y, ttl: tt, max: tt, r: D.splash || 0 });
+    const tt = D.shot === 'bullet' ? .06 : D.shot === 'rocket' ? .5 : .25; this.fx.push({ k: D.shot, x1: cx, y1: cy, b, x2: f.x, y2: f.y, ttl: tt, max: tt, r: D.splash || 0 });
     const dmg = D.dmg * (this.buff > 0 ? 1.5 : 1);
-    for (const u of D.splash ? this.ducks.filter(u => !u.dead && !u.fly && Math.hypot(u.x - f.x, u.y - f.y) < D.splash) : [f]) { if (D.slow) u.slow = D.slowT; if (D.stun && !DUCKS[u.type].big) u.stun = Math.max(u.stun, D.stun * .6); this.hurt(u, dmg); }
+    for (const u of D.splash ? this.ducks.filter(u => !u.dead && (u.fly ? D.air : D.ground) && Math.hypot(u.x - f.x, u.y - f.y) < D.splash) : [f]) { if (D.slow) u.slow = D.slowT; if (D.stun && !DUCKS[u.type].big) u.stun = Math.max(u.stun, D.stun * .6); this.hurt(u, dmg); }
     if (D.shot !== 'bullet' || this.r() < .2) this.sounds.push(D.shot);
   }
   hurt(u, d) {
@@ -186,7 +192,7 @@ export class Siege {
     if (u.hp > 0) return;
     u.dead = true; u.hit = .4;
     this.fx.push({ k: 'poof', x: u.x, y: u.y, ttl: .4, max: .4, c: u.side === 'duck' ? '#fff' : '#ffd0a0' }); this.sounds.push(u.side === 'duck' ? 'quack' : 'oof');
-    if (u.side === 'duck') { this.kills++; const c = 4 + VALUE[u.type] * 3; this.coins += c; this.ev.push({ k: 'coin', x: u.x, y: u.y, n: c }); }
+    if (u.side === 'duck') { this.kills++; const c = u.boss ? 60 : 4 + VALUE[u.type] * 3; this.coins += c; this.ev.push({ k: 'coin', x: u.x, y: u.y, n: c }); }
     else if (u.hero) u.down = 15; else if (!u.pal) this.lost[u.type] = (this.lost[u.type] || 0) + 1;
   }
 }

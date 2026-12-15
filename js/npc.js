@@ -1,7 +1,7 @@
 // The living Sprawl. Rival crews hold land and march on duck camps (and sometimes on you),
 // duck war parties march on your frontier, and supply carts roll between rival forts.
 // Everything on the map moves in real time and you can tap a marching group to fight it.
-import { S, getWorld, setNpcTick, hallLv, armyPower, loseLand } from './save.js';
+import { S, getWorld, setNpcTick, hallLv, holdPower, loseLand } from './save.js';
 import { key, unkey, NB, hexDist, visible } from './world.js';
 import { rng, hash } from './rng.js';
 
@@ -63,11 +63,11 @@ function tick(now) {
       for (const [dq, dr] of NB) { const k = key(t.q + dq, t.r + dr); if (own[k]) { nb++; if (W.get(k).type === 'stronghold') strong++; } }
       const hold = Math.min(.92, .4 + .22 * strong + .05 * nb + (t.land === 'hill' ? .2 : 0) + (t.type === 'stronghold' ? .25 : 0));
       // a garrison fights for the hex: match the party's strength by a bit and it always holds
-      const g = S.garrison[p.to], G = armyPower(g), safe = G >= p.power * 1.2;
+      const g = S.garrison[p.to], G = holdPower(p.to), safe = G >= p.power * 1.2;
       if (safe || Math.random() < Math.min(.95, hold + .6 * G / p.power)) {
         let lost = 0;
         if (G) { const f = Math.min(.6, .33 * p.power / G); for (const u in g) { const n = Math.min(g[u], Math.floor(g[u] * f + Math.random())); g[u] -= n; lost += n; } }
-        notes.push(G ? `Your garrison beat ${who.replace(/^(A|The)/, m => m.toLowerCase())}!${lost ? ` ${lost} crew bonked.` : ' Nobody got bonked.'}` : `${who} hit your land and got pushed back.`);
+        notes.push(G ? `Your outpost beat ${who.replace(/^(A|The)/, m => m.toLowerCase())}!${lost ? ` ${lost} crew bonked.` : ' Nobody got bonked.'}` : `${who} hit your land and got pushed back.`);
       } else {
         loseLand(p.to);
         if (p.kind !== 'duck') n.rival[p.to] = p.kind;

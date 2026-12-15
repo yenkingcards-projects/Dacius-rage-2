@@ -1,6 +1,6 @@
 // The Sprawl: a hex world map (axial q, r; flat-top hexes). Tiles come from the world seed, so only
 // what you own is saved. You can raid a hex next to land you hold; 2+ stars claims it.
-import { WORLD_R, LAIRS, RES_KEYS } from './data.js';
+import { WORLD_R, LAIRS, RES_KEYS, POST_PAY, POST_PROD, SURROUND } from './data.js';
 import { rng, hash } from './rng.js';
 
 export const key = (q, r) => q + ',' + r;
@@ -44,6 +44,14 @@ export function ownedNb(tiles, owned, q, r) {
   for (const [dq, dr] of NB) { const k = key(q + dq, r + dr); if (owned[k]) { n++; if (tiles.get(k) && tiles.get(k).type === 'stronghold') strong++; } }
   return { n, strong };
 }
+// How surrounded a hex is: { n: your hexes next to it, of: how many could be yours, k: 0 to 6, mul }.
+// Ponds and the edge of the map can't be claimed, so they don't count against you.
+export function surround(tiles, owned, q, r) {
+  let n = 0, of = 0;
+  for (const [dq, dr] of NB) { const k = key(q + dq, r + dr), t = tiles.get(k); if (!t || t.land === 'lake') continue; of++; if (owned[k]) n++; }
+  const k = of ? Math.min(6, Math.max(n, Math.round(6 * n / of))) : 0;
+  return { n, of, k, mul: SURROUND[k] };
+}
 export const canRaid = (tiles, owned, q, r) => { const t = tiles.get(key(q, r)); return !!t && t.land !== 'lake' && !owned[key(q, r)] && ownedNb(tiles, owned, q, r).n > 0; };
 export const TERRAIN = {
   meadow:  { name: 'Meadow', desc: 'Open grass. Nothing special.', col: '#5a8a3a' },
@@ -60,20 +68,20 @@ export function visible(owned, q, r) {
 
 // Land bonus to production, and outpost income per second.
 export function landBonus(tiles, owned, mapLv, posts = {}) {
-  let land = 0;
+  let land = 0, lvs = 0;
   const income = { planks: 0, bolts: 0, snacks: 0 };
   for (const k in owned) {
     const t = tiles.get(k);
     if (!t || t.type === 'home') continue;
     land++;
-    // an outpost you have held the line at pays more: +15% a level, and a little of everything
-    const pl = posts[k] || 0, pm = 1 + .15 * pl;
-    if (pl) for (const r of RES_KEYS) income[r] += .03 * pl;
+    // an outpost you have held the line at pays more for every level, and a little of everything
+    const pl = posts[k] || 0, pm = 1 + POST_PAY * pl; lvs += pl;
+    if (pl) for (const r of RES_KEYS) income[r] += .03 * pl * (1 + .05 * pl);
     if (t.type === 'outpost') income[t.res] += .3 * (1 + t.L * .08) * pm;
     if (t.type === 'lair') for (const r of RES_KEYS) income[r] += .15 * (1 + t.L * .05) * pm;
     const tg = TERRAIN[t.land] && TERRAIN[t.land].give; if (tg) income[tg] += .08 * (1 + t.L * .05) * pm;
   }
-  return { land, prod: Math.min(.6, land * .02) * (1 + .05 * (mapLv - 1)), income };
+  return { land, prod: Math.min(.6, land * .02) * (1 + .05 * (mapLv - 1)) + Math.min(.6, lvs * POST_PROD), income };
 }
 
 // Ducks try to take back one frontier hex. Strongholds next to it make that much less likely.

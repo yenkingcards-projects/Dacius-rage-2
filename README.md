@@ -5,7 +5,19 @@ Build your Yard, train a crew, raid duck camps, and conquer the hex world map (t
 
 Play: https://dacius-rage-2.vercel.app/
 
-## What's new in v0.4: three ways to fight
+## What's new in v0.5: plans, posts and speed
+- **Upgrade manager:** one button lists everything you can improve, with a best pick and one-tap upgrades.
+- **Outposts:** win a Hold the Line level on 4 outposts and you can pay to skip that level on the others. Every 5th level has a boss wave with double rewards. Build **barracks** on an outpost to train crew there.
+- **Surround:** the more of your hexes touch a target, the stronger your crew fights there, from x1.15 up to x2. Lairs give your Showdown team extra Power and health instead.
+- **Send troops** from any of your hexes to any other, or home.
+- **Battle plans:** three plans of squads of up to 10, in the order you drop them. One tap drops a whole squad.
+- **Faster:** 1x, 2x and 4x speed everywhere, Skip to end once you have two ducks, and duck raids on your Yard can be skipped from the start.
+- **Training:** x1, x5, x10 or Max, or hold a card to keep adding.
+- **Firework Rack:** a turret that only hits flyers, hard and from far away.
+- **Showdowns:** units in reach are lined up for you after a move, with a plain verdict (Good attack, Even trade, Risky). New tricks: gang up on a target for more damage, brace to take less. The ducks got tougher.
+- **Neighborhoods** layout: like buildings together. Waiting resources show their amount on the building.
+
+## What's in v0.4: three ways to fight
 Everything shares the same champions, crew, turrets and land.
 - **Raids** (camps and forts): nothing starts until you tap Raid. Bonked troops fade out right away.
 - **Hold the Line** (land you hold): tower defense. Build turrets beside the road, post your champion, upgrade between waves. Each win raises the outpost a level: more income, more garrison room, tougher next time. Yard turret levels and the garrison you sent both count. You can also meet a war party here instead of leaving it to the garrison.

@@ -11,6 +11,9 @@ export const GROUND = {
 };
 // Muscle beats Gadget, Gadget beats Trick, Trick beats Muscle: +15 hit and +2 damage, and the reverse.
 export const KINDS = { muscle: { name: 'Muscle', beats: 'gadget', col: '#e8402a' }, gadget: { name: 'Gadget', beats: 'trick', col: '#3a8ae0' }, trick: { name: 'Trick', beats: 'muscle', col: '#3ab048' } };
+// Gang up: each friend standing next to the target adds hit and damage, for both sides (two friends at most).
+// Brace: a unit that ends its turn without attacking takes less damage until its next turn.
+export const GANG = { hit: 10, dmg: 1, max: 2 }, BRACE = 2;
 const C = (kind, hp, pow, skl, spd, def, mov, rng = [1, 1], o) => ({ kind, hp, pow, skl, spd, def, mov, rng, ...o });
 export const CLASS = {
   dacius: C('muscle', 23, 9, 7, 7, 5, 5), twobeard: C('muscle', 27, 9, 5, 4, 8, 4), wheresscuba: C('gadget', 19, 8, 9, 8, 3, 5, [1, 2]),
@@ -73,10 +76,10 @@ export class Tactics {
     const spots = [[4, 10], [3, 11], [5, 11], [2, 10], [6, 10], [4, 11], [1, 11], [7, 11]]; let i = 0;
     for (const u of o.team) { while (!this.open(...spots[i])) i++; [u.x, u.y] = spots[i++]; this.units.push(u); }
     const L = o.level, kinds = ['waddler', 'gunner']; if (L >= 2) kinds.push('honker'); if (L >= 3) kinds.push('drake'); if (L >= 4) kinds.push('tosser'); if (L >= 6) kinds.push('knight');
-    const n = Math.min(9, Math.max(3, o.team.length + (L >= 3 ? 1 : 0) + (L >= 9 ? 1 : 0) - (L === 1 ? 1 : 0)));
+    const n = Math.min(9, Math.max(3, o.team.length + (L >= 2 ? 1 : 0) + (L >= 5 ? 1 : 0) + (L >= 9 ? 1 : 0) - (L === 1 ? 1 : 0)));
     const put = (u, y0, y1) => { for (let k = 0; k < 200; k++) { const x = Math.floor(this.r() * BW), y = y0 + Math.floor(this.r() * (y1 - y0 + 1)); if (this.open(x, y)) { u.x = x; u.y = y; this.units.push(u); return; } } };
     if (this.boss) { const b = duckUnit(L >= 8 ? 'knight' : 'honker', L, this.boss); b.x = 4; b.y = 0; this.units.push(b); }
-    for (let k = 0; k < n; k++) { const u = duckUnit(kinds[k < 2 ? k % kinds.length : Math.floor(this.r() * kinds.length)], Math.max(1, L - (k % 3 === 2 ? 1 : 0))); u.hold = k % 2 === 0; put(u, k % 2 ? 2 : 0, k % 2 ? 4 : 2); }
+    for (let k = 0; k < n; k++) { const u = duckUnit(kinds[k < 2 ? k % kinds.length : Math.floor(this.r() * kinds.length)], L + (L >= 3 && k % 3 !== 2 ? 1 + Math.floor(L / 5) : 0)); u.hold = k % 2 === 0; put(u, k % 2 ? 2 : 0, k % 2 ? 4 : 2); }
     this.units.forEach((u, n) => { u.id = n; u.ox = this.r() - .5; });
     this.par = 8 + Math.floor(n / 2);
   }
@@ -93,11 +96,12 @@ export class Tactics {
   // every tile a unit could hit this turn
   threat(u) { const out = new Set(); for (const s of u.hold && u.boss ? [u] : this.stops(u)) for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const x = s.x + dx, y = s.y + dy; if (inR(u, Math.abs(dx) + Math.abs(dy)) && x >= 0 && y >= 0 && x < BW && y < BH) out.add(y * BW + x); } return out; }
   targets(u, p = u) { if (u.heal) return this.side(u.side).filter(o => o !== u && o.hp < o.max && inR(u, dist(p, o))); return this.side(u.side === 'crew' ? 'duck' : 'crew').filter(o => inR(u, dist(p, o))); }
+  gang(a, b) { let n = 0; for (const o of this.units) if (!o.dead && o !== a && o !== b && o.side === a.side && !o.heal && dist(o, b) === 1) n++; return Math.min(GANG.max, n); }
   // One side of the forecast: a hits b. pa, pb: where they stand.
   odds(a, b, pa = a, pb = b) {
     if (a.heal || !inR(a, dist(pa, pb))) return null;
-    const g = GROUND[this.m[pb.y][pb.x]], tri = KINDS[a.kind].beats === b.kind ? 1 : KINDS[b.kind].beats === a.kind ? -1 : 0, avo = b.fly ? 0 : g.avo, gd = b.fly ? 0 : g.def;
-    return { dmg: Math.max(1, a.pow + tri * 2 - b.def - gd), hit: Math.max(5, Math.min(100, Math.round(85 + a.skl * 2 + tri * 15 - b.spd * 2 - avo))), crit: Math.max(0, Math.min(40, Math.round(a.skl / 2 + (a.hero ? 3 : 0)))), twice: a.spd - b.spd >= 4, tri };
+    const g = GROUND[this.m[pb.y][pb.x]], tri = KINDS[a.kind].beats === b.kind ? 1 : KINDS[b.kind].beats === a.kind ? -1 : 0, avo = b.fly ? 0 : g.avo, gd = (b.fly ? 0 : g.def) + (b.brace ? BRACE : 0), gang = this.gang(a, b);
+    return { dmg: Math.max(1, a.pow + tri * 2 + gang * GANG.dmg - b.def - gd), hit: Math.max(5, Math.min(100, Math.round(85 + a.skl * 2 + tri * 15 + gang * GANG.hit - b.spd * 2 - avo))), crit: Math.max(0, Math.min(40, Math.round(a.skl / 2 + (a.hero ? 3 : 0)))), twice: a.spd - b.spd >= 4, tri, gang, brace: !!b.brace };
   }
   forecast(a, b, pa = a) { return { me: this.odds(a, b, pa, b), foe: this.odds(b, a, b, pa) }; }
   // Resolve a fight. Returns the blows in order, for the screen to play back.
@@ -108,6 +112,7 @@ export class Tactics {
     a.acted = true; this.check();
     return log;
   }
+  wait(u) { u.acted = true; u.brace = true; }
   mend(a, b) { const n = Math.min(b.max - b.hp, a.heal); b.hp += n; a.acted = true; return n; }
   kill(u) { u.dead = true; u.hp = 0; u.hit = .6; if (u.side === 'crew') this.lost.push(u); }
   check() {
@@ -116,7 +121,7 @@ export class Tactics {
   }
   // xp a champion earns from a fight log
   xpFor(u, log) { const foe = log.length && (log[0].a === u ? log[0].b : log[0].a); if (!foe) return 0; const d = Math.max(-6, Math.min(8, foe.lv - u.lv)); return Math.max(1, foe.dead ? 42 + d * 5 + (foe.boss ? 45 : 0) : log.some(l => l.a === u && l.dmg) ? 13 + d : 3); }
-  begin(side) { for (const u of this.side(side)) { u.acted = false; const h = GROUND[this.m[u.y][u.x]].heal; if (h && !u.boss && u.hp < u.max) u.hp = Math.min(u.max, u.hp + Math.max(1, Math.round(u.max * h))); } if (side === 'crew') this.turn++; }
+  begin(side) { for (const u of this.side(side)) { u.acted = false; u.brace = false; const h = GROUND[this.m[u.y][u.x]].heal; if (h && !u.boss && u.hp < u.max) u.hp = Math.min(u.max, u.hp + Math.max(1, Math.round(u.max * h))); } if (side === 'crew') this.turn++; }
   // What a computer unit does: { x, y, t } (t = who to hit, or null). Ducks on guard wait until you are in reach.
   think(u) {
     const foes = this.side(u.side === 'crew' ? 'duck' : 'crew'), stops = u.boss ? [{ x: u.x, y: u.y }] : this.stops(u); let best = null, bv = -1e9;

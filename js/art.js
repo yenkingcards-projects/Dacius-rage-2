@@ -258,6 +258,7 @@ const DRAW = {
   gerald(p, lv) { turretBase(p, lv, '#8a8478'); },
   clap(p, lv) { turretBase(p, lv, '#7a8090'); },
   paint(p, lv) { turretBase(p, lv, '#8a8478'); p.cyl(1.0, 1.0, .42, 12, 26, '#e86aa8', '#f4a0c8'); p.cyl(1.0, 1.0, .2, 26, 29, '#c84a88'); },
+  flak(p, lv) { turretBase(p, lv, '#8a6a5a'); p.box(.7, .7, .6, .6, 14, 24, '#5a3a7a'); },
   laser(p, lv) {
     const T = tier(lv);
     p.box(.2, .2, 1.6, 1.6, 0, 8, STONE, { top: '#b3ada3' });
@@ -324,7 +325,7 @@ function turretBase(p, lv, col) {
 }
 
 // ---- live parts ----
-export const HEAD_H = { gerald: 24, clap: 25, paint: 33, laser: 64, hall: 84, throne: 74 };
+export const HEAD_H = { gerald: 24, clap: 25, paint: 33, flak: 30, laser: 64, hall: 84, throne: 74 };
 function dirOf(a) { const dx = Math.cos(a) - Math.sin(a), dy = (Math.cos(a) + Math.sin(a)) / 2, l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l, l / 1.414]; }
 function circ(g, x, y, r, c, line = INK, lw = 1.5) { g.beginPath(); g.arc(x, y, Math.max(.1, r), 0, 7); if (c) { g.fillStyle = c; g.fill(); } if (line) { g.strokeStyle = line; g.lineWidth = lw; g.stroke(); } }
 function ell(g, x, y, rx, ry, c, line = INK, lw = 1.5, rot = 0) { g.beginPath(); g.ellipse(x, y, Math.max(.1, rx), Math.max(.1, ry), rot, 0, 7); if (c) { g.fillStyle = c; g.fill(); } if (line) { g.strokeStyle = line; g.lineWidth = lw; g.stroke(); } }
@@ -338,6 +339,8 @@ function turretHead(g, kind, lv, x, y, z, a, fire) {
       ell(g, x, y, r, r * .85, c); ell(g, x - r * .3, y - r * .35, r * .45, r * .3, 'rgba(255,255,255,.35)', null);
     } else if (kind === 'clap') {
       ell(g, x, y, 13 * z, 11 * z, ['#3a6ae0', '#6a7aa0', '#e8b030'][T]); ell(g, x - 4 * z, y - 5 * z, 5 * z, 3 * z, 'rgba(255,255,255,.35)', null);
+    } else if (kind === 'flak') {
+      ell(g, x, y, 10 * z, 7 * z, ['#6a4a9a', '#7a8898', '#e8b030'][T]);
     } else if (kind === 'paint') {
       ell(g, x, y, 6 * z, 5 * z, '#e8e8ee');
     }
@@ -355,6 +358,14 @@ function turretHead(g, kind, lv, x, y, z, a, fire) {
       const nx = -dy, ny = dx, k = fire ? 2 : 4.5;
       circ(g, ex + nx * k * z, ey + ny * k * z, 5 * z, '#ffd0a0'); circ(g, ex - nx * k * z, ey - ny * k * z, 5 * z, '#ffd0a0');
       if (fire) circ(g, ex + dx * 6 * z, ey + dy * 6 * z, 7 * z, null, '#bcd4ff', 2 * z);
+    } else if (kind === 'flak') {
+      // a rack of three firework rockets, always tipped up at the sky
+      const ux = dx * .55, uy = dy * .3 - .85;
+      for (const [i, c] of [[-1, '#e8402a'], [0, '#ffd04a'], [1, '#3a8ae0']]) {
+        const bx = x + i * 7 * z, ex = bx + ux * 19 * z, ey = y + uy * 19 * z;
+        stick(g, bx, y, ex, ey, 7.5 * z, INK, 'butt'); stick(g, bx, y, ex, ey, 5 * z, '#f4ece0', 'butt'); circ(g, ex, ey, 3.6 * z, c, INK, 1.2 * z);
+        if (fire && i === 0) circ(g, bx, y, 7 * z, '#fff3a0', null);
+      }
     } else if (kind === 'paint') {
       const L = 20 * z * f, ex = x + dx * L, ey = y + dy * L;
       stick(g, x, y, ex, ey, 5 * z, INK); stick(g, x, y, ex, ey, 3 * z, '#e8e8ee'); circ(g, ex, ey, 2.6 * z, '#e86aa8');
@@ -370,7 +381,7 @@ export function drawLive(g, b, sx, sy, z, t) {
   const seed = b.x * 7.3 + b.y * 3.1, idle = b.aim == null ? Math.sin(t * .5 + seed) * 2.2 + seed : b.aim;
   const fire = b.def && b.cd > b.def.rate - .07 && !b.stun && !b.off;
   switch (b.t) {
-    case 'gerald': case 'clap': case 'paint': { const [x, y] = L(s / 2, s / 2, HEAD_H[b.t]); turretHead(g, b.t, b.lv, x, y, z, idle, fire); break; }
+    case 'gerald': case 'clap': case 'paint': case 'flak': { const [x, y] = L(s / 2, s / 2, HEAD_H[b.t]); turretHead(g, b.t, b.lv, x, y, z, idle, fire); break; }
     case 'hall': {
       { const [x, y] = L(2, 2, HEAD_H.hall); turretHead(g, 'hall', b.lv, x, y, z, idle, fire); }
       const [fx, fy] = L(.7, 1.2, 108);
@@ -678,8 +689,8 @@ export function buildingCard(t, lv = 1, size = 64) {
   if (!cache.has(k)) {
     const sp = buildingSprite(t, lv), c = mk(size * 2, size * 2), g = c.getContext('2d');
     // crop to the drawn area
-    const s = B[t].size, top = Math.max(0, sp.ay - (t === 'hall' || t === 'throne' ? 100 : t === 'laser' ? 76 : 26 + s * 18)), bh = sp.h - top, sc = Math.min(size * 2 / sp.width, size * 2 / (bh * RS)) * .98;
-    if (t === 'laser' || t === 'gerald' || t === 'clap' || t === 'paint') {
+    const s = B[t].size, top = Math.max(0, sp.ay - (t === 'hall' || t === 'throne' ? 100 : t === 'laser' ? 76 : t === 'flak' ? 80 : 26 + s * 18)), bh = sp.h - top, sc = Math.min(size * 2 / sp.width, size * 2 / (bh * RS)) * .98;
+    if (t === 'laser' || t === 'gerald' || t === 'clap' || t === 'paint' || t === 'flak') {
       const tmp = mk(sp.width, sp.height), tg = tmp.getContext('2d'); tg.drawImage(sp, 0, 0); tg.scale(RS, RS);
       drawLive(tg, { t, lv, x: 0, y: 0, s, aim: .6, def: null }, sp.ax, sp.ay, 1, 0);
       g.drawImage(tmp, 0, top * RS, sp.width, bh * RS, (size * 2 - sp.width * sc) / 2, size * 2 - bh * RS * sc, sp.width * sc, bh * RS * sc);
@@ -762,6 +773,9 @@ const HI_DRAW = {
     for (const [y, on] of [[34, 1], [51, 1], [68, 0]]) { g.lineWidth = 5; g.lineCap = 'round'; g.strokeStyle = on ? '#2a9a3a' : '#c8b48c'; g.beginPath(); if (on) { g.moveTo(29, y); g.lineTo(34, y + 6); g.lineTo(42, y - 6); } else { g.rect(30, y - 5, 10, 10); } g.stroke(); g.strokeStyle = '#8a6a4a'; g.beginPath(); g.moveTo(50, y); g.lineTo(66, y); g.stroke(); }
   },
   cog: g => { g.save(); g.translate(48, 48); for (const [c, w, l] of [[ink, 24, 44], ['#c4ccd6', 15, 39]]) { g.fillStyle = c; for (let i = 0; i < 8; i++) { g.save(); g.rotate(i * Math.PI / 4); g.fillRect(-w / 2, -l, w, l); g.restore(); } g.beginPath(); g.arc(0, 0, c === ink ? 33 : 28, 0, 7); g.fill(); } hc(g, 0, 0, 12, '#5a4232'); g.restore(); },
+  barr: g => { // a little barracks with a flag
+    hp(g, [[12, 46], [84, 46], [84, 88], [12, 88]], '#7a9ad8'); hp(g, [[6, 48], [24, 22], [72, 22], [90, 48]], '#2f5fc0'); hp(g, [[40, 60], [56, 60], [56, 88], [40, 88]], '#3a2614', 4); hp(g, [[46, 4], [74, 10], [46, 18]], '#ffd04a', 4); g.fillStyle = ink; g.fillRect(43, 2, 5, 22);
+  },
   yard: g => { hp(g, [[18, 44], [78, 44], [78, 88], [18, 88]], '#f4dcae'); hp(g, [[48, 8], [92, 48], [4, 48]], '#e8402a'); hp(g, [[40, 60], [56, 60], [56, 88], [40, 88]], '#7a4a22', 4); },
   tower: g => { hp(g, [[26, 36], [70, 36], [76, 90], [20, 90]], '#b8b0a2'); hp(g, [[16, 10], [30, 10], [30, 18], [41, 18], [41, 10], [55, 10], [55, 18], [66, 18], [66, 10], [80, 10], [80, 38], [16, 38]], '#d4ccbe'); hp(g, [[42, 50], [54, 50], [54, 68], [42, 68]], '#4a3a2a', 3); },
   chess: g => { // a tactics board with two sides on it

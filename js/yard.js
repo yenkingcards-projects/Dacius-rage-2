@@ -1,6 +1,6 @@
 // Your Yard: build, upgrade, move, collect, clear and train.
 import { GRID, B, U, UNIT_ORDER, SHOP_TABS, UNIT_MAX, cost, buildTime, researchCost, researchTime, unitMul, RES } from './data.js';
-import { S, persist, hallLv, lvOf, countOf, limitOf, roomOf, crewUsed, busy, builders, startUpgrade, rush, rushCost, train, collect, placeNew, bonus, clearDeco, isDeco, afford, unitLv, unitCap, startResearch, researchRush, rushResearch } from './save.js';
+import { S, persist, hallLv, lvOf, countOf, limitOf, roomOf, crewUsed, busy, builders, startUpgrade, rush, rushCost, collect, placeNew, bonus, clearDeco, isDeco, afford, unitLv, unitCap, startResearch, researchRush, rushResearch } from './save.js';
 import { PRESETS, applyPreset, saveSlot, loadSlot } from './layouts.js';
 import { storyMenu, storyDue, replay } from './story.js';
 import { friendsMenu, friendsPick } from './friends.js';
@@ -12,6 +12,9 @@ import { openSheet, closeSheet, toast, floatText, flyTo, costHtml, fmt, time, $,
 import { icon, iconCanvas, buildingCard, unitCard, buildingSprite, drawUnit } from './art.js';
 import { sfx } from './audio.js';
 import { tut, tutNote } from './tut.js';
+import { trainMenu } from './train.js';
+import { planSheet } from './plans.js';
+import { upgradesMenu, upgradesReady } from './upgrades.js';
 
 let place = null; // { t, x, y, id (when moving), grab }
 let selId = null, go = null, tab = 'res', pops = new Map(), edit = null;
@@ -51,7 +54,8 @@ export function corner() {
   const due = Date.now() >= S.nextRaid && S.tut >= 99;
   const dot = v => v ? `<span class="n">${v}</span>` : '', done = S.tut >= 99 ? missionsDue() : 0;
   // the column on the left, top to bottom: [action, icon, name, badge, extra class]
-  const side = [['missions', 'list', 'Missions', dot(done), done ? 'ready' : ''], ['champs', 'champ', 'Heroes', dot(champReady() ? '!' : ''), ''], ['story', 'book', 'Story', dot(S.tut >= 99 && storyDue() ? '!' : ''), ''],
+  const ups = S.tut >= 99 && busy() < builders() ? upgradesReady() : 0;
+  const side = [['ups', 'up', 'Upgrade', dot(ups), ''], ['missions', 'list', 'Missions', dot(done), done ? 'ready' : ''], ['champs', 'champ', 'Heroes', dot(champReady() ? '!' : ''), ''], ['story', 'book', 'Story', dot(S.tut >= 99 && storyDue() ? '!' : ''), ''],
     ['ducks', 'gold', 'Daily', dot(dailyDue() ? '!' : ''), dailyDue() ? 'ready' : ''], ['layout', 'plan', 'Layout', '', ''], ['friends', 'pals', 'Friends', '', ''], ['menu', 'cog', 'Menu', '', '']];
   patchBar($('#bar'), `<button class="rb raid t" data-y="map">${icon('world', 50)}World</button>
     <button class="rb duck t ${due ? 'alert' : ''}" data-y="duck">${icon('duck', 24)}${due ? 'Ducks!' : S.tut >= 99 ? time((S.nextRaid - Date.now()) / 1000) : 'Calm'}</button>
@@ -69,11 +73,13 @@ export function onBar(a) {
   if (a === 'duck') {
     if (S.tut < 99) return toast('The ducks are still regrouping. Finish Queen L\'s tips first.');
     if (Date.now() < S.nextRaid) return openSheet('Duck raid', `<p>The ducks are regrouping. Their next raid comes in about <b>${time((S.nextRaid - Date.now()) / 1000)}</b>.</p><p>When they show up you watch your defenses fight. Every duck bonked pays out, and keeping them out earns a Golden Duck.</p>`);
-    return go('defend');
+    return openSheet('The ducks are here!', '<p>They want your stuff. Your defenses do the fighting either way, so watch it or jump to how it ends.</p>', [
+      { label: `${icon('speed', 18)} Skip to the end`, fn: () => { closeSheet(); go('defend', { skip: 1 }); } }, { label: `${icon('shield', 18)} Watch`, cls: 'main', fn: () => { closeSheet(); go('defend'); } }]);
   }
   if (a === 'menu') return go('menu');
   if (a === 'missions') { pickFn = v => v.startsWith('dk:') && ducksPick(v.slice(3)); return missionsMenu(); }
   if (a === 'champs') { pickFn = v => v.startsWith('c:') && champsPick(v.slice(2)); return champsMenu(go); }
+  if (a === 'ups') return upgradesMenu({ after: () => { corner(); selbar(); }, place: startPlace });
   if (a === 'layout') return layoutSheet();
   if (a === 'story') { pickFn = v => v.startsWith('replay:') && replay(+v.split(':')[1]); return storyMenu(); }
   if (a === 'ducks') { pickFn = v => v.startsWith('dk:') && ducksPick(v.slice(3)); return ducksMenu(); }
@@ -300,21 +306,7 @@ function upgradeSheet(e) {
 }
 
 export function crewMenu() {
-  const lawn = lvOf('lawn'), used = crewUsed(), room = roomOf(), glow = tut().glow;
-  const rows = UNIT_ORDER.map(k => {
-    const u = U[k], locked = lawn < u.lawn;
-    return `<button class="ucard ${locked ? 'off' : ''} ${glow === 'p:' + k ? 'tutglow' : ''}" data-a="p:${k}"><img src="${unitCard(k, 48)}" width="48" height="48" alt="">
-      <div><b>${u.name}</b> <span class="have">${S.crew[k] || 0}</span> <span class="lvb">Lv ${unitLv(k)}</span><br><small>${locked ? 'Training Lawn level ' + u.lawn + ' unlocks' : u.desc}</small></div>
-      <div class="r">${locked ? '' : costHtml({ snacks: u.cost }) + `<br><small>${icon('crew', 12)} ${u.house} · ${u.time}s</small>`}</div></button>`;
-  }).join('');
-  const q = S.queue.length ? `<div class="queue">${S.queue.slice(0, 12).map(q => `<span><img src="${unitCard(q.u, 28)}" width="28" height="28" alt=""></span>`).join('')}${S.queue.length > 12 ? `<b>+${S.queue.length - 12}</b>` : ''}</div><p class="sub">All trained in ${time((S.queue[S.queue.length - 1].end - Date.now()) / 1000)}</p>` : '';
-  openSheet('Crew', `<div class="meter"><i style="width:${Math.min(100, used / room * 100)}%"></i></div><p class="sub">Room ${used}/${room}. Tap to train. Crew that make it home come back; bonked crew are gone.</p>${q}<div class="list">${rows}</div>`, [], { wide: true });
-  pickFn = k => {
-    if (lawn < U[k].lawn) return toast('Upgrade the Training Lawn to unlock them.');
-    if (crewUsed() + U[k].house > roomOf()) return toast('No room. Build or upgrade a Bunkhouse.');
-    if (!train(k)) return toast('Not enough Snacks.');
-    sfx('pop'); persist(); tutNote('train'); crewMenu(); corner();
-  };
+  trainMenu(null, { after: corner, acts: S.tut < 99 ? [] : [{ label: `${icon('plan', 20)} Battle plan`, fn: () => planSheet(null) }] });
 }
 
 // ---- Gadget Garage: crew levels ----
@@ -437,6 +429,11 @@ function overlay(b, sx, sy, z) {
     g.fillStyle = full ? '#ffe27a' : '#fff8e6'; g.beginPath(); g.arc(cx, by, r, 0, 7); g.fill();
     g.beginPath(); g.moveTo(cx - 5 * z, by + r - 1); g.lineTo(cx + 5 * z, by + r - 1); g.lineTo(cx, by + r + 7 * z); g.closePath(); g.fillStyle = '#20140c'; g.fill();
     g.imageSmoothingEnabled = false; g.drawImage(iconCanvas(d.res), cx - 10 * z, by - 10 * z, 20 * z, 20 * z); g.imageSmoothingEnabled = true;
+    // how much is waiting, right on the building
+    label(full ? 'FULL ' + fmt(b.buf) : '+' + fmt(b.buf), cx, by - r - 9 * z, Math.max(11, 13 * z), full ? '#ffb04a' : RES[d.res].color);
+  }
+  else if (b.t === 'lawn' && !b.fresh && S.queue.length && !place) { // crew in training
+    label(`${S.queue.length} in training`, cx, topY - 4 * z, Math.max(10, 12 * z)); label(time((S.queue[S.queue.length - 1].end - Date.now()) / 1000), cx, topY + 10 * z, Math.max(9, 11 * z), '#ffe27a');
   }
   if (b.sel && !place) label(B[b.t].name + (isDeco(b) ? '' : '  Lv ' + b.lv), cx, topY - 18 * z, Math.max(12, 15 * z), '#fff6c0');
 }

@@ -5,7 +5,7 @@ const bot = (o, lazy) => {
   const order = s.pads.map(p => p.i).sort((a, b) => Math.abs(a - s.pads.length / 2) - Math.abs(b - s.pads.length / 2));
   while (!s.over && n < 30 * 600) {
     if (n % 15 === 0 && !(lazy && n > 0)) {
-      const built = s.pads.filter(p => p.b), open = order.find(i => !s.pads[i].b), kinds = TOWER_ORDER.filter(t => TOWERS[t].hall <= s.hall), t = built.length % 4 === 1 ? 'paint' : kinds.filter(k => k !== 'paint')[built.length % (kinds.length - 1)];
+      const built = s.pads.filter(p => p.b), open = order.find(i => !s.pads[i].b), kinds = TOWER_ORDER.filter(t => TOWERS[t].hall <= s.hall), ground = kinds.filter(k => k !== 'paint' && k !== 'flak'), t = built.length % 4 === 1 ? 'paint' : built.length === 4 && kinds.includes('flak') ? 'flak' : ground[built.length % ground.length];
       const up = built.filter(p => p.b.tl < MAXT).sort((a, b) => upCost(a.b.t, a.b.tl) - upCost(b.b.t, b.b.tl))[0];
       if (open !== undefined && built.length < 4 + s.wave) s.build(open, t); else if (up) s.upgrade(up.i);
     }

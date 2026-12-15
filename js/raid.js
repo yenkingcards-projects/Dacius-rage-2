@@ -1,6 +1,7 @@
 // The battle screen: raids on duck camps, and duck raids on your Yard.
 import { B, U, UNIT_ORDER, HEROES, HERO_ORDER, CHAMPS, POWER_CD, GRID, RES_KEYS, RES } from './data.js';
-import { S, persist, lvOf, hallLv, gain, bonus, isDeco, hasHero, heroLv } from './save.js';
+import { S, persist, lvOf, hallLv, gain, bonus, isDeco, hasHero, heroLv, getWorld, nextSpeed } from './save.js';
+import { planSheet, planName, squadsFor, squadSize, faces } from './plans.js';
 import { Battle, DT, duckWaves, partyWaves, campGuards } from './battle.js';
 import { beat, claimed, groupById, RIVALS } from './npc.js';
 import { V, T, drawGround, drawScene, fitYard, focusOn, tileScreen, tileFill, shake, bar, pickAt, HW } from './view.js';
@@ -9,19 +10,19 @@ import { icon, drawUnit, heroCard, unitCard, buildingSprite, HEAD_H } from './ar
 import { sfx } from './audio.js';
 import { campFor, groupReward } from './map.js';
 import { lootTotal } from './camp.js';
-import { key } from './world.js';
+import { key, surround } from './world.js';
 import { hash } from './rng.js';
 import { tutNote, tutOn } from './tut.js';
 
 const SCOUT = 30;
 let bt = null, ctx = null, sel = null, acc = 0, speed = 1, holding = null, go = null, done = false;
-let scout = 0, parts = [], maskTiles = [], flash = 0, warned = 0, pot = null, lastHud = 0;
+let scout = 0, parts = [], maskTiles = [], flash = 0, warned = 0, pot = null, lastHud = 0, squads = [];
 export const raid = { get bt() { return bt; }, onBar: a => onBattleBar(a), enter, exit, draw, update, tap, down, move, up };
 let onResult = null;
 export const setOnResult = f => { onResult = f; };
 
 function enter(nav, opts) {
-  go = nav; ctx = opts; bt = null; sel = null; acc = 0; speed = 1; holding = null; done = false; parts = []; flash = 0; warned = 0; scout = 0;
+  go = nav; ctx = opts; bt = null; sel = null; acc = 0; speed = S.speed || 1; holding = null; done = false; squads = []; parts = []; flash = 0; warned = 0; scout = 0;
   fitYard(false);
   $('#bar').classList.add('hidden'); $('#selbar').classList.add('hidden'); showHud(false);
   if (opts.friend) ctx.friendly = opts.friend;
@@ -41,11 +42,13 @@ function heroPick() {
   const crew = UNIT_ORDER.filter(k => S.crew[k]).map(k => `<span><img src="${unitCard(k, 36)}" width="36" height="36" alt=""><em>${S.crew[k]}</em></span>`).join('');
   const t = ctx.tile || {}, gp = ctx.group, h = HEROES[S.hero];
   const name = ctx.friendly ? ctx.friendly.name + '\'s Yard' : gp ? (gp.loot ? 'Supply cart' : gp.kind === 'duck' ? 'Duck war party' : RIVALS[gp.kind].short + ' war party') : t.rival !== undefined ? RIVALS[t.rival].short + ' fort' : t.type === 'outpost' ? RES[t.res].name + ' Outpost' : t.type === 'stronghold' ? 'Stronghold' : 'Duck Camp';
-  openSheet(ctx.friendly ? `Friendly raid: ${name}` : gp ? `${name} · strength ${gp.power}` : `${name} · level ${t.L}`, `<p><b>Your crew</b></p><div class="queue">${crew || '<b>No crew yet. Only your champion will fight.</b>'}</div><p><b>Champion</b></p><div class="grid heroes">${cards}</div><p class="sub c"><b>${h.pname}</b>: ${h.pdesc}</p>`,
-    [{ label: 'Back', fn: leave }, { label: `${icon('raid', 24)} ${gp ? (gp.loot ? 'Ambush!' : 'Fight!') : 'Raid!'}`, cls: 'main big', fn: () => { const id = S.hero; closing = true; closeSheet(); start(id); } }], { wide: true, onClose: () => { if (!closing) leave(); } });
+  const sr = surrounded(), sq = squadsFor(S.crew);
+  openSheet(ctx.friendly ? `Friendly raid: ${name}` : gp ? `${name} · strength ${gp.power}` : `${name} · level ${t.L}`, `${sr.k > 1 ? `<p class="hl c"><b>Surrounded ${sr.n}/${sr.of}: x${sr.mul} crew power!</b></p>` : ''}<p><b>${sq.length ? `${planName(S.planOn)}: ${sq.length} squad${sq.length > 1 ? 's' : ''}, in this order` : 'Your crew'}</b></p><div class="queue">${sq.length ? sq.map((q, i) => `<b class="sqn">${i + 1}</b>${faces(q, 28)}`).join('') : crew || '<b>No crew yet. Only your champion will fight.</b>'}</div><p><b>Champion</b></p><div class="grid heroes">${cards}</div><p class="sub c"><b>${h.pname}</b>: ${h.pdesc}</p>`,
+    [{ label: 'Back', fn: leave }, { label: `${icon('plan', 20)} Plan`, off: !crew, fn: () => { closing = true; closeSheet(); planSheet(heroPick); } }, { label: `${icon('raid', 24)} ${gp ? (gp.loot ? 'Ambush!' : 'Fight!') : 'Raid!'}`, cls: 'main big', fn: () => { const id = S.hero; closing = true; closeSheet(); start(id); } }], { wide: true, onClose: () => { if (!closing) leave(); } });
   closing = false;
 }
 let closing = false;
+const surrounded = () => ctx.tile && !ctx.friendly ? surround(getWorld(), S.world.owned, ctx.tile.q, ctx.tile.r) : { n: 0, of: 0, k: 0, mul: 1 };
 function leave() { closing = true; closeSheet(); go(ctx.friendly ? 'yard' : 'map'); }
 raid.pick = id => {
   if (bt || !HEROES[id]) return;
@@ -58,7 +61,7 @@ function start(hero) {
     const layout = S.yard.filter(e => !e.fresh && !isDeco(e)).map(e => ({ t: e.t, lv: e.lv, x: e.x, y: e.y }));
     const land = bonus().land, seed = hash(S.world.seed, Date.now() / 1000 | 0);
     bt = new Battle({ layout, mode: 'defend', waves: duckWaves(hallLv(), land, seed), duckMul: 1 + .12 * (hallLv() - 1) + land * .01, seed, limit: 120 });
-    sfx('alarm'); banner('Ducks incoming!');
+    if (ctx.skip) bt.finish(); else { sfx('alarm'); banner('Ducks incoming!'); }
   } else if (ctx.friendly) {
     // practice raid on a friend's Yard: no loot, no crew lost
     const layout = ctx.friendly.layout.map(e => ({ ...e, loot: B[e.t].kind === 'core' || B[e.t].kind === 'store' || B[e.t].kind === 'prod' ? { planks: 1, bolts: 1, snacks: 1 } : null }));
@@ -78,13 +81,14 @@ function start(hero) {
   } else {
     const t = ctx.tile, layout = campFor(t);
     pot = lootTotal(layout);
-    bt = new Battle({ layout, army: { ...S.crew }, hero, lawn: lvOf('lawn') || 1, levels: S.levels, heroLv: heroLv(hero), mode: 'raid', seed: hash(t.seed, Date.now() / 1000 | 0),
+    bt = new Battle({ layout, army: { ...S.crew }, hero, lawn: lvOf('lawn') || 1, levels: S.levels, heroLv: heroLv(hero), mode: 'raid', seed: hash(t.seed, Date.now() / 1000 | 0), crewMul: surrounded().mul,
       guards: campGuards(t.L, layout, t.seed), duckMul: 1 + .12 * (t.L - 1) + (t.type === 'lair' ? .02 * t.L : 0) });
     sel = UNIT_ORDER.find(k => bt.army[k] > 0) || 'hero';
     scout = SCOUT; tutNote('raidstart');
     maskTiles = [];
     for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) if (bt.mask[j * GRID + i]) maskTiles.push([i, j]);
   }
+  if (bt.mode !== 'defend') { squads = squadsFor(bt.army); if (squads.length) sel = 'sq:0'; }
   focusOn(bt.bs.length ? bt.bs : [{ x: 6, y: 6, s: 12 }]);
   buildBar();
 }
@@ -93,9 +97,10 @@ function buildBar() {
   const bb = $('#bbar');
   if (bt.mode === 'defend') {
     bb.innerHTML = `<div class="tip">Ducks are raiding your Yard. Your defenses do the work.</div>
+      <button data-b="skip" class="skip t">${icon('speed', 22)}<small>Skip</small></button>
       <button data-b="speed" class="sp t" id="b-speed">${icon('speed', 22)}<small>x${speed}</small></button>`;
   } else {
-    bb.innerHTML = UNIT_ORDER.filter(k => S.crew[k]).map(k => `<button data-b="${k}" class="t"><img src="${unitCard(k, 44)}" width="44" height="44" alt=""><span id="n-${k}"></span><small>${U[k].name.split(' ').pop()}</small></button>`).join('') +
+    bb.innerHTML = `<button data-b="skip" id="b-skip" class="skip t hidden">${icon('speed', 22)}<small>Skip to end</small></button>` + squads.map((q, i) => `<button data-b="sq:${i}" id="sq-${i}" class="sq t"><img src="${unitCard(UNIT_ORDER.reduce((a, u) => (q[u] || 0) > (q[a] || 0) ? u : a), 40)}" width="40" height="40" alt=""><span>${i + 1}</span><small>${squadSize(q)} crew</small></button>`).join('') + UNIT_ORDER.filter(k => S.crew[k]).map(k => `<button data-b="${k}" class="t"><img src="${unitCard(k, 44)}" width="44" height="44" alt=""><span id="n-${k}"></span><small>${U[k].name.split(' ').pop()}</small></button>`).join('') +
       `<button data-b="hero" class="hero t"><img src="${heroCard(bt.heroId, 44)}" width="44" height="44" alt=""><span id="n-hero"></span><small>${HEROES[bt.heroId].name}</small></button>
        <button data-b="power" id="b-power" class="pw t"><i></i>${icon('power', 26)}<small>${HEROES[bt.heroId].pname}</small></button>
        <button data-b="speed" class="sp t" id="b-speed">${icon('speed', 22)}<small>x${speed}</small></button>
@@ -111,7 +116,9 @@ function buildBar() {
 }
 function onBattleBar(a) {
   if (!bt || bt.over) return;
-  if (a === 'speed') { speed = speed === 1 ? 2 : 1; $('#b-speed small').textContent = 'x' + speed; sfx('tap'); return; }
+  if (a === 'speed') { speed = nextSpeed(); $('#b-speed small').textContent = 'x' + speed; sfx('tap'); return; }
+  if (a === 'skip') { sfx('whoosh'); bt.finish(); hudBar(); return; }
+  if (a.startsWith('sq:')) { if (!squads[+a.slice(3)].used) { sel = a; sfx('tap'); } return hudBar(); }
   if (a === 'end') {
     if (scout > 0 && !bt.units.length) { sfx('tap'); bt.end(); return; }
     return openSheet('End the battle?', '<p>Your crew stops here and you keep what you have so far.</p>', [{ label: 'Keep fighting', fn: closeSheet }, { label: 'End battle', cls: 'danger', fn: () => { closeSheet(); bt.end(); } }]);
@@ -130,6 +137,8 @@ function hudBar() {
   if (!bt) return;
   if (bt.mode !== 'defend') {
     for (const k of UNIT_ORDER) { const el = $('#n-' + k); if (el) { el.textContent = 'x' + (bt.army[k] || 0); el.parentElement.classList.toggle('on', sel === k); el.parentElement.classList.toggle('off', !bt.army[k]); } }
+    squads.forEach((q, i) => { const el = $('#sq-' + i); if (el) { el.classList.toggle('on', sel === 'sq:' + i); el.classList.toggle('used', !!q.used); } });
+    const sk = $('#b-skip'); if (sk) sk.classList.toggle('hidden', bt.stars < 2 || bt.over);
     const he = $('#n-hero'); if (he) { he.textContent = bt.heroLeft ? 'x1' : ''; he.parentElement.classList.toggle('on', sel === 'hero'); he.parentElement.classList.toggle('off', !bt.heroLeft); }
     const pw = $('#b-power');
     if (pw) {
@@ -170,7 +179,7 @@ function update(dt) {
   }
   parts = parts.filter(p => p.ttl > 0);
   if ((lastHud += dt) > .15) { lastHud = 0; hudBar(); }
-  if (bt.over && !done) { done = true; setTimeout(results, 1100); }
+  if (bt.over && !done) { done = true; setTimeout(results, ctx.skip ? 200 : 1100); }
 }
 
 function event(e) {
@@ -203,6 +212,7 @@ function drop(wx, wy) {
   if (!sel) return false;
   const x = wx / T, y = wy / T;
   if (!bt.canDeploy(x, y)) { blocked(); return false; }
+  if (sel.startsWith('sq:')) return dropSquad(+sel.slice(3), x, y);
   if (bt.deploy(sel, x, y)) {
     if (scout > 0) { scout = 0; banner('Fight!'); }
     if (sel === 'hero' || !bt.army[sel]) sel = UNIT_ORDER.find(k => bt.army[k] > 0) || (bt.heroLeft ? 'hero' : null);
@@ -210,6 +220,18 @@ function drop(wx, wy) {
     return true;
   }
   return false;
+}
+// The whole squad lands around your finger, then the next squad in the plan is ready.
+function dropSquad(i, x, y) {
+  const q = squads[i]; let n = 0;
+  for (const u of UNIT_ORDER) for (let k = 0; k < (q[u] || 0); k++, n++) {
+    const a = n * 2.4, r = .32 * Math.sqrt(n), px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+    if (!bt.deploy(u, px, py)) bt.deploy(u, x, y);
+  }
+  q.used = 1; if (scout > 0) { scout = 0; banner('Fight!'); }
+  const nx = squads.findIndex(s => !s.used);
+  sel = nx >= 0 ? 'sq:' + nx : bt.heroLeft ? 'hero' : UNIT_ORDER.find(k => bt.army[k] > 0) || null;
+  hudBar(); return true;
 }
 function blocked() {
   if (flash <= 0) sfx('crack');
@@ -219,7 +241,7 @@ function blocked() {
 function down(wx, wy) {
   if (!bt || bt.over || bt.mode === 'defend' || !sel) return false;
   if (!bt.canDeploy(wx / T, wy / T)) return false;
-  drop(wx, wy); holding = { x: wx, y: wy, t: .3 };
+  const sq = sel.startsWith('sq:'); drop(wx, wy); holding = sq ? null : { x: wx, y: wy, t: .3 };
   return true;
 }
 function move(wx, wy) { if (holding) { holding.x = wx; holding.y = wy; } }
@@ -343,6 +365,11 @@ export function fx(g, f, z) {
     g.strokeStyle = col; g.lineWidth = (f.k === 'beam' ? 4 : f.k === 'paint' ? 4 : 2) * z;
     g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
     if (f.k !== 'shot') { g.fillStyle = col; g.beginPath(); g.arc(x2, y2, (f.k === 'bullet' ? 2.5 : 5) * z, 0, 7); g.fill(); }
+  } else if (f.k === 'rocket') {
+    // a firework: up in an arc, then a burst of sparks
+    const [x1, y1] = P(f.x1, f.y1, 40), [x2, y2] = P(f.x2, f.y2, 34), q = Math.min(1, p / .5); g.globalAlpha = 1;
+    if (q < 1) { const hx = x1 + (x2 - x1) * q, hy = y1 + (y2 - y1) * q - Math.sin(q * Math.PI) * 26 * z; g.fillStyle = '#ffd04a'; g.beginPath(); g.arc(hx, hy, 5 * z, 0, 7); g.fill(); g.fillStyle = '#e8402a'; g.beginPath(); g.arc(hx, hy, 3 * z, 0, 7); g.fill(); }
+    else { const b = (p - .5) * 2, R = (f.r || 1.5) * HW * z * (.35 + b * .8); g.globalAlpha = 1 - b * .9; for (let i = 0; i < 12; i++) { const a = i * .5236; g.fillStyle = ['#e8402a', '#ffd04a', '#5ad8ff'][i % 3]; g.beginPath(); g.arc(x2 + Math.cos(a) * R, y2 + Math.sin(a) * R * .75, (4.5 - b * 3) * z, 0, 7); g.fill(); } }
   } else if (f.k === 'clap' || f.k === 'honk') {
     ring(f.x2, f.y2, Math.max(.6, f.r || 1) * (.3 + p * .9), f.k === 'clap' ? '#bcd4ff' : '#d0a0ff', 4);
     ring(f.x2, f.y2, Math.max(.6, f.r || 1) * (.15 + p * .6), '#ffffff', 2);

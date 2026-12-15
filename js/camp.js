@@ -34,7 +34,7 @@ export function makeCamp(L, kind = 'camp', seed = 1, res = 'planks') {
 
   const core = put(kind === 'lair' ? 'throne' : 'hall', kind === 'lair' ? Math.min(6, 1 + Math.floor(L / 3)) : lv, C - 2, C - 2);
   const defLv = Math.min(6, lv + (kind === 'stronghold' ? 1 : 0));
-  const add = { gerald: Math.min(6, 1 + Math.floor(L / 2)), clap: Math.floor(L / 3), laser: Math.floor((L - 2) / 3), paint: Math.floor((L - 1) / 4) };
+  const add = { gerald: Math.min(6, 1 + Math.floor(L / 2)), clap: Math.floor(L / 3), laser: Math.floor((L - 2) / 3), paint: Math.floor((L - 1) / 4), flak: Math.floor((L - 5) / 4) };
   if (kind === 'stronghold') { add.gerald += 1; add.clap += 1; }
   if (kind === 'lair') { add.gerald += 1; add.laser += 1; }
   for (const t in add) for (let i = 0; i < Math.max(0, add[t]); i++) ring(t, defLv, 3.5, 7);

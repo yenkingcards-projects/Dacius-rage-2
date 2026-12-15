@@ -1,6 +1,6 @@
 // Save data (localStorage) and the Yard's clock: production, builds and training use real time,
 // so things keep going while the game is closed.
-import { B, U, RES_KEYS, BUILDERS, FREE_FINISH, DECO, GRID, UNIT_MAX, HEROES, CHAMPS, unitMul, cost, buildTime, researchCost, researchTime } from './data.js';
+import { B, U, RES_KEYS, BUILDERS, FREE_FINISH, DECO, GRID, UNIT_MAX, HEROES, CHAMPS, SKIP_NEED, BARR, skipCost, unitMul, cost, buildTime, researchCost, researchTime } from './data.js';
 import { makeWorld, landBonus, retakeRoll, hexDist, unkey } from './world.js';
 import { hash, rng } from './rng.js';
 
@@ -23,7 +23,7 @@ function fresh() {
     nextRaid: now + 4 * 60e3, nextRetake: now + 10 * 60e3, log: [],
     stats: { raids: 0, wins: 0, stars: 0, ducks: 0, defends: 0, cleared: 0, parties: 0, lairs: 0 }, levels: {}, research: null, layouts: [null, null, null],
     story: { ch: 0, seen: {} }, npc: null, name: '', friends: [], clan: null, daily: { n: 0, last: '', shield: 1, best: 0 }, builders: BUILDERS, trophies: {}, cos: { flag: 'red' }, haptics: true,
-    heroes: ['dacius'], champ: null, hlv: {}, garrison: {}, marches: [], posts: {}, skirm: 1, intro: false, tut: 0, decoDone: 1, sound: true, last: now,
+    heroes: ['dacius'], champ: null, hlv: {}, garrison: {}, marches: [], posts: {}, barr: {}, tdWins: {}, plans: [{ sq: [] }, { sq: [] }, { sq: [] }], planOn: -1, buyN: 1, speed: 1, skirm: 1, intro: false, tut: 0, decoDone: 1, sound: true, last: now,
   };
 }
 
@@ -41,6 +41,8 @@ function load() {
       const old = s.tut === undefined;
       // champions used to be free: older saves keep Dacius and whoever they last picked
       if (!s.heroes) s.heroes = [...new Set(['dacius', s.hero || 'dacius'])];
+      // outposts won before skipping existed still count toward it
+      if (!s.tdWins) { s.tdWins = {}; for (const k in s.posts || {}) for (let L = 1; L <= s.posts[k]; L++) s.tdWins[L] = (s.tdWins[L] || 0) + 1; }
       const f = fresh(); for (const k in f) if (s[k] === undefined) s[k] = f[k];
       nextId = s.nextId || 1000;
       if (old) s.tut = (s.stats.raids > 0 || s.intro) ? 99 : 0;
@@ -173,16 +175,23 @@ export function rushChamp() {
 export const armyRoom = g => { let n = 0; for (const k in g || {}) n += g[k] * U[k].house; return n; };
 export const armyPower = g => { let n = 0; for (const k in g || {}) n += g[k] * U[k].house * unitMul(unitLv(k)); return Math.round(n); };
 export const postLv = k => S.posts[k] || 0;
-export function garrisonCap(k) { const t = getWorld().get(k); return 24 + 4 * postLv(k) + (t && t.type === 'stronghold' ? 16 : 0); }
+export const barrLv = k => (S.barr[k] && S.barr[k].lv) || 0;
+export function garrisonCap(k) { const t = getWorld().get(k); return 24 + 4 * postLv(k) + BARR.room * barrLv(k) + (t && t.type === 'stronghold' ? 16 : 0); }
+// What an attacker has to beat: the crew there, plus the outpost's own walls and barracks.
+export const holdPower = k => armyPower(S.garrison[k]) + 2 * postLv(k) + 5 * barrLv(k);
+export const HOME = '0,0';
 const addArmy = (to, g) => { for (const k in g) if (g[k] > 0) to[k] = (to[k] || 0) + g[k]; return to; };
 export const marchingTo = k => S.marches.filter(m => m.to === k && !m.back).reduce((g, m) => addArmy(g, m.units), {});
-export function sendMarch(k, units, back) {
-  const from = back ? S.garrison[k] : S.crew, out = {};
-  for (const u in units) { const n = Math.min(units[u], (from && from[u]) || 0); if (n > 0) { out[u] = n; from[u] -= n; } }
+export const armyAt = k => (k === HOME ? S.crew : S.garrison[k]) || {};
+export const marchTime = (from, to) => { const [a, b] = unkey(from), [c, d] = unkey(to); return 4 + hexDist(a - c, b - d) * 4; };
+// Crew march between any two places you hold. '0,0' is your Yard.
+export function sendMarch(from, to, units) {
+  const src = armyAt(from), out = {};
+  for (const u in units) { const n = Math.min(units[u], src[u] || 0); if (n > 0) { out[u] = n; src[u] -= n; } }
   if (!Object.keys(out).length) return false;
-  if (back && !armyRoom(S.garrison[k])) delete S.garrison[k];
-  const now = Date.now(), dist = hexDist(...unkey(k));
-  S.marches.push({ id: 'm' + newId(), from: back ? k : '0,0', to: back ? '0,0' : k, back: !!back, units: out, t0: now, eta: now + (4 + dist * 4) * 1000 });
+  if (from !== HOME && !armyRoom(S.garrison[from])) delete S.garrison[from];
+  const now = Date.now();
+  S.marches.push({ id: 'm' + newId(), from, to, back: to === HOME, units: out, t0: now, eta: now + marchTime(from, to) * 1000 });
   return true;
 }
 function marchTick(now, notes) {
@@ -193,20 +202,48 @@ function marchTick(now, notes) {
     else { addArmy(S.garrison[m.to] || (S.garrison[m.to] = {}), m.units); notes.push('Reinforcements arrived.'); }
   }
 }
-// A hex was lost: half the garrison is bonked, the rest run home.
+// A hex was lost: half the garrison is bonked, the rest (and anyone still training there) run home.
 export function loseLand(k) {
-  const g = S.garrison[k]; delete S.world.owned[k]; delete S.garrison[k]; delete S.posts[k];
+  const g = S.garrison[k], b = S.barr[k]; delete S.world.owned[k]; delete S.garrison[k]; delete S.posts[k]; delete S.barr[k];
   if (g) for (const u in g) S.crew[u] = (S.crew[u] || 0) + Math.ceil(g[u] / 2);
+  if (b) for (const q of b.q) S.crew[q.u] = (S.crew[q.u] || 0) + 1;
 }
 
-export function train(u) {
-  const d = U[u];
-  if (lvOf('lawn') < d.lawn || crewUsed() + d.house > roomOf() || S.res.snacks < d.cost) return false;
-  S.res.snacks -= d.cost;
-  const last = S.queue.length ? S.queue[S.queue.length - 1].end : Date.now();
-  S.queue.push({ u, end: Math.max(Date.now(), last) + d.time * 1000 });
+// ---- outpost levels: win them, or pay to skip ones you have already proven ----
+export const skipWins = L => S.tdWins[L] || 0;
+export const canSkip = k => skipWins(postLv(k) + 1) >= SKIP_NEED;
+export function skipPost(k) {
+  const L = postLv(k) + 1, c = skipCost(L);
+  if (!S.world.owned[k] || k === HOME || !canSkip(k) || !afford(c)) return false;
+  pay(c); S.posts[k] = L; return true;
+}
+// ---- barracks on land you hold ----
+export function buildBarracks(k) {
+  const b = S.barr[k], to = barrLv(k) + 1;
+  if (!S.world.owned[k] || k === HOME || to > BARR.max || (b && b.up) || postLv(k) < BARR.need[to - 1] || !afford(BARR.cost(to))) return false;
+  pay(BARR.cost(to));
+  (S.barr[k] || (S.barr[k] = { lv: 0, q: [] })).up = { to, end: Date.now() + BARR.t[to - 1] * 1000, total: BARR.t[to - 1] };
   return true;
 }
+
+// ---- training. k: an outpost with barracks, or nothing for the Training Lawn ----
+export const queueAt = k => k ? (S.barr[k] ? S.barr[k].q : []) : S.queue;
+export const roomLeft = k => k ? garrisonCap(k) - armyRoom(S.garrison[k]) - armyRoom(marchingTo(k)) - queueAt(k).reduce((n, q) => n + U[q.u].house, 0) : roomOf() - crewUsed();
+// How many more of this crew you could start right now.
+export function canTrain(u, k) {
+  const d = U[u]; if (lvOf('lawn') < d.lawn || (k && !barrLv(k))) return 0;
+  return Math.max(0, Math.min(Math.floor(roomLeft(k) / d.house), Math.floor(S.res.snacks / d.cost)));
+}
+export function train(u, n = 1, k = null) {
+  n = Math.min(n, canTrain(u, k)); if (n < 1) return 0;
+  const q = queueAt(k), step = U[u].time * 1000 / (k ? BARR.fast(barrLv(k)) : 1);
+  S.res.snacks -= U[u].cost * n;
+  let end = Math.max(Date.now(), q.length ? q[q.length - 1].end : 0);
+  for (let i = 0; i < n; i++) { end += step; q.push({ u, end }); }
+  return n;
+}
+// Battle speed, remembered between fights.
+export function nextSpeed() { S.speed = S.speed >= 4 ? 1 : S.speed * 2; persist(); return S.speed; }
 
 // Advance the Yard clock. Returns notes worth showing (finished builds, land news).
 export function tick(now = Date.now()) {
@@ -226,6 +263,11 @@ export function tick(now = Date.now()) {
   while (S.queue.length && now >= S.queue[0].end) { const q = S.queue.shift(); S.crew[q.u] = (S.crew[q.u] || 0) + 1; }
   if (S.research && now >= S.research.end) { S.levels[S.research.u] = S.research.to; notes.push(U[S.research.u].name + ' reached level ' + S.research.to + '!'); S.research = null; }
   if (S.champ && now >= S.champ.end) { S.heroes.push(S.champ.id); notes.push(HEROES[S.champ.id].name + ' joined your champions!'); S.champ = null; }
+  for (const k in S.barr) {
+    const b = S.barr[k];
+    if (b.up && now >= b.up.end) { b.lv = b.up.to; delete b.up; notes.push(b.lv > 1 ? `Barracks are now level ${b.lv}` : 'Barracks are built. Train crew right at your outpost!'); }
+    while (b.q.length && now >= b.q[0].end) { const g = S.garrison[k] || (S.garrison[k] = {}), q = b.q.shift(); g[q.u] = (g[q.u] || 0) + 1; }
+  }
   marchTick(now, notes);
   if (npcTick) for (const n of npcTick(now)) notes.push(n);
   if (!npcTick && now >= S.nextRetake) {

@@ -42,7 +42,7 @@ export class Battle {
       if (i >= 0 && j >= 0 && i < N && j < N) this.mask[j * N + i] = 1;
     this.units = []; this.army = { ...(o.army || {}) };
     this.heroId = o.hero || null; this.heroLeft = this.heroId ? 1 : 0; this.heroUnit = null;
-    this.lawn = o.lawn || 1; this.duckMul = o.duckMul || 1; this.levels = o.levels || {}; this.heroLv = o.heroLv || 1;
+    this.lawn = o.lawn || 1; this.duckMul = o.duckMul || 1; this.levels = o.levels || {}; this.heroLv = o.heroLv || 1; this.crewMul = o.crewMul || 1; // crewMul: land you have surrounded is easier to take
     this.waves = (o.waves || []).slice().sort((a, b) => a.at - b.at);
     this.ducksTotal = this.waves.length;
     this.ver = 0; this.listVer = -1; this.fields = new Map(); this.fieldVer = 0;
@@ -84,8 +84,8 @@ export class Battle {
   mk(type, x, y, side) {
     const r = this.r;
     let d, m = 1;
-    if (type === 'hero') { const h = HEROES[this.heroId]; d = { ...HERO_STATS, range: h.range }; m = (1 + .08 * (this.lawn - 1)) * heroMul(this.heroLv); }
-    else if (side === 'crew') { d = U[type]; m = (1 + .06 * (this.lawn - 1)) * unitMul(this.levels[type]); }
+    if (type === 'hero') { const h = HEROES[this.heroId]; d = { ...HERO_STATS, range: h.range }; m = (1 + .08 * (this.lawn - 1)) * heroMul(this.heroLv) * this.crewMul; }
+    else if (side === 'crew') { d = U[type]; m = (1 + .06 * (this.lawn - 1)) * unitMul(this.levels[type]) * this.crewMul; }
     else { d = DUCKS[type]; m = this.duckMul; }
     return { type, side, x, y, hp: d.hp * m, max: d.hp * m, dmg: d.dmg * m, heal: (d.heal || 0) * m, rate: d.rate, range: d.range, spd: d.spd,
       fly: !!d.fly, wall: d.wall || 1, pref: d.pref || null, boom: d.boom || 0, splash: d.splash || 0, resX: d.resX || 1, armor: d.armor || 0,
@@ -111,7 +111,7 @@ export class Battle {
       for (const u of this.units) if (!u.dead && u.side === 'duck' && Math.hypot(u.x - h.x, u.y - h.y) < 5) u.stun = 2.5;
     }
     else if (kind === 'sweep') {
-      const dmg = 320 * (1 + .1 * (this.lawn - 1));
+      const dmg = 320 * (1 + .1 * (this.lawn - 1)) * this.crewMul;
       for (const b of this.bs) if (!b.dead && rectDist(h.x, h.y, b) < 3.5) this.hit(b, dmg);
       for (const u of this.units) if (!u.dead && u.side === 'duck' && Math.hypot(u.x - h.x, u.y - h.y) < 3.5) this.hurt(u, dmg * .6, null);
     }
@@ -229,6 +229,8 @@ export class Battle {
     const more = this.mode === 'defend' ? this.waves.length > 0 : this.left() > 0;
     if (this.t >= this.limit || this.pct >= 1 || (!mineAlive && !more && (this.mode === 'defend' || this.t > 1))) this.end();
   }
+  // Play the rest out at once (the Skip button).
+  finish() { for (let n = 0; !this.over && n < 30 * 400; n++) this.step(); this.sounds.length = 0; this.ev.length = 0; }
   end() { if (!this.over) { this.over = true; this.sounds.push(this.stars ? 'win' : 'lose'); } }
 
   pick(u) {
@@ -433,7 +435,7 @@ export class Battle {
     if (!best) return;
     b.aim = Math.atan2(best.y - cy, best.x - cx);
     b.cd = D.rate;
-    this.fx.push({ k: D.shot, x1: cx, y1: cy, b, x2: best.x, y2: best.y, ttl: D.shot === 'bullet' ? .06 : .25, max: D.shot === 'bullet' ? .06 : .25, r: D.splash || 0 });
+    this.fx.push({ k: D.shot, x1: cx, y1: cy, b, x2: best.x, y2: best.y, ttl: D.shot === 'bullet' ? .06 : D.shot === 'rocket' ? .5 : .25, max: D.shot === 'bullet' ? .06 : D.shot === 'rocket' ? .5 : .25, r: D.splash || 0 });
     if (D.splash) this.around(best.x, best.y, D.splash, side, u => this.hurt(u, D.dmg, D), D.air, D.ground);
     else this.hurt(best, D.dmg, D);
     if (D.shot !== 'bullet' || this.r() < .2) this.sounds.push(D.shot);

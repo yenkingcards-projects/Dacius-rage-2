@@ -1,0 +1,79 @@
+// The upgrade manager: everything you could build or upgrade right now, best pick first, one tap each.
+import { B, U, UNIT_ORDER, UNIT_MAX, SHOP_TABS, RES, cost, buildTime, researchCost, researchTime, skipCost, unitMul } from './data.js';
+import { S, persist, hallLv, lvOf, countOf, limitOf, capOf, busy, builders, afford, startUpgrade, rush, rushCost, isDeco, getWorld, unitLv, unitCap, startResearch, canSkip, skipPost, postLv, HOME } from './save.js';
+import { openSheet, closeSheet, toast, costHtml, time } from './ui.js';
+import { icon, buildingCard, unitCard, iconCanvas } from './art.js';
+import { sfx } from './audio.js';
+import { tutNote } from './tut.js';
+import { TERRAIN } from './world.js';
+
+let tab = 'all', hooks = {};
+const TABS = { all: 'All', res: 'Resources', army: 'Army', def: 'Defense' };
+const groupOf = t => t === 'hall' ? 'all' : Object.keys(SHOP_TABS).find(k => SHOP_TABS[k].list.includes(t));
+const fits = c => Object.values(c).every(v => v <= capOf());
+// Why this one matters, and how much (higher = sooner).
+function advice(e) {
+  const h = hallLv(), d = B[e.t], behind = h - e.lv;
+  const need = h < B.hall.max && !fits(cost('hall', h + 1));
+  if (e.t === 'shed' && need) return [95, 'Your storage is too small for the next Rage Hall'];
+  if (e.t === 'hall') { const lag = S.yard.filter(x => !isDeco(x) && x.t !== 'hall' && x.t !== 'fence' && x.lv < Math.min(h, B[x.t].max)).length; return need ? [20, 'Needs more storage first'] : lag > 4 ? [45, `${lag} buildings can still catch up first`] : [90, 'Unlocks more buildings and higher levels']; }
+  if (d.kind === 'prod') { const poor = Object.keys(RES).sort((a, b) => S.res[a] - S.res[b])[0] === d.res; return [60 + behind * 8 + (poor ? 10 : 0), poor ? `You are lowest on ${RES[d.res].name}` : `Makes more ${RES[d.res].name}`]; }
+  if (e.t === 'lawn') return [66 + behind * 8, 'New crew and a tougher army'];
+  if (e.t === 'garage') return [58 + behind * 8, 'Raises the crew level cap'];
+  if (e.t === 'bunk') return [56 + behind * 8, 'Room for more crew'];
+  if (d.kind === 'def') return [50 + behind * 8, 'Also makes this turret stronger in Hold the Line'];
+  if (e.t === 'fence') return [30 + behind * 5, 'Holds raiders up for longer'];
+  return [48 + behind * 8, e.t === 'shed' ? 'Holds more of everything' : 'Better land bonuses'];
+}
+function items() {
+  const h = hallLv(), out = [], seen = new Set(), free = busy() < builders();
+  for (const e of S.yard) {
+    if (isDeco(e) || e.up || e.fresh || e.lv >= B[e.t].max) continue;
+    const key = e.t + e.lv; if (seen.has(key)) { out.find(o => o.key === key).n++; continue; } seen.add(key);
+    const to = e.lv + 1, c = cost(e.t, to), bt = buildTime(e.t, to), lock = e.t !== 'hall' && to > h, [score, why] = advice(e), can = afford(c) && !lock && (free || !bt);
+    out.push({ key, g: groupOf(e.t), n: 1, score: score + (can ? 200 : lock ? -200 : 0), can, lock, why: lock ? `Needs Rage Hall ${to}` : why, img: buildingCard(e.t, to, 52), name: B[e.t].name, lv: `${e.lv} → ${to}`, c, bt, act: 'up:' + e.id });
+  }
+  for (const t of Object.values(SHOP_TABS).flatMap(s => s.list)) {
+    const left = limitOf(t) - countOf(t); if (left < 1) continue;
+    const c = cost(t, 1), bt = buildTime(t, 1), can = afford(c) && (free || !bt);
+    out.push({ key: 'new' + t, g: groupOf(t), n: left, score: (t === 'fence' ? 35 : 72) + (can ? 200 : 0), can, why: `You can build ${left} more`, img: buildingCard(t, 1, 52), name: B[t].name, lv: 'New', c, bt, act: 'new:' + t });
+  }
+  if (lvOf('garage') && !S.research) for (const u of UNIT_ORDER) {
+    const to = unitLv(u) + 1; if (lvOf('lawn') < U[u].lawn || to > unitCap() || to > UNIT_MAX) continue;
+    const c = researchCost(u, to), can = afford(c);
+    out.push({ key: 'u' + u, g: 'army', n: 1, score: 52 + Math.min(10, S.crew[u] || 0) + (can ? 200 : 0), can, why: `+${Math.round((unitMul(to) / unitMul(to - 1) - 1) * 100)}% health and damage`, img: unitCard(u, 48), name: U[u].name, lv: `${to - 1} → ${to}`, c, bt: researchTime(to), act: 'unit:' + u });
+  }
+  // outposts you have already proven you can hold
+  for (const k in S.world.owned) if (k !== HOME && canSkip(k)) {
+    const L = postLv(k) + 1, c = skipCost(L), t = getWorld().get(k), can = afford(c), key = 'post' + L, old = out.find(o => o.key === key); if (old) { old.n++; continue; }
+    out.push({ key, g: 'res', n: 1, score: 64 + (can ? 200 : 0), can, why: 'Skip the siege, get the income', img: iconCanvas('tower').toDataURL(), name: t.type === 'outpost' ? RES[t.res].name + ' Outpost' : TERRAIN[t.land].name + ' Post', lv: `${L - 1} → ${L}`, c, bt: 0, act: 'post:' + k });
+  }
+  return out.sort((a, b) => b.score - a.score);
+}
+export const upgradesReady = () => items().filter(o => o.can).length;
+
+export function upgradesMenu(o = hooks) {
+  hooks = o;
+  const all = items(), list = all.filter(i => tab === 'all' || i.g === tab), best = all.find(i => i.can), nb = builders() - busy();
+  const now = S.yard.filter(e => e.up).map(e => { const left = (e.up.end - Date.now()) / 1000, c = rushCost(e); return `<div class="ucard"><img src="${buildingCard(e.t, e.up.to, 44)}" width="44" height="44" alt=""><div><b>${B[e.t].name}</b> <small>${e.fresh ? 'building' : 'to level ' + e.up.to}</small><div class="meter thin"><i style="width:${Math.min(100, (1 - left / e.up.total) * 100)}%"></i></div></div><div class="r"><button class="mini gold" data-a="p:fin:${e.id}">${c ? `${time(left)} · ${icon('gold')} ${c}` : 'Finish free'}</button></div></div>`; }).join('');
+  const row = i => `<div class="ucard ${i === best ? 'claim' : ''} ${i.lock ? 'off' : ''}"><img src="${i.img}" width="52" height="52" alt=""><div><b>${i.name}</b> <span class="lvb">${i.lv}</span>${i.n > 1 ? ` <small>x${i.n}</small>` : ''}<br><small>${i === best ? '<b class="hl">Best pick.</b> ' : ''}${i.why}</small><br>${costHtml(i.c)}${i.bt ? ` <small>${icon('clock', 12)} ${time(i.bt)}</small>` : ''}</div>
+    <div class="r"><button class="mini ${i.can ? 'main' : 'off'}" data-a="p:${i.act}">${i.lv === 'New' ? 'Build' : 'Upgrade'}</button></div></div>`;
+  openSheet('Upgrades', `<div class="tabs">${Object.entries(TABS).map(([k, n]) => `<button data-a="p:tab:${k}" class="${tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+    <p class="sub">${nb} of ${builders()} builders free${nb ? '' : '. Finish one to start another'}</p>${now ? `<div class="list">${now}</div><p></p>` : ''}<div class="list">${list.map(row).join('') || '<p class="c">Everything here is as good as it gets for now.</p>'}</div>`, [], { wide: true, key: 'upgrades' + tab, pick });
+}
+function pick(v) {
+  const i = v.indexOf(':'), a = v.slice(0, i), b = v.slice(i + 1), e = S.yard.find(e => e.id === +b), again = () => { persist(); upgradesMenu(); if (hooks.after) hooks.after(); };
+  const poor = c => toast(fits(c) ? 'Not enough resources yet.' : 'Your storage is too small for that. Upgrade a Storage Shed.');
+  if (a === 'tab') { tab = b; return upgradesMenu(); }
+  if (a === 'fin') { if (!e || !e.up) return upgradesMenu(); if (!rush(e)) return toast('Not enough Golden Ducks.'); sfx('build'); return again(); }
+  if (a === 'up') {
+    if (!e) return; const to = e.lv + 1, c = cost(e.t, to);
+    if (e.t !== 'hall' && to > hallLv()) return toast(`Upgrade your Rage Hall to level ${to} first.`);
+    if (!afford(c)) return poor(c);
+    if (!startUpgrade(e)) return toast('All builders are busy.');
+    sfx('build'); tutNote('up:' + e.t); return again();
+  }
+  if (a === 'new') { if (!afford(cost(b, 1))) return poor(cost(b, 1)); if (buildTime(b, 1) && busy() >= builders()) return toast('All builders are busy.'); closeSheet(); return hooks.place && hooks.place(b); }
+  if (a === 'unit') { if (!startResearch(b)) return poor(researchCost(b, unitLv(b) + 1)); sfx('build'); return again(); }
+  if (a === 'post') { if (!skipPost(b)) return poor(skipCost(postLv(b) + 1)); sfx('star'); return again(); }
+}

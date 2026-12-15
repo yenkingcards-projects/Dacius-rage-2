@@ -20,6 +20,7 @@ const SFX = {
   beam: () => tone(900, .2, 'sawtooth', .025, 1.8),
   paint: () => tone(300, .12, 'triangle', .03, 1.4),
   honk: () => tone(240, .25, 'sawtooth', .05, .8),
+  rocket: () => { tone(500, .16, 'sawtooth', .025, 3); setTimeout(() => tone(140, .18, 'sawtooth', .05, .4), 170); },
   boom: () => tone(110, .3, 'sawtooth', .08, .3),
   crack: () => tone(220, .08, 'square', .04, .5),
   quack: () => { tone(500, .07, 'sawtooth', .04, .7); setTimeout(() => tone(420, .09, 'sawtooth', .04, .7), 80); },

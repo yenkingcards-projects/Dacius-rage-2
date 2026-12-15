@@ -8,6 +8,7 @@ const N = GRID, C = N / 2;
 const isDeco = e => B[e.t].kind === 'deco';
 
 export const PRESETS = {
+  town: { name: 'Neighborhoods', desc: 'Like with like: one corner for resources, one for storage, one for your army, and turrets lined up by type.' },
   turtle: { name: 'Turtle Shell', desc: 'Rage Hall in the middle, every defense packed around it, fences all the way round. Hard to get two ducks on.' },
   keeper: { name: 'Loot Keeper', desc: 'Storage and resource buildings in the middle under the guns. Raiders leave with less.' },
   spread: { name: 'Spread Out', desc: 'Everything spaced apart with defenses covering each other. Splash attacks hit less.' },
@@ -72,6 +73,19 @@ export function applyPreset(kind) {
   const ring = (list, r, a0 = 0) => list.forEach((e, i) => { const s = B[e.t].size, a = a0 + i / list.length * Math.PI * 2; wish.push({ e, x: C + Math.cos(a) * r - s / 2, y: C + Math.sin(a) * r - s / 2 }); });
   if (hall) wish.push({ e: hall, x: C - 2, y: C - 2 });
   let box = 0;
+  if (kind === 'town') {
+    // tidy rows, each type side by side. Rows touch within a district; a lane runs between districts.
+    const of = t => own.filter(e => e.t === t), row = (list, x, y, step) => list.forEach((e, i) => wish.push({ e, x: x + i * step, y }));
+    row(of('lumber'), 1, 1, 2); row(of('bbq'), 1, 4, 2); row(of('scrap'), 1, 7, 2); row(store, 1, 11, 2);
+    row(of('bunk'), 13, 1, 3); row(of('lawn'), 13, 5, 3); row(of('garage'), 19, 5, 3); row(of('maptable'), 17, 10, 2);
+    const g = of('gerald'), c = of('clap'), l = of('laser'), p = of('paint'), f = of('flak');
+    row(g, 12 - g.length, 16, 2); row([...c, ...l], 12 - c.length - l.length, 18, 2); row([...p, ...f], 12 - p.length - f.length, 20, 2);
+    // fences: round the Hall first, then along the front of the turrets
+    const spots = []; for (let i = 9; i <= 14; i++) spots.push([i, 9], [i, 14]); for (let i = 10; i < 14; i++) spots.push([9, i], [14, i]);
+    for (let i = 0; i < 11; i++) spots.push([11 - i, 22], [12 + i, 22]); for (let i = 21; i > 14; i--) spots.push([1, i], [22, i]);
+    fences.forEach((e, i) => { const s = spots[i % spots.length]; wish.push({ e, x: s[0], y: s[1] }); });
+    return settle(wish);
+  }
   if (kind === 'turtle') {
     ring(defs, 4.2, .4); ring(store, 7.2, .2); ring(prod, 8.2, 1); ring(army, 9.3, .6); box = 6;
   } else if (kind === 'keeper') {

@@ -20,6 +20,7 @@ Plain HTML + Canvas 2D + ES modules. No build step, no npm in the game. GitHub P
 - `js/tactics.js` (rules, no DOM) and `js/showdown.js` (screen): turn-based Showdowns. Scene `tac`, opts `{tile}` (lair) or `{skirm: n}`.
 - `js/champs.js` champion research and levels. `js/village.js` villagers, day and night.
 - `js/ducks.js` Missions, Daily, Duck shop. `js/npc.js` rival crews, war parties, garrison fights.
+- `js/train.js` training sheet (Lawn and outpost barracks). `js/plans.js` battle plans (squads of 10). `js/upgrades.js` upgrade manager.
 - `js/yard.js`, `js/map.js`, `js/raid.js` the other scenes. `js/main.js` boot, loop, menu.
 
 ## Rules
@@ -32,3 +33,6 @@ Plain HTML + Canvas 2D + ES modules. No build step, no npm in the game. GitHub P
 - New save fields go in `fresh()` in `save.js`; loading fills in what old saves lack.
 - Siege roads stay near the middle (x - y within 9) so the board fits a phone.
 - Keep the battle sim deterministic (only use the seeded rng inside `battle.js`).
+- Friend codes store a building by its position in `B` (`data.js`), so add new buildings at the END of `B`.
+- Speed is shared: read `S.speed`, change it with `nextSpeed()`.
+- Outpost numbers (`SKIP_NEED`, `POST_PAY`, `BARR`) and the surround bonus (`SURROUND`) live in `data.js`.

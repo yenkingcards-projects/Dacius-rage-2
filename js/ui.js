@@ -11,14 +11,18 @@ export function costHtml(c, have = S.res) {
   return Object.entries(c).map(([k, v]) => `<span class="cost ${(have[k] || 0) < v ? 'short' : ''}">${icon(k)} ${fmt(v)}</span>`).join(' ') || '<span class="cost">free</span>';
 }
 
-let acts = [], onClose = null;
+let acts = [], onClose = null, sheetPick = null, holdFn = null, holdEnd = null;
 export function openSheet(title, body, actions = [], opts = {}) {
-  acts = actions; onClose = opts.onClose || null;
-  const el = $('#sheet');
+  // opts.pick handles this sheet's own p: taps. opts.hold(v, n) runs again and again while a [data-hold]
+  // button is held (return false to stop), then opts.held() runs once on release.
+  acts = actions; onClose = opts.onClose || null; sheetPick = opts.pick || null; holdFn = opts.hold || null; holdEnd = opts.held || null;
+  const el = $('#sheet'), was = el.querySelector('.body'), keep = was && !el.classList.contains('hidden') && el.dataset.k === (opts.key || title) ? was.scrollTop : 0;
+  el.dataset.k = opts.key || title;
   el.className = 'sheet' + (opts.wide ? ' wide' : '') + (opts.cls ? ' ' + opts.cls : '');
   el.innerHTML = `<div class="card"><div class="head"><b>${title}</b><button class="x" data-a="x" aria-label="Close">✕</button></div>
     <div class="body">${body}</div>
     ${actions.length ? `<div class="acts">${actions.map((a, i) => `<button data-a="${i}" class="${a.cls || ''}" ${a.off ? 'disabled' : ''}><span>${a.label}</span></button>`).join('')}</div>` : ''}</div>`;
+  if (keep) el.querySelector('.body').scrollTop = keep;
   $('#shade').classList.remove('hidden');
 }
 
@@ -52,12 +56,23 @@ export function closeSheet() {
 }
 export const sheetOpen = () => !$('#sheet').classList.contains('hidden');
 export function initSheet(onAny) {
+  let held = false, timer = 0;
+  $('#sheet').addEventListener('contextmenu', e => e.preventDefault());
+  $('#sheet').addEventListener('pointerdown', e => {
+    held = false; const b = e.target.closest('[data-hold]'); if (!b || !holdFn) return;
+    const v = b.dataset.hold; let n = 0;
+    const off = () => { clearTimeout(timer); for (const t of ['pointerup', 'pointercancel']) removeEventListener(t, off, true); if (held && holdEnd) holdEnd(); };
+    const again = () => { held = true; if (!holdFn || holdFn(v, ++n) === false) return; timer = setTimeout(again, Math.max(45, 170 - n * 8)); };
+    clearTimeout(timer); timer = setTimeout(again, 380);
+    for (const t of ['pointerup', 'pointercancel']) addEventListener(t, off, true);
+  });
   $('#sheet').addEventListener('click', e => {
+    if (held) { held = false; return; } // that was a hold, not a tap
     const b = e.target.closest('[data-a]'); if (!b) return;
     onAny && onAny();
     const a = b.dataset.a;
     if (a === 'x') return closeSheet();
-    if (a.startsWith('p:')) return pick && pick(a.slice(2));
+    if (a.startsWith('p:')) { const f = sheetPick || pick; return f && f(a.slice(2)); }
     const act = acts[+a]; if (act && act.fn) act.fn();
   });
 

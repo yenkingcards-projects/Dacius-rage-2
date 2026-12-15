@@ -5,7 +5,7 @@ import { S, persist, tick, reset, roomOf, crewUsed, capOf, hallLv, busy, bonus }
 import { V, initView, stepShake } from './view.js';
 import { initSheet, onPick, openSheet, closeSheet, toast, hud, $, sheetOpen } from './ui.js';
 import { yard, onBar, onPlace, onSel, yardPick, corner, selbar } from './yard.js';
-import { sprawl } from './map.js';
+import { sprawl, mapBar } from './map.js';
 import { raid } from './raid.js';
 import { siege } from './siege.js';
 import { showdown } from './showdown.js';
@@ -21,7 +21,7 @@ let cur = null, curName = '';
 
 function go(name, opts) {
   if (name === 'menu') return menu();
-  if (name === 'defend') { name = 'raid'; opts = { mode: 'defend' }; }
+  if (name === 'defend') { name = 'raid'; opts = { ...opts, mode: 'defend' }; }
   if (cur && cur.exit) cur.exit();
   closeSheet(); if (cur) wipe();
   curName = name; cur = scenes[name]; V.scene = cur;
@@ -47,7 +47,7 @@ function boot() {
   setSound(S.sound);
   initSheet(() => { unlock(); sfx('tap'); });
   onPick(v => (cur.pick || yardPick)(v));
-  $('#bar').addEventListener('click', e => { const b = e.target.closest('[data-y]'); if (!b) return; unlock(); sfx('tap'); if (b.dataset.y === 'yard') go('yard'); else onBar(b.dataset.y); });
+  $('#bar').addEventListener('click', e => { const b = e.target.closest('[data-y]'); if (!b) return; unlock(); sfx('tap'); if (b.dataset.y === 'yard') go('yard'); else if (curName === 'map') mapBar(b.dataset.y); else onBar(b.dataset.y); });
   $('#selbar').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { unlock(); onSel(b.dataset.s); } });
   $('#placebar').addEventListener('click', e => { const b = e.target.closest('[data-pl]'); if (b) { unlock(); onPlace(b.dataset.pl); } });
   $('#bbar').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (b) { unlock(); if (cur.onBar) cur.onBar(b.dataset.b); } });

@@ -1,20 +1,20 @@
 // Showdown: the turn-based screen. Tap one of yours, tap where to go, then Attack or Wait.
 // Boss lairs on the Sprawl are won here, and skirmishes (Champions menu) are for practice and levels.
 import { HERO_ORDER, UNIT_ORDER, LAIRS, RES_KEYS } from './data.js';
-import { S, persist, gain, hasHero, heroLv, unitLv, lvOf } from './save.js';
-import { Tactics, heroUnit, crewUnit, levelUp, GROUND, KINDS, BW, BH, MAX_TEAM, STATS, STAT_NAME, dist } from './tactics.js';
+import { S, persist, gain, hasHero, heroLv, unitLv, lvOf, getWorld, nextSpeed } from './save.js';
+import { Tactics, heroUnit, crewUnit, levelUp, GROUND, KINDS, BW, BH, MAX_TEAM, STATS, STAT_NAME, BRACE, dist } from './tactics.js';
 import { V, toScreen, shake, label } from './view.js';
 import { openSheet, closeSheet, toast, banner, showHud, floatText, fmt, sheetOpen, $ } from './ui.js';
-import { icon, drawUnit, heroCard, unitCard, duckCard, star } from './art.js';
+import { icon, iconCanvas, drawUnit, heroCard, unitCard, duckCard, star } from './art.js';
 import { sfx } from './audio.js';
 import { claimed } from './npc.js';
-import { key } from './world.js';
+import { key, surround } from './world.js';
 import { campFor } from './map.js';
 import { lootTotal } from './camp.js';
 import { hash } from './rng.js';
 
 const TS = 48;
-let go = null, ctx = null, tk = null, team = [], phase = 'me', sel = null, stops = [], from = null, aim = null, danger = null, look = null, q = [], wait = 0, barKey = '', done = false, anim = null, xpGot = {};
+let go = null, ctx = null, tk = null, team = [], phase = 'me', sel = null, stops = [], from = null, aim = null, danger = null, look = null, q = [], wait = 0, barKey = '', done = false, anim = null, xpGot = {}, risky = new Set(), can = [];
 export const showdown = { enter, exit, draw, update, tap, onBar, resize: fit, pick, get tk() { return tk; } };
 
 function enter(nav, o) {
@@ -29,13 +29,15 @@ function enter(nav, o) {
 }
 function exit() { tk = null; $('#bbar').className = 'hidden'; $('#btop').classList.add('hidden'); showHud(true); }
 const count = k => team.filter(t => t === 'c:' + k).length;
-function fit() { V.iso = false; const W = BW * TS, H = BH * TS; V.cam.z = Math.min(V.W / (W + 12), (V.H - 250) / H); V.zmin = V.cam.z * .9; V.zmax = V.cam.z * 2; V.cam.x = W / 2; V.cam.y = H / 2 + 32 / V.cam.z; V.bounds = { x0: 0, y0: 0, x1: W, y1: H + 60 }; }
+function fit() { V.iso = false; const W = BW * TS, H = BH * TS; V.cam.z = Math.min(V.W / (W + 12), (V.H - 260) / H); V.zmin = V.cam.z * .9; V.zmax = V.cam.z * 2; V.cam.x = W / 2; V.cam.y = H / 2 + Math.max(0, V.H / 2 - 78 - H * V.cam.z / 2) / V.cam.z; V.bounds = { x0: 0, y0: 0, x1: W, y1: H + 60 }; }
 function prep() {
   const card = (v, img, name, lv, kind, n, have) => `<button class="hcard ${n ? 'on' : ''}" data-a="p:${v}"><img src="${img}" width="48" height="48" alt=""><b>${name}</b><small><b style="color:${KINDS[kind].col}">${KINDS[kind].name}</b> Lv ${lv}${have ? ` · ${n}/${Math.min(3, have)}` : ''}</small></button>`;
   const heroes = HERO_ORDER.filter(hasHero).map(id => { const u = heroUnit(id, S.hlv[id]); return card('h:' + id, heroCard(id, 48), u.name, u.lv, u.kind, team.includes('h:' + id) ? 1 : 0); }).join('');
   const crew = UNIT_ORDER.filter(k => S.crew[k]).map(k => { const u = crewUnit(k, unitLv(k), lvOf('lawn') || 1); return card('c:' + k, unitCard(k, 48), u.name, u.lv, u.kind, count(k), S.crew[k]); }).join('');
   let left = false; const back = () => { if (!left) { left = true; closeSheet(); leave(); } };
   openSheet(ctx.boss ? `Showdown: ${ctx.boss}` : `Skirmish ${ctx.level}`, `<p>${ctx.boss ? `Beat <b>${ctx.boss}</b> (level ${ctx.level}) to win.` : `Beat every duck (level ${ctx.level}).`} Take your time, it's turn by turn.</p>
+    <p class="sub"><b>1.</b> Tap one of yours. <b>2.</b> Tap a blue tile to move, or tap a duck to walk up to it. <b>3.</b> Pick who to attack. You always see the result first.</p>
+    <p class="sub"><b>Gang up:</b> each friend next to a duck makes your hits on it stronger. <b>Brace:</b> anyone who waits takes less damage. The ducks know these tricks too.</p>
     <p class="c"><b style="color:${KINDS.muscle.col}">Muscle</b> beats <b style="color:${KINDS.gadget.col}">Gadget</b> beats <b style="color:${KINDS.trick.col}">Trick</b> beats <b style="color:${KINDS.muscle.col}">Muscle</b></p>
     <p><b>Your team ${team.length}/${MAX_TEAM}</b> <small class="sub">Bonked champions recover. Bonked crew are gone.</small></p><div class="grid heroes">${heroes}${crew}</div>`,
     [{ label: 'Back', fn: back }, { label: `${icon('chess', 24)} Start!`, cls: 'main big', off: !team.length, fn: () => { left = true; closeSheet(); begin(); } }], { wide: true, onClose: back });
@@ -51,10 +53,13 @@ function pick(v) {
 function begin() {
   const units = team.map(t => t[0] === 'h' ? heroUnit(t.slice(2), S.hlv[t.slice(2)]) : crewUnit(t.slice(2), unitLv(t.slice(2)), lvOf('lawn') || 1));
   tk = new Tactics({ seed: ctx.seed, level: ctx.level, boss: ctx.boss, team: units });
+  // a lair you have surrounded is easier: your whole side is stronger
+  const sr = ctx.tile ? surround(getWorld(), S.world.owned, ctx.tile.q, ctx.tile.r) : { k: 0 };
+  if (sr.k > 1) { for (const u of tk.side('crew')) { const b = sr.k - 1; if (!u.heal) u.pow += b; u.hp += b * 2; u.max += b * 2; } toast(`Lair surrounded ${sr.n}/${sr.of}: +${sr.k - 1} Power and +${(sr.k - 1) * 2} health for everyone.`); }
   for (const u of tk.units) { u.px = u.x; u.py = u.y; u.hit = 0; u.walk = 0; u.face = 1; }
   phase = 'me'; banner('Your turn'); $('#btop').classList.remove('hidden'); bar();
 }
-function clear() { sel = null; stops = []; from = null; aim = null; }
+function clear() { sel = null; stops = []; from = null; aim = null; can = []; }
 
 // ---- playing things out: a queue of small steps, one at a time ----
 const say = (u, txt, col) => { const [x, y] = at(u.x, u.y); floatText(x, y - 46 * V.cam.z, txt, col); };
@@ -78,12 +83,12 @@ function giveXp(u, n) {
   persist();
 }
 function act(u, t) { // after moving: hit, heal or wait
-  if (!t) u.acted = true;
+  if (!t) tk.wait(u);
   else if (u.heal && t.side === u.side) { const n = tk.mend(u, t); sfx('pop'); say(t, '+' + n, '#7aff8a'); if (u.hero) giveXp(u, 12); }
   else playFight(u, t);
 }
 function update(dt) {
-  if (!tk) return;
+  if (!tk) return; dt *= S.speed || 1;
   for (const u of tk.units) { if (u.hit > 0) u.hit -= dt; }
   if (q.length) {
     const s = q[0];
@@ -102,7 +107,7 @@ function update(dt) {
   if (!u) { tk.begin('crew'); phase = 'me'; if (danger) danger = threats(); banner(`Turn ${tk.turn}`); sfx('rally'); return bar(); }
   const a = tk.think(u), moved = a.x !== u.x || a.y !== u.y;
   if (moved) { walkTo(u, a.x, a.y); u.x = a.x; u.y = a.y; }
-  if (a.t) q.push({ t: .01, fn: () => act(u, a.t) }); else u.acted = true;
+  if (a.t) q.push({ t: .01, fn: () => act(u, a.t) }); else tk.wait(u);
   wait = moved || a.t ? .18 : 0;
 }
 function endTurn() { clear(); phase = 'duck'; wait = .7; tk.begin('duck'); banner('Ducks\' turn'); bar(); }
@@ -113,14 +118,14 @@ function tap(wx, wy) {
   if (!tk || q.length || phase !== 'me' || tk.over) return;
   const x = Math.floor(wx / TS), y = Math.floor(wy / TS); if (x < 0 || y < 0 || x >= BW || y >= BH) { undo(); return bar(); }
   const o = tk.at(x, y); sfx('tap'); look = o;
-  if (aim) { if (o === aim) return strike(); if (o && tk.targets(sel).includes(o)) { aim = o; return bar(); } aim = null; return bar(); }
+  if (aim) { if (o === aim) return strike(); if (o && tk.targets(sel).includes(o)) { aim = o; return bar(); } if (o !== sel) undo(); return bar(); }
   if (sel && from) { // already moved: pick a target, or tap elsewhere to take the move back
     if (o && o !== sel && tk.targets(sel).includes(o)) { aim = o; return bar(); }
     if (o === sel) return bar();
     undo(); return bar();
   }
   if (sel) {
-    if (o === sel) { from = [sel.x, sel.y]; return bar(); } // stay put and choose
+    if (o === sel) { move(x, y); return bar(); } // stay put and choose
     const heals = sel.heal && o && o.side === 'crew' && o.hp < o.max;
     if (o && (o.side === 'duck' && !sel.heal || heals)) { // tap a target: walk to the best spot in reach and line it up
       const p = stops.filter(p => tk.targets(sel, p).includes(o)).sort((a, b) => spot(b, o) - spot(a, o))[0];
@@ -128,42 +133,61 @@ function tap(wx, wy) {
     }
     if (!o && stops.some(p => p.x === x && p.y === y)) { move(x, y); return bar(); }
   }
-  clear(); if (o && o.side === 'crew' && !o.acted) { sel = o; stops = tk.stops(o); }
+  clear(); if (o && o.side === 'crew' && !o.acted) { pickUnit(o); }
   bar();
 }
 const spot = (p, o) => { const f = tk.forecast(sel, o, p), g = GROUND[tk.m[p.y][p.x]]; return (f.foe ? -f.foe.dmg * f.foe.hit / 100 : 8) + g.def * 2 + g.avo / 10 - dist(p, sel) * .1; };
-function move(x, y) { from = [sel.x, sel.y]; if (x !== sel.x || y !== sel.y) walkTo(sel, x, y); }
+function pickUnit(u) {
+  sel = u; stops = tk.stops(u); risky = threats();
+  // everyone this unit could reach and hit this turn, with the best result
+  can = []; if (!u.heal) for (const o of tk.side('duck')) { const p = stops.filter(p => tk.targets(u, p).includes(o)).sort((a, b) => spot(b, o) - spot(a, o))[0]; if (p) can.push({ o, f: tk.forecast(u, o, p) }); }
+}
+// How good an attack is: the damage it should do against what comes back.
+const worth = f => { const s = o => o ? Math.min(99, o.dmg * (o.twice ? 2 : 1)) * o.hit / 100 : 0; return s(f.me) - s(f.foe) * .8; };
+const kills = (f, o) => f.me && f.me.dmg * (f.me.twice ? 2 : 1) >= o.hp;
+// After a move, anyone in reach is lined up right away, best target first.
+function move(x, y) {
+  from = [sel.x, sel.y]; if (x !== sel.x || y !== sel.y) walkTo(sel, x, y);
+  const l = tk.targets(sel), v = o => sel.heal ? o.max - o.hp : worth(tk.forecast(sel, o)) + (kills(tk.forecast(sel, o), o) ? 50 : 0);
+  aim = l.sort((a, b) => v(b) - v(a))[0] || null;
+}
 function undo() { if (sel && from) { [sel.x, sel.y] = from; sel.px = sel.x; sel.py = sel.y; } clear(); }
 function strike() { const u = sel, t = aim; clear(); act(u, t); if (danger) danger = threats(); bar(); }
 function onBar(a) {
   if (!tk || tk.over) return; sfx('tap');
   if (a === 'end') return openSheet('Leave the Showdown?', '<p>You keep the XP you earned, but the fight starts over next time.</p>', [{ label: 'Keep fighting', cls: 'main', fn: closeSheet }, { label: 'Leave', cls: 'danger', fn: () => { settle(); closeSheet(); leave(); } }]);
   if (a === 'danger') { danger = danger ? null : threats(); return bar(); }
+  if (a === 'speed') { nextSpeed(); return bar(); }
   if (q.length || phase !== 'me') return;
-  if (a === 'turn') { undo(); return endTurn(); }
+  if (a.startsWith('t:')) { const o = tk.units[+a.slice(2)]; if (sel && tk.targets(sel).includes(o)) aim = look = o; return bar(); }
+  if (a === 'next') { const l = tk.side('crew').filter(u => !u.acted); if (l.length) { clear(); pickUnit(l[0]); look = l[0]; } return bar(); }
+  if (a === 'turn') { undo(); for (const u of tk.side('crew')) if (!u.acted) tk.wait(u); return endTurn(); }
   if (a === 'hit' && aim) return strike();
-  if (a === 'no') { if (aim) aim = null; else undo(); return bar(); }
-  if (a === 'wait' && sel) { const u = sel; clear(); u.acted = true; return bar(); }
+  if (a === 'no') { undo(); return bar(); }
+  if (a === 'wait' && sel) { const u = sel; clear(); tk.wait(u); say(u, 'Brace!', '#9adfff'); if (danger) danger = threats(); return bar(); }
 }
 
 function bar() {
   if (!tk) return;
   const bb = $('#bbar'), name = (u, c) => `<b class="${c}">${u.name}</b>`, left = tk.side('crew').filter(u => !u.acted).length; let h = '';
   const btn = (a, txt, cls = '', ic = '') => `<button data-b="${a}" class="wide t ${cls}">${ic}<small style="font-size:13px">${txt}</small></button>`;
-  if (aim && sel && sel.heal) h = `<div class="panel c">${name(sel, '')} heals ${name(aim, '')} for <b>${Math.min(sel.heal, aim.max - aim.hp)}</b></div>` + btn('hit', 'Heal', 'go') + btn('no', 'Back');
+  const who = o => o.hero ? heroCard(o.hid, 34) : o.side === 'duck' ? duckCard(o.type, 34) : unitCard(o.type, 34);
+  // more than one in reach: a button for each, with what would happen
+  const picks = () => { const l = tk.targets(sel); return l.length < 2 ? '' : l.slice(0, 5).map(o => { const f = sel.heal ? null : tk.forecast(sel, o); return `<button data-b="t:${o.id}" class="foe t ${o === aim ? 'on' : ''}"><img src="${who(o)}" width="34" height="34" alt="${o.name}"><small>${f ? kills(f, o) ? 'KO!' : `${f.me.dmg}${f.me.twice ? ' x2' : ''} dmg` : `+${Math.min(sel.heal, o.max - o.hp)}`}</small></button>`; }).join(''); };
+  if (aim && sel && sel.heal) h = `<div class="panel c">${name(sel, '')} heals ${name(aim, '')} for <b>${Math.min(sel.heal, aim.max - aim.hp)}</b></div>` + picks() + btn('hit', 'Heal', 'go') + btn('wait', 'Brace') + btn('no', 'Undo');
   else if (aim && sel) {
-    const f = tk.forecast(sel, aim), v = (o, k) => o ? k(o) : '–', ar = o => !o || !o.tri ? '' : o.tri > 0 ? ' ▲' : ' ▼';
-    h = `<div class="panel"><div class="fc">${name(sel, 'me')}<small></small>${name(aim, 'foe')}
-      <b>${sel.hp}</b><small>Health</small><b>${aim.hp}</b>
-      <b>${v(f.me, o => o.dmg + (o.twice ? ' ×2' : '') + ar(o))}</b><small>Damage</small><b>${v(f.foe, o => o.dmg + (o.twice ? ' ×2' : '') + ar(o))}</b>
-      <b>${v(f.me, o => o.hit + '%')}</b><small>Hit</small><b>${v(f.foe, o => o.hit + '%')}</b><b>${v(f.me, o => o.crit + '%')}</b><small>Rage ×3</small><b>${v(f.foe, o => o.crit + '%')}</b></div></div>` + btn('hit', 'Attack!', 'go', icon('raid', 24)) + btn('no', 'Back');
-  } else if (sel && from) { const n = tk.targets(sel).length; h = `<div class="panel c">${n ? `Tap a glowing ${sel.heal ? 'friend to heal' : 'duck to attack'}, or wait here.` : 'Nobody in reach from here.'} <small>${ground(sel)}</small></div>` + btn('wait', 'Wait here', 'go') + btn('no', 'Undo'); }
+    const f = tk.forecast(sel, aim), ko = kills(f, aim), dies = f.foe && !(ko && f.me.hit > 80) && f.foe.dmg * (f.foe.twice ? 2 : 1) >= sel.hp, w = worth(f), [cls, word] = ko ? ['good', f.me.hit > 80 ? 'Knock-out!' : 'Could knock it out'] : dies ? ['bad', 'Risky! You could get bonked'] : w > 1 ? ['good', 'Good attack'] : w > -.6 ? ['ok', 'Even trade'] : ['bad', 'Bad trade'];
+    const dm = o => `<b>${o.dmg}${o.twice ? ' x2' : ''}</b> damage, <b>${o.hit}%</b> to hit`;
+    const tips = [f.me.tri > 0 ? `${KINDS[sel.kind].name} beats ${KINDS[aim.kind].name}` : f.me.tri < 0 ? `${KINDS[aim.kind].name} beats ${KINDS[sel.kind].name}. Try someone else` : '', f.me.gang ? `Gang up: +${f.me.gang * 10}% hit, +${f.me.gang} damage` : '', f.me.brace ? 'It is braced' : '', f.me.crit ? `${f.me.crit}% chance of a triple Rage hit` : ''].filter(Boolean).join(' · ');
+    h = `<div class="panel duel"><span class="v ${cls}">${word}</span><br>${name(sel, 'me')} (${sel.hp} HP) hits ${name(aim, 'foe')} (${aim.hp} HP): ${dm(f.me)}<br>${f.foe ? `It hits back: ${dm(f.foe)}` : '<b>It can\'t hit back from here.</b>'}${tips ? `<br><small>${tips}</small>` : ''}</div>` + picks() + btn('hit', 'Attack!', 'go', icon('raid', 24)) + btn('wait', 'Brace') + btn('no', 'Undo');
+  } else if (sel && from) h = `<div class="panel c"><b>Nobody in reach from here.</b> Brace to take ${BRACE} less damage a hit until your next turn. <br><small>${ground(sel)}</small></div>` + btn('wait', 'Brace here', 'go') + btn('no', 'Undo');
   else {
     const u = sel || (look && !look.dead ? look : null);
-    h = (u ? `<div class="panel"><div class="row"><img src="${u.hero ? heroCard(u.hid, 40) : u.side === 'duck' ? duckCard(u.type, 40) : unitCard(u.type, 40)}" width="40" height="40" alt=""><div><b>${u.name}</b> Lv ${u.lv} · <b style="color:${KINDS[u.kind].col}">${KINDS[u.kind].name}</b> · ${u.hp}/${u.max} HP<br><small>Power ${u.heal ? 'heals ' + u.heal : u.pow} · Skill ${u.skl} · Speed ${u.spd} · Guard ${u.def} · Range ${u.rng[0] === u.rng[1] ? u.rng[0] : u.rng.join('–')}${u.fly ? ' · Flies' : ''}</small><br><small>${ground(u)}</small></div></div></div>` : '')
-      + btn('turn', `End turn${left ? ` (${left} left)` : ''}`, 'go') + btn('danger', danger ? 'Hide danger' : 'Danger', '', icon('shield', 20)) + btn('end', 'Leave', 'end');
+    const tip = sel ? can.length ? `<b>Tap a marked duck to attack it</b>, or a blue tile to move. Tiles with a red corner are in duck reach.` : sel.heal ? 'Tap a hurt friend to heal, or a blue tile to move.' : 'Nobody in reach this turn. Tap a blue tile to move. Tiles with a red corner are in duck reach.' : phase !== 'me' ? 'The ducks are moving.' : u && u.side === 'duck' ? 'Red tiles are where this duck can hit.' : left ? '<b>Tap one of your crew</b> with a gold ring.' : '';
+    h = `<div class="panel">${u ? `<div class="row"><img src="${who(u)}" width="40" height="40" alt=""><div><b>${u.name}</b> Lv ${u.lv} · <b style="color:${KINDS[u.kind].col}">${KINDS[u.kind].name}</b> · ${u.hp}/${u.max} HP${u.brace ? ' · <b>Braced</b>' : ''}<br><small>Power ${u.heal ? 'heals ' + u.heal : u.pow} · Skill ${u.skl} · Speed ${u.spd} · Guard ${u.def} · Range ${u.rng[0] === u.rng[1] ? u.rng[0] : u.rng.join('–')}${u.fly ? ' · Flies' : ''}</small><br><small>${ground(u)}</small></div></div>` : ''}<div class="c">${tip}</div></div>`
+      + (left && !sel ? btn('next', 'Next crew', 'go') : '') + (sel ? btn('wait', 'Brace') + btn('no', 'Back') : btn('turn', `End turn${left ? ` (${left})` : ''}`, left ? '' : 'go') + btn('danger', danger ? 'Hide danger' : 'Danger') + `<button data-b="speed" class="sp t">${icon('speed', 20)}<small>x${S.speed || 1}</small></button>` + btn('end', 'Leave', 'end'));
   }
-  if (h !== barKey) { barKey = h; bb.innerHTML = h; bb.className = 'wrap'; }
+  if (h !== barKey) { barKey = h; bb.innerHTML = h; bb.className = 'wrap tac'; }
   $('#btop').innerHTML = `<div class="loot"><b>${tk.boss ? 'Beat the boss' : 'Beat every duck'}</b><div><small>${tk.side('duck').length} ducks left</small></div></div><div class="mid"><div class="pct t">Turn ${tk.turn}</div><small class="t">3 ducks: ${tk.par} turns, 0 lost</small></div><div class="tm"><small>Phase</small><b class="t" style="color:${phase === 'me' ? '#8fd0ff' : '#ff9a7a'}">${phase === 'me' ? 'You' : 'Ducks'}</b></div>`;
 }
 const ground = u => { const g = GROUND[tk.m[u.y][u.x]]; return u.fly ? 'Flying: no ground bonus' : `${g.name}${g.avo ? `: ${g.avo}% harder to hit, +${g.def} Guard${g.heal ? ', heals each turn' : ''}` : ''}`; };
@@ -208,7 +232,10 @@ function draw() {
   if (sel && !from) {
     const move = new Set(stops.map(p => p.y * BW + p.x)), reach = tk.threat(sel);
     for (const k of reach) if (!move.has(k) && tk.m[k / BW | 0][k % BW] !== '#') tile(k % BW, k / BW | 0, sel.heal ? 'rgba(80,230,120,.3)' : 'rgba(255,40,50,.42)');
-    for (const p of stops) tile(p.x, p.y, 'rgba(50,130,255,.45)', 'rgba(190,225,255,.6)');
+    for (const p of stops) {
+      tile(p.x, p.y, 'rgba(50,130,255,.45)', 'rgba(190,225,255,.6)');
+      if (risky.has(p.y * BW + p.x)) { g.fillStyle = '#ff4a3a'; g.beginPath(); g.moveTo(X(p.x) + s - 3, Y(p.y) + 3); g.lineTo(X(p.x) + s * .66, Y(p.y) + 3); g.lineTo(X(p.x) + s - 3, Y(p.y) + s * .34); g.closePath(); g.fill(); }
+    }
   } else if (!sel && look && !look.dead && look.side === 'duck' && phase === 'me') for (const k of tk.threat(look)) tile(k % BW, k / BW | 0, 'rgba(240,60,40,.4)');
   if (sel && from && !q.length) for (const t of tk.targets(sel)) tile(t.x, t.y, `rgba(${sel.heal ? '80,230,120' : '255,60,30'},${.45 + .2 * Math.sin(V.t * 6)})`, aim === t ? '#fff' : null);
   if (sel) tile(sel.x, sel.y, 'rgba(255,230,120,.35)', '#fff6c0');
@@ -223,6 +250,12 @@ function draw() {
     if (u.dead && !u.keep) continue;
     const w = s * .76, hy = y + s * .035; g.fillStyle = '#1b0d06'; g.fillRect(x - w / 2 - 1.5, hy - 1.5, w + 3, s * .1 + 3); g.fillStyle = hp > u.max * .5 ? '#6aff7a' : hp > u.max * .25 ? '#ffd04a' : '#ff5a3a'; g.fillRect(x - w / 2, hy, w * hp / u.max, s * .1);
     const kx = x - s * .37, ky = y - s * .68; g.fillStyle = '#1b0d06'; g.beginPath(); g.arc(kx, ky, s * .11, 0, 7); g.fill(); g.fillStyle = KINDS[u.kind].col; g.beginPath(); g.arc(kx, ky, s * .08, 0, 7); g.fill();
+    if (phase === 'me' && !sel && !u.acted && u.side === 'crew' && !q.length) { g.strokeStyle = `rgba(255,208,74,${.6 + .4 * Math.sin(V.t * 5)})`; g.lineWidth = 3.5 * z; g.beginPath(); g.ellipse(x, y, s * .42, s * .18, 0, 0, 7); g.stroke(); }
+    if (u.brace) { g.drawImage(iconCanvas('shield'), x + s * .2, y - s * .8, s * .26, s * .26); }
     if (u.boss) star(g, x, y - s * 1.2, s * .15, '#ffd04a');
   }
+  // what your selected crew could do to each duck in reach
+  const bob = Math.sin(V.t * 5) * 3 * z, mark = (u, txt, col) => { const [x, y] = at(u.px, u.py); label(txt, x, y - s * 1.02 + bob, Math.max(12, 15 * z), col); };
+  if (sel && !from && !q.length) for (const { o, f } of can) mark(o, kills(f, o) ? 'KO' : '-' + f.me.dmg * (f.me.twice ? 2 : 1), kills(f, o) ? '#ffd04a' : '#ffb0a0');
+  if (sel && aim && !q.length) { const f = sel.heal ? null : tk.forecast(sel, aim); mark(aim, f ? kills(f, aim) ? 'Attack! KO' : `Attack! -${f.me.dmg * (f.me.twice ? 2 : 1)}` : 'Heal!', f ? '#ffe27a' : '#7aff8a'); }
 }

@@ -61,10 +61,14 @@ export const B = {
   tree:     { name: 'Old Oak', kind: 'deco', size: 2, max: 1, hp: () => 1, noBuild: 1, clear: { snacks: 40 }, back: { planks: 120 }, desc: 'Chop it down for Planks.' },
   bush:     { name: 'Berry Bush', kind: 'deco', size: 1, max: 1, hp: () => 1, noBuild: 1, clear: { snacks: 15 }, back: { snacks: 30 }, desc: 'Full of berries. Clear it for a snack.' },
   stump:    { name: 'Stump', kind: 'deco', size: 1, max: 1, hp: () => 1, noBuild: 1, clear: { snacks: 20 }, desc: 'In the way. Dig it out.' },
+  // New buildings go at the end: friend codes store a building as its place in this list.
+  flak:     { name: 'Firework Rack', kind: 'def', size: 2, max: 6, hp: lv => 480 * sc(lv, .4), base: { planks: 160, bolts: 180 }, grow: 2, t: 6,
+              def: { range: 8, rate: 1.1, dmg: lv => 48 * sc(lv, .45), splash: 1.6, air: 1, ground: 0, shot: 'rocket' },
+              limit: [0, 1, 1, 2, 2, 3], desc: 'Air defense. Rockets with a long reach that burst on a whole flock. Flyers only.' },
 };
 export const DECO = ['rock', 'tree', 'bush', 'stump'];
-export const BUILD_ORDER = ['lumber', 'scrap', 'bbq', 'shed', 'lawn', 'bunk', 'garage', 'maptable', 'gerald', 'clap', 'laser', 'paint', 'fence'];
-export const SHOP_TABS = { res: { name: 'Resources', list: ['lumber', 'scrap', 'bbq', 'shed'] }, army: { name: 'Army', list: ['lawn', 'bunk', 'garage', 'maptable'] }, def: { name: 'Defense', list: ['gerald', 'clap', 'laser', 'paint', 'fence'] } };
+export const BUILD_ORDER = ['lumber', 'scrap', 'bbq', 'shed', 'lawn', 'bunk', 'garage', 'maptable', 'gerald', 'clap', 'laser', 'paint', 'flak', 'fence'];
+export const SHOP_TABS = { res: { name: 'Resources', list: ['lumber', 'scrap', 'bbq', 'shed'] }, army: { name: 'Army', list: ['lawn', 'bunk', 'garage', 'maptable'] }, def: { name: 'Defense', list: ['gerald', 'clap', 'laser', 'paint', 'flak', 'fence'] } };
 
 export function cost(type, lv) {
   const b = B[type], m = Math.pow(b.grow, lv - 1), o = {};
@@ -125,6 +129,18 @@ export const CHAMPS = {
 };
 export const heroMul = lv => 1 + .04 * ((lv || 1) - 1); // champion levels (earned in Showdowns) help everywhere
 export const HERO_STATS = { hp: 750, dmg: 28, rate: .8, spd: 1.8 };
+
+// ---- land you hold ----
+// Outpost levels are won in Hold the Line. Win a level on SKIP_NEED outposts and you can pay to skip it on the rest.
+export const SKIP_NEED = 4;
+export const POST_PAY = .25;    // extra income per outpost level
+export const POST_PROD = .005;  // extra Yard production per outpost level, everywhere
+export const skipCost = L => { const v = Math.round(200 * Math.pow(L, 1.3) / 5) * 5; return { planks: v, bolts: Math.round(v * .16) * 5, snacks: v }; };
+// Barracks on an outpost: trains crew right there. need: outpost level for each barracks level. t: seconds to build.
+export const BARR = { max: 3, need: [0, 3, 6], t: [20, 90, 240], room: 14, fast: lv => 1 + .3 * (lv - 1),
+  cost: lv => ({ planks: Math.round(350 * Math.pow(2.3, lv - 1) / 5) * 5, bolts: Math.round(250 * Math.pow(2.3, lv - 1) / 5) * 5 }) };
+// Crew power against land by how surrounded it is (your hexes around it, out of 6). Health and damage both.
+export const SURROUND = [1, 1, 1.15, 1.3, 1.5, 1.75, 2];
 
 // World map
 export const WORLD_R = 10;
