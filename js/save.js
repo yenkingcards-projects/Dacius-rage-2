@@ -1,7 +1,7 @@
 // Save data (localStorage) and the Yard's clock: production, builds and training use real time,
 // so things keep going while the game is closed.
-import { B, U, RES_KEYS, BUILDERS, FREE_FINISH, DECO, GRID, UNIT_MAX, cost, buildTime, researchCost, researchTime } from './data.js';
-import { makeWorld, landBonus, retakeRoll } from './world.js';
+import { B, U, RES_KEYS, BUILDERS, FREE_FINISH, DECO, GRID, UNIT_MAX, HEROES, CHAMPS, unitMul, cost, buildTime, researchCost, researchTime } from './data.js';
+import { makeWorld, landBonus, retakeRoll, hexDist, unkey } from './world.js';
 import { hash, rng } from './rng.js';
 
 const KEY = 'dr2-save-v1';
@@ -22,7 +22,8 @@ function fresh() {
     world: { seed: (Math.random() * 1e9) >>> 0, owned: { '0,0': now } },
     nextRaid: now + 4 * 60e3, nextRetake: now + 10 * 60e3, log: [],
     stats: { raids: 0, wins: 0, stars: 0, ducks: 0, defends: 0, cleared: 0, parties: 0, lairs: 0 }, levels: {}, research: null, layouts: [null, null, null],
-    story: { ch: 0, seen: {} }, npc: null, name: '', friends: [], clan: null, daily: { n: 0, last: '', shield: 1, best: 0 }, builders: BUILDERS, trophies: {}, cos: { flag: 'red' }, haptics: true, intro: false, tut: 0, decoDone: 1, sound: true, last: now,
+    story: { ch: 0, seen: {} }, npc: null, name: '', friends: [], clan: null, daily: { n: 0, last: '', shield: 1, best: 0 }, builders: BUILDERS, trophies: {}, cos: { flag: 'red' }, haptics: true,
+    heroes: ['dacius'], champ: null, hlv: {}, garrison: {}, marches: [], posts: {}, skirm: 1, intro: false, tut: 0, decoDone: 1, sound: true, last: now,
   };
 }
 
@@ -38,6 +39,8 @@ function load() {
     const s = JSON.parse(localStorage.getItem(KEY));
     if (s && s.v === 1) {
       const old = s.tut === undefined;
+      // champions used to be free: older saves keep Dacius and whoever they last picked
+      if (!s.heroes) s.heroes = [...new Set(['dacius', s.hero || 'dacius'])];
       const f = fresh(); for (const k in f) if (s[k] === undefined) s[k] = f[k];
       nextId = s.nextId || 1000;
       if (old) s.tut = (s.stats.raids > 0 || s.intro) ? 99 : 0;
@@ -96,7 +99,7 @@ export function crewUsed(withQueue = true) {
 export const busy = () => S.yard.filter(e => e.up).length;
 export const builders = () => S.builders || BUILDERS;
 export const buildings = () => S.yard.filter(e => B[e.t].kind !== 'deco');
-export const bonus = () => landBonus(getWorld(), S.world.owned, lvOf('maptable') || 1);
+export const bonus = () => landBonus(getWorld(), S.world.owned, lvOf('maptable') || 1, S.posts);
 
 export function afford(c) { for (const k in c) if ((S.res[k] || 0) < c[k]) return false; return true; }
 export function pay(c) { for (const k in c) S.res[k] -= c[k]; }
@@ -151,6 +154,51 @@ export function rushResearch() {
   S.gold -= n; S.levels[S.research.u] = S.research.to; S.research = null; return true;
 }
 
+// ---- champions: one research at a time ----
+export const hasHero = id => S.heroes.includes(id);
+export const heroLv = id => (S.hlv[id] && S.hlv[id].lv) || 1;
+export function startChamp(id) {
+  const c = CHAMPS[id];
+  if (!c || S.champ || hasHero(id) || hallLv() < c.hall || !afford(c.cost)) return false;
+  pay(c.cost); S.champ = { id, end: Date.now() + c.t * 1000, total: c.t };
+  return true;
+}
+export const champRush = () => { if (!S.champ) return 0; const left = (S.champ.end - Date.now()) / 1000; return left <= FREE_FINISH ? 0 : Math.max(1, Math.ceil(left / 60)); };
+export function rushChamp() {
+  const n = champRush(); if (!S.champ || S.gold < n) return false;
+  S.gold -= n; S.champ.end = 0; return true;
+}
+
+// ---- garrisons: crew posted on land you hold. They march there, live there, and fight for it ----
+export const armyRoom = g => { let n = 0; for (const k in g || {}) n += g[k] * U[k].house; return n; };
+export const armyPower = g => { let n = 0; for (const k in g || {}) n += g[k] * U[k].house * unitMul(unitLv(k)); return Math.round(n); };
+export const postLv = k => S.posts[k] || 0;
+export function garrisonCap(k) { const t = getWorld().get(k); return 24 + 4 * postLv(k) + (t && t.type === 'stronghold' ? 16 : 0); }
+const addArmy = (to, g) => { for (const k in g) if (g[k] > 0) to[k] = (to[k] || 0) + g[k]; return to; };
+export const marchingTo = k => S.marches.filter(m => m.to === k && !m.back).reduce((g, m) => addArmy(g, m.units), {});
+export function sendMarch(k, units, back) {
+  const from = back ? S.garrison[k] : S.crew, out = {};
+  for (const u in units) { const n = Math.min(units[u], (from && from[u]) || 0); if (n > 0) { out[u] = n; from[u] -= n; } }
+  if (!Object.keys(out).length) return false;
+  if (back && !armyRoom(S.garrison[k])) delete S.garrison[k];
+  const now = Date.now(), dist = hexDist(...unkey(k));
+  S.marches.push({ id: 'm' + newId(), from: back ? k : '0,0', to: back ? '0,0' : k, back: !!back, units: out, t0: now, eta: now + (4 + dist * 4) * 1000 });
+  return true;
+}
+function marchTick(now, notes) {
+  for (const m of S.marches.slice()) {
+    if (now < m.eta) continue;
+    S.marches.splice(S.marches.indexOf(m), 1);
+    if (m.back || !S.world.owned[m.to]) { addArmy(S.crew, m.units); if (!m.back) notes.push('That land was lost, so your reinforcements came home.'); }
+    else { addArmy(S.garrison[m.to] || (S.garrison[m.to] = {}), m.units); notes.push('Reinforcements arrived.'); }
+  }
+}
+// A hex was lost: half the garrison is bonked, the rest run home.
+export function loseLand(k) {
+  const g = S.garrison[k]; delete S.world.owned[k]; delete S.garrison[k]; delete S.posts[k];
+  if (g) for (const u in g) S.crew[u] = (S.crew[u] || 0) + Math.ceil(g[u] / 2);
+}
+
 export function train(u) {
   const d = U[u];
   if (lvOf('lawn') < d.lawn || crewUsed() + d.house > roomOf() || S.res.snacks < d.cost) return false;
@@ -177,13 +225,15 @@ export function tick(now = Date.now()) {
   for (const k of RES_KEYS) if (b.income[k]) S.res[k] = Math.min(cap, S.res[k] + b.income[k] * dt);
   while (S.queue.length && now >= S.queue[0].end) { const q = S.queue.shift(); S.crew[q.u] = (S.crew[q.u] || 0) + 1; }
   if (S.research && now >= S.research.end) { S.levels[S.research.u] = S.research.to; notes.push(U[S.research.u].name + ' reached level ' + S.research.to + '!'); S.research = null; }
+  if (S.champ && now >= S.champ.end) { S.heroes.push(S.champ.id); notes.push(HEROES[S.champ.id].name + ' joined your champions!'); S.champ = null; }
+  marchTick(now, notes);
   if (npcTick) for (const n of npcTick(now)) notes.push(n);
   if (!npcTick && now >= S.nextRetake) {
     S.nextRetake = now + 10 * 60e3;
     const roll = retakeRoll(getWorld(), S.world.owned, hash(S.world.seed, now / 60e3 | 0), now);
     if (roll) {
       const name = roll.tile.type === 'outpost' ? 'your ' + roll.tile.res + ' outpost' : 'a hex you hold';
-      if (roll.lost) { delete S.world.owned[roll.tile.q + ',' + roll.tile.r]; notes.push('Ducks took back ' + name + '. Raid it again to reclaim it.'); }
+      if (roll.lost) { loseLand(roll.tile.q + ',' + roll.tile.r); notes.push('Ducks took back ' + name + '. Raid it again to reclaim it.'); }
       else notes.push('Ducks tried to take back ' + name + (roll.strong ? ', but your Stronghold held them off.' : ' and failed.'));
     }
   }

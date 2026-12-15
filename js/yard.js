@@ -4,15 +4,17 @@ import { S, persist, hallLv, lvOf, countOf, limitOf, roomOf, crewUsed, busy, bui
 import { PRESETS, applyPreset, saveSlot, loadSlot } from './layouts.js';
 import { storyMenu, storyDue, replay } from './story.js';
 import { friendsMenu, friendsPick } from './friends.js';
-import { ducksMenu, ducksPick, dailyDue, trophiesDue } from './ducks.js';
+import { ducksMenu, ducksPick, dailyDue, missionsMenu, missionsDue } from './ducks.js';
+import { champsMenu, champsPick, champReady } from './champs.js';
+import { makeVillage, stepVillage, villagers, drawVillager, drawNight, tapVillager } from './village.js';
 import { V, T, HW, drawGround, drawScene, fitYard, tileScreen, toWorld, bar, label, pickAt, pickAll } from './view.js';
-import { openSheet, closeSheet, toast, floatText, flyTo, costHtml, fmt, time, $, banner, holdButton } from './ui.js';
+import { openSheet, closeSheet, toast, floatText, flyTo, costHtml, fmt, time, $, banner } from './ui.js';
 import { icon, iconCanvas, buildingCard, unitCard, buildingSprite, drawUnit } from './art.js';
 import { sfx } from './audio.js';
 import { tut, tutNote } from './tut.js';
 
 let place = null; // { t, x, y, id (when moving), grab }
-let selId = null, go = null, tab = 'res', walkers = [], pops = new Map(), edit = null;
+let selId = null, go = null, tab = 'res', pops = new Map(), edit = null;
 export const yard = { enter, exit, draw, update, tap, down, move, up, refresh };
 
 function enter(nav) {
@@ -47,16 +49,14 @@ function patchBar(box, html) {
 }
 export function corner() {
   const due = Date.now() >= S.nextRaid && S.tut >= 99;
-  const n = S.yard.filter(e => B[e.t].kind === 'prod' && !e.fresh && (e.buf || 0) >= B[e.t].buf(e.lv) * .9).length;
-  patchBar($('#bar'), `<button class="rb raid t" data-y="map">${icon('sword', 40)}Raid</button>
+  const dot = v => v ? `<span class="n">${v}</span>` : '', done = S.tut >= 99 ? missionsDue() : 0;
+  // the column on the left, top to bottom: [action, icon, name, badge, extra class]
+  const side = [['missions', 'list', 'Missions', dot(done), done ? 'ready' : ''], ['champs', 'champ', 'Heroes', dot(champReady() ? '!' : ''), ''], ['story', 'book', 'Story', dot(S.tut >= 99 && storyDue() ? '!' : ''), ''],
+    ['ducks', 'gold', 'Daily', dot(dailyDue() ? '!' : ''), dailyDue() ? 'ready' : ''], ['layout', 'plan', 'Layout', '', ''], ['friends', 'pals', 'Friends', '', ''], ['menu', 'cog', 'Menu', '', '']];
+  patchBar($('#bar'), `<button class="rb raid t" data-y="map">${icon('world', 50)}World</button>
     <button class="rb duck t ${due ? 'alert' : ''}" data-y="duck">${icon('duck', 24)}${due ? 'Ducks!' : S.tut >= 99 ? time((S.nextRaid - Date.now()) / 1000) : 'Calm'}</button>
-    <button class="rb crew t" data-y="crew">${icon('crew', 28)}Crew${S.queue.length ? `<span class="n">${S.queue.length}</span>` : ''}</button>
-    <button class="rb shop t" data-y="build">${icon('build', 36)}Shop${n ? `<span class="n">${n}</span>` : ''}</button>
-    <button class="rb menu t" data-y="menu" aria-label="Menu">${icon('gear', 24)}</button>
-    <button class="rb lay t" data-y="layout" aria-label="Base layout">${icon('move', 24)}</button>
-    <button class="rb story t" data-y="story" aria-label="Story">${icon('flag', 24)}${S.tut >= 99 && storyDue() ? '<span class="n">!</span>' : ''}</button>
-    <button class="rb friends t" data-y="friends" aria-label="Friends and clan">${icon('crew', 24)}</button>
-    <button class="rb ducks t ${dailyDue() ? 'ready' : ''}" data-y="ducks" aria-label="Golden Ducks">${icon('gold', 26)}${dailyDue() || trophiesDue() ? '<span class="n">!</span>' : ''}</button>`);
+    <button class="rb crew t" data-y="crew">${icon('squad', 32)}Crew${dot(S.queue.length)}</button>
+    <button class="rb shop t" data-y="build">${icon('shop', 46)}Shop</button>` + side.map(([a, ic, name, d, cls], i) => `<button class="rb s ${a} t ${cls}" style="--i:${i}" data-y="${a}">${icon(ic, 26)}${name}${d}</button>`).join(''));
   $('#bar').classList.toggle('hidden', !!place || !!selId || !!edit);
 }
 export function onBar(a) {
@@ -72,6 +72,8 @@ export function onBar(a) {
     return go('defend');
   }
   if (a === 'menu') return go('menu');
+  if (a === 'missions') { pickFn = v => v.startsWith('dk:') && ducksPick(v.slice(3)); return missionsMenu(); }
+  if (a === 'champs') { pickFn = v => v.startsWith('c:') && champsPick(v.slice(2)); return champsMenu(go); }
   if (a === 'layout') return layoutSheet();
   if (a === 'story') { pickFn = v => v.startsWith('replay:') && replay(+v.split(':')[1]); return storyMenu(); }
   if (a === 'ducks') { pickFn = v => v.startsWith('dk:') && ducksPick(v.slice(3)); return ducksMenu(); }
@@ -79,10 +81,9 @@ export function onBar(a) {
 }
 
 // ---- the action bar for the selected building ----
-let holdOk = false, barKey = '';
+let barKey = '';
 export function selbar() {
   const e = sel(), el = $('#selbar');
-  if (el.querySelector('.holding')) return;
   if (!e || place) { el.classList.add('hidden'); return; }
   const d = B[e.t], out = [], btn = (a, ic, txt, cls = '') => ({ a, cls, html: ic + txt });
   if (isDeco(e)) {
@@ -96,8 +97,8 @@ export function selbar() {
       out.push(btn('up', icon('up', 26), lock ? '<small>Hall ' + nx + '</small>' : `<small>${costHtml(cost(e.t, nx))}</small>`, lock || !afford(cost(e.t, nx)) ? 'up off' : 'up'));
     }
     if (d.kind === 'prod' && !e.fresh) out.push(btn('collect', icon(d.res, 26), fmt(e.buf || 0)));
-    if (e.t === 'lawn' && !e.fresh) out.push(btn('train', icon('crew', 26), 'Train'));
-    if (e.t === 'maptable' && !e.fresh) out.push(btn('raid', icon('map', 26), 'Sprawl'));
+    if (e.t === 'lawn' && !e.fresh) out.push(btn('train', icon('squad', 28), 'Train'));
+    if (e.t === 'maptable' && !e.fresh) out.push(btn('raid', icon('world', 28), 'World'));
     if (e.t === 'garage' && !e.fresh) out.push(btn('garage', icon('gear', 26), S.research ? time((S.research.end - Date.now()) / 1000) : 'Gadgets', S.research ? '' : 'up'));
     out.push(btn('move', icon('move', 26), 'Move'));
   }
@@ -109,8 +110,6 @@ export function selbar() {
   } else {
     barKey = key;
     el.innerHTML = `<div class="ttl t">${ttl}</div>` + out.map(b => `<button class="t ${b.cls}" data-s="${b.a}"><span class="lb">${b.html}</span></button>`).join('');
-    const g = el.querySelector('[data-s="finish"].gold');
-    if (g) { g.insertAdjacentHTML('afterbegin', '<i class="fill"></i>'); g.classList.add('hold'); holdButton(g, () => { holdOk = true; onSel('finish'); }); }
   }
   el.classList.remove('hidden');
   $('#bar').classList.add('hidden');
@@ -120,7 +119,7 @@ export function onSel(a) {
   sfx('tap');
   if (a === 'info') return info(e);
   if (a === 'up') return upgradeSheet(e);
-  if (a === 'finish') { if (!e.up || (rushCost(e) && !holdOk)) return; holdOk = false; if (rush(e)) { sfx('build'); pop(e); persist(); toast(B[e.t].name + ' is done.'); tutNote('finish'); selbar(); } else toast('Not enough Golden Ducks.'); return; }
+  if (a === 'finish') { if (!e.up) return; if (rush(e)) { sfx('build'); pop(e); persist(); toast(B[e.t].name + ' is done.'); tutNote('finish'); selbar(); } else toast('Not enough Golden Ducks.'); return; }
   if (a === 'collect') return doCollect(e);
   if (a === 'train') return crewMenu();
   if (a === 'garage') return garageMenu();
@@ -249,6 +248,7 @@ function tap(wx, wy, px, py) {
     place.x = Math.max(1, Math.min(GRID - 1 - s, Math.floor(wx / T) - Math.floor(s / 2))); place.y = Math.max(1, Math.min(GRID - 1 - s, Math.floor(wy / T) - Math.floor(s / 2)));
     return;
   }
+  if (px !== undefined && tapVillager(px, py)) return;
   let e;
   if (px === undefined) e = S.yard.find(e => { const s = B[e.t].size, x = wx / T, y = wy / T; return x >= e.x && y >= e.y && x < e.x + s && y < e.y + s; });
   else {
@@ -332,7 +332,7 @@ function garageMenu() {
       <div class="meter"><i style="width:${Math.min(100, (1 - (r.end - Date.now()) / 1000 / r.total) * 100)}%"></i></div><small>${time((r.end - Date.now()) / 1000)} left</small></div></div>` : '';
   const fin = r ? researchRush() : 0;
   openSheet('Gadget Garage', `<p class="sub">Crew can reach level ${cap} right now. One upgrade at a time.</p>${now}<div class="list">${rows}</div>`,
-    r ? [{ label: fin ? `Finish now ${icon('gold')} ${fin}` : 'Finish (free)', cls: 'gold', hold: fin > 0, fn: () => { if (rushResearch()) { sfx('build'); persist(); banner(`${icon('up', 36)} Level up!`); garageMenu(); } else toast('Not enough Golden Ducks.'); } }] : [], { wide: true });
+    r ? [{ label: fin ? `Finish now ${icon('gold')} ${fin}` : 'Finish (free)', cls: 'gold', fn: () => { if (rushResearch()) { sfx('build'); persist(); banner(`${icon('up', 36)} Level up!`); garageMenu(); } else toast('Not enough Golden Ducks.'); } }] : [], { wide: true });
   pickFn = k => {
     if (S.research) return toast('The Garage is busy. One upgrade at a time.');
     if (unitLv(k) >= UNIT_MAX) return toast('Already max level.');
@@ -349,7 +349,7 @@ function layoutSheet() {
   const pre = Object.entries(PRESETS).map(([k, p]) => `<button class="ucard" data-a="p:pre:${k}"><div><b>${p.name}</b><br><small>${p.desc}</small></div><div class="r">${icon('build', 22)}</div></button>`).join('');
   openSheet('Base layout', `<p class="sub">Duck raids hit your Yard as it is laid out. Drag things around, or start from a ready-made plan.</p>
     <div class="list">${pre}</div><p><b>Your saved layouts</b></p><div class="list">${[0, 1, 2].map(slot).join('')}</div>`,
-    [{ label: `${icon('move')} Edit layout`, cls: 'main', fn: () => { closeSheet(); startEdit(); } }], { wide: true });
+    [{ label: `${icon('plan', 20)} Edit layout`, cls: 'main', fn: () => { closeSheet(); startEdit(); } }], { wide: true });
   pickFn = v => {
     const [a, b] = v.split(':');
     if (a === 'save') { saveSlot(+b); persist(); sfx('pop'); toast('Layout saved.'); return layoutSheet(); }
@@ -369,36 +369,11 @@ function startEdit() {
 function endEdit() { edit = null; $('#placebar').classList.add('hidden'); corner(); makeWalkers(); }
 function cancelEdit() { for (const e of S.yard) { const p = edit.snap.get(e.id); if (p) { e.x = p[0]; e.y = p[1]; } } endEdit(); }
 
-// ---- crew wandering around the Yard ----
-function makeWalkers() {
-  const homes = S.yard.filter(e => (e.t === 'lawn' || e.t === 'bunk') && !e.fresh);
-  walkers = [];
-  if (!homes.length) return;
-  const kinds = UNIT_ORDER.flatMap(k => Array(Math.min(4, S.crew[k] || 0)).fill(k)).slice(0, 10);
-  kinds.forEach((type, i) => {
-    const h = homes[i % homes.length], s = B[h.t].size;
-    walkers.push({ type, side: 'crew', home: h, x: h.x + s + .3, y: h.y + (i % s) + .5, tx: 0, ty: 0, wait: Math.random() * 3, walk: 0, hit: 0, hp: 1, max: 1, ox: i, fly: !!U[type].fly });
-  });
-}
+// ---- the people of the Yard live in village.js ----
+const makeWalkers = () => makeVillage();
 function update(dt) {
   for (const [k, v] of pops) { if (v - dt <= 0) pops.delete(k); else pops.set(k, v - dt); }
-  if (!walkers.length) return;
-  const o = occ();
-  for (const w of walkers) {
-    if (w.wait > 0) { w.wait -= dt; continue; }
-    const dx = w.tx - w.x, dy = w.ty - w.y, d = Math.hypot(dx, dy);
-    if (d < .1 || !w.tx) {
-      const h = w.home, s = B[h.t].size;
-      for (let k = 0; k < 8; k++) {
-        const tx = h.x + s / 2 + (Math.random() - .5) * (s + 5), ty = h.y + s / 2 + (Math.random() - .5) * (s + 5), i = tx | 0, j = ty | 0;
-        if (i > 0 && j > 0 && i < GRID - 1 && j < GRID - 1 && (w.fly || o[j * GRID + i] < 0)) { w.tx = tx; w.ty = ty; break; }
-      }
-      w.wait = d < .1 ? 1 + Math.random() * 3 : 0; continue;
-    }
-    const sp = Math.min(d, .9 * dt), nx = w.x + dx / d * sp, ny = w.y + dy / d * sp;
-    if (!w.fly && o[(ny | 0) * GRID + (nx | 0)] >= 0) { w.tx = 0; w.wait = .5; continue; }
-    w.x = nx; w.y = ny; w.walk += dt * 9;
-  }
+  stepVillage(dt);
 }
 
 // ---- drawing ----
@@ -425,7 +400,9 @@ function draw() {
     g.fillStyle = 'rgba(255,255,255,.08)'; g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 2;
     g.beginPath(); g.ellipse(cx, cy, r * HW * 1.414 * z, r * HW * .707 * z, 0, 0, 7); g.fill(); g.stroke();
   }
-  drawScene(list, walkers, w => { const [x, y] = tileScreen(w.x, w.y); drawUnit(g, w, x, y, z, null, V.t); }, { extra: (b, sx, sy) => overlay(b, sx, sy, z) });
+  drawScene(list, villagers(), w => { const [x, y] = tileScreen(w.x, w.y); if (w.job) drawVillager(g, w, x, y, z); else drawUnit(g, w, x, y, z, null, V.t); });
+  drawNight(g, list, z);
+  for (const b of list) overlay(b, b.sx, b.sy, z);
 }
 
 // One view object per building, reused every frame (no garbage while drawing).

@@ -115,6 +115,15 @@ export const HEROES = {
 };
 export const BADGES = ['🔥', '🦆', '⚡', '🏀', '🛡️', '👑', '🐻', '🎲', '🚀', '🌵'];
 export const HERO_ORDER = ['dacius', 'twobeard', 'wheresscuba', 'barnold', 'thrillhouse', 'bbear'];
+// What it takes to research each champion (one at a time, from the Champions button). Dacius is free.
+export const CHAMPS = {
+  twobeard:    { hall: 2, cost: { planks: 500, snacks: 400 }, t: 60 },
+  wheresscuba: { hall: 2, cost: { bolts: 700, snacks: 400 }, t: 120 },
+  barnold:     { hall: 3, cost: { planks: 1200, bolts: 1500 }, t: 300 },
+  bbear:       { hall: 4, cost: { planks: 2200, snacks: 2600 }, t: 600 },
+  thrillhouse: { hall: 5, cost: { planks: 3500, bolts: 3500, snacks: 3500 }, t: 1200 },
+};
+export const heroMul = lv => 1 + .04 * ((lv || 1) - 1); // champion levels (earned in Showdowns) help everywhere
 export const HERO_STATS = { hp: 750, dmg: 28, rate: .8, spd: 1.8 };
 
 // World map
@@ -124,6 +133,6 @@ export const TILE = {
   camp:       { name: 'Duck Camp', desc: 'Raid it with 2+ ducks to claim the land.' },
   outpost:    { name: 'Resource Outpost', desc: 'Claim it and it sends you a steady stream of one resource.' },
   stronghold: { name: 'Stronghold', desc: 'Claim it and your land next to it is much harder for ducks to take back.' },
-  lair:       { name: 'Boss Lair', desc: 'A Duck Throne sits here. Big loot and Golden Ducks.' },
+  lair:       { name: 'Boss Lair', desc: 'A duck boss and their guard. Bring your champions and beat them turn by turn. Big loot and Golden Ducks.' },
 };
 export const LAIRS = ['Sir Quacksalot', 'Baroness Featherfuss', 'Count Honkula', 'The Duck Emperor'];

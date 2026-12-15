@@ -5,12 +5,23 @@ Build your Yard, train a crew, raid duck camps, and conquer the hex world map (t
 
 Play: https://dacius-rage-2.vercel.app/
 
-## What's new: Golden Ducks
+## What's new in v0.4: three ways to fight
+Everything shares the same champions, crew, turrets and land.
+- **Raids** (camps and forts): nothing starts until you tap Raid. Bonked troops fade out right away.
+- **Hold the Line** (land you hold): tower defense. Build turrets beside the road, post your champion, upgrade between waves. Each win raises the outpost a level: more income, more garrison room, tougher next time. Yard turret levels and the garrison you sent both count. You can also meet a war party here instead of leaving it to the garrison.
+- **Showdowns** (boss lairs, and Skirmishes from the Heroes button): turn-based tactics on a grid. Muscle beats Gadget beats Trick beats Muscle, terrain matters, and you see the odds before you attack. Champions earn XP and levels that make them stronger everywhere. Bonked champions recover; bonked crew are gone.
+- **Champions are researched.** You start with Dacius; the rest unlock by Rage Hall level, cost and time. Older saves keep Dacius and the champion they last picked.
+- **Map:** your land is solid blue inside one bright border, rivals have their own colours, and gold dashes mark what you can raid. Tap your land to send **reinforcements**, watch them march, or recall them.
+- **Village life:** villagers work, haul goods, hammer, eat, chat and sleep, with day and night. Tap one to hear what's on their mind.
+- **Missions** have their own button, with finished ones on top and a Claim all.
+- **No more hold-to-confirm,** and clearer, labelled buttons.
+
+## Golden Ducks
 - **Daily streak:** claim Golden Ducks once a day. Days 1 to 7 pay 3, 4, 5, 6, 8, 10, then 25 plus a resource crate on day 7. Every full week adds +2 to every day (up to +10). A Streak Saver lets you miss one day; it refills on each day 7.
 - **Trophies:** 12 trophies with 3 tiers each, paying 5, 15 and 40 Golden Ducks.
-- **Golden Duck shop:** Builder Huts (3rd and 4th builder), resource crates, finish training now, a 2-hour Duck Shield, and Hall flag colours. Every spend is hold-to-confirm. No real money anywhere.
+- **Golden Duck shop:** Builder Huts (3rd and 4th builder), resource crates, finish training now, a 2-hour Duck Shield, and Hall flag colours. No real money anywhere.
 - **Welcome back:** after 10+ minutes away, a summary of what your Yard made, what finished and what's ready.
-- **Vibration** on holds and claims (Android; iPhone on iOS 18+). Turn it off in the menu.
+- **Vibration** on claims (Android; iPhone on iOS 18+). Turn it off in the menu.
 
 ## What's in v0.3 (the big one)
 - **10 crew types:** new Skaters, Medics (heal), Balloon lobbers (splash), Tanks and Kites (flyers). Research crew levels 1 to 5 in the new Gadget Garage.
@@ -18,7 +29,7 @@ Play: https://dacius-rage-2.vercel.app/
 - **Living Sprawl:** three rival crews (Raccoon Rascals, Garden Gnomes, Possum Posse) hold forts, march on camps and on your land, and run supply carts. Duck war parties march at your border. Tap any group to ambush it. Terrain (forest, rocky, orchard, hill, lake) changes income and defense. Flattened camps come back after 10 minutes.
 - **Story:** 7 chapters with Queen L, goals and rewards, replayable scenes.
 - **Friends and clans (offline):** share a friend code, add friends, practice-raid their base, make a clan with a badge.
-- **Premium feel:** hold-to-confirm on gold spends, upgrades and quitting; burst animations; iris scene transitions; sheets slide out.
+- **Premium feel:** burst animations; iris scene transitions; sheets slide out.
 - **Loading screen** with the game's name and a real progress bar (sprites are pre-drawn while it loads).
 - **Speed:** battles use a spatial grid, a typed-array path heap and no per-frame garbage. About 315 units step in ~0.13 ms. `?debug` shows FPS.
 
@@ -55,3 +66,9 @@ Runs headless raid and defense sims and checks the battle sim is deterministic.
 node test/balance.mjs
 ```
 Checks camp, lair and field-battle difficulty by level and benchmarks a 300+ unit battle.
+
+```
+node test/siege.mjs
+node test/tactics.mjs
+```
+Bots play Hold the Line and Showdowns to check the difficulty curve.

@@ -18,25 +18,10 @@ export function openSheet(title, body, actions = [], opts = {}) {
   el.className = 'sheet' + (opts.wide ? ' wide' : '') + (opts.cls ? ' ' + opts.cls : '');
   el.innerHTML = `<div class="card"><div class="head"><b>${title}</b><button class="x" data-a="x" aria-label="Close">✕</button></div>
     <div class="body">${body}</div>
-    ${actions.length ? `<div class="acts">${actions.map((a, i) => `<button data-a="${i}" class="${a.cls || ''}${a.hold ? ' hold' : ''}" ${a.off ? 'disabled' : ''}>${a.hold ? '<i class="fill"></i>' : ''}<span>${a.label}</span>${a.hold ? '<small class="hint">Hold</small>' : ''}</button>`).join('')}</div>` : ''}</div>`;
+    ${actions.length ? `<div class="acts">${actions.map((a, i) => `<button data-a="${i}" class="${a.cls || ''}" ${a.off ? 'disabled' : ''}><span>${a.label}</span></button>`).join('')}</div>` : ''}</div>`;
   $('#shade').classList.remove('hidden');
-  for (const b of el.querySelectorAll('.acts button.hold')) { const act = actions[+b.dataset.a]; holdButton(b, () => act.fn && act.fn()); }
 }
 
-// ---- hold-to-confirm: press and keep holding until the bar fills ----
-export const HOLD_MS = 650;
-export function holdButton(el, fn) {
-  let timer = 0, t0 = 0;
-  const stop = () => { if (!timer) return; clearTimeout(timer); timer = 0; el.classList.remove('holding'); if (performance.now() - t0 < 160) { el.classList.add('nudge'); setTimeout(() => el.classList.remove('nudge'), 400); } };
-  el.addEventListener('pointerdown', e => {
-    if (el.disabled) return; e.preventDefault(); t0 = performance.now();
-    el.classList.add('holding'); holdTick && holdTick(0); haptic();
-    timer = setTimeout(() => { timer = 0; el.classList.remove('holding'); el.classList.add('done'); burst(el); holdTick && holdTick(1); haptic(2); setTimeout(() => el.classList.remove('done'), 500); fn(); }, HOLD_MS);
-  });
-  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, stop);
-  el.addEventListener('contextmenu', e => e.preventDefault());
-}
-let holdTick = null;
 // A small buzz. Android uses vibrate; iPhone (iOS 18+) has no vibrate, but flipping a hidden
 // native switch gives a light tap of haptic feedback.
 let hsw = null;
@@ -48,7 +33,6 @@ export function haptic(n = 1) {
     hsw.click(); if (n > 1) setTimeout(() => hsw.click(), 110);
   } catch (e) { /* no haptics here */ }
 }
-export const onHoldSound = f => { holdTick = f; };
 export function burst(el) {
   const r = el.getBoundingClientRect(), box = document.createElement('div');
   box.className = 'burst'; box.style.left = (r.left + r.width / 2) + 'px'; box.style.top = (r.top + r.height / 2) + 'px';
@@ -74,7 +58,7 @@ export function initSheet(onAny) {
     const a = b.dataset.a;
     if (a === 'x') return closeSheet();
     if (a.startsWith('p:')) return pick && pick(a.slice(2));
-    const act = acts[+a]; if (act && act.fn && !act.hold) act.fn();
+    const act = acts[+a]; if (act && act.fn) act.fn();
   });
 
   $('#shade').addEventListener('click', () => { if (!$('#sheet').classList.contains('results')) closeSheet(); });

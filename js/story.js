@@ -18,8 +18,8 @@ export const CHAPTERS = [
     scene: [[Q, 'They\'re back. Every duck from here to the Big Pond, marching under one flag.'], [H('dacius'), 'One flag? Whose?'], [Q, 'The Duck Emperor. He wants the whole Sprawl, starting with your Yard.'], [H('dacius'), 'Then we take it back first. One hex at a time.']] },
   { title: 'Gadgets and Gear', goal: 'Build a Gadget Garage and get any crew to level 2', done: () => lvOf('garage') >= 1 && maxLv() >= 2, prog: () => [(lvOf('garage') ? 1 : 0) + (maxLv() >= 2 ? 1 : 0), 2], reward: { gold: 3 },
     scene: [[H('barnold'), 'I looked at our crew\'s gear. Duct tape. So much duct tape.'], [H('wheresscuba'), 'Give me a garage and a weekend. I\'ll make Hoopers that dunk through walls.'], [Q, 'Build the Gadget Garage. Every level lets your crew train one level higher.']] },
-  { title: 'Sir Quacksalot', goal: 'Beat the first Boss Lair', done: () => (S.stats.lairs || 0) >= 1, prog: () => [Math.min(1, S.stats.lairs || 0), 1], reward: { gold: 5, snacks: 800 },
-    scene: [[DK('Sir Quacksalot'), 'Halt! None shall pass! Also, none shall waddle!'], [H('twobeard'), 'Is he wearing a bucket?'], [DK('Sir Quacksalot'), 'It is a HELM. Forged in the finest... bucket shop.'], [H('dacius'), 'Find his lair on the Sprawl. Purple hex with a crown.']] },
+  { title: 'Sir Quacksalot', goal: 'Win the Showdown at the first Boss Lair', done: () => (S.stats.lairs || 0) >= 1, prog: () => [Math.min(1, S.stats.lairs || 0), 1], reward: { gold: 5, snacks: 800 },
+    scene: [[DK('Sir Quacksalot'), 'Halt! None shall pass! Also, none shall waddle!'], [H('twobeard'), 'Is he wearing a bucket?'], [DK('Sir Quacksalot'), 'It is a HELM. Forged in the finest... bucket shop.'], [H('dacius'), 'Find his lair on the World map. Purple hex with a crown. Bring champions: we settle this turn by turn.']] },
   { title: 'Not the Only Ones', goal: 'Stop 2 war parties or supply carts on the Sprawl', done: () => (S.stats.parties || 0) >= 2, prog: () => [Math.min(2, S.stats.parties || 0), 2], reward: { planks: 1500, bolts: 1500, snacks: 1500 },
     scene: [[['rac', 'Rocco the Bandit'], 'Nice little Yard. Be a shame if a raccoon... borrowed it.'], [H('thrillhouse'), 'Raccoons? The Gnomes are out there too. And the Possums.'], [Q, 'Rival crews, all grabbing land while the ducks fight. Watch the map. When something marches on you, tap it and meet it in the field.']] },
   { title: 'Baroness Featherfuss', goal: 'Beat 2 Boss Lairs', done: () => (S.stats.lairs || 0) >= 2, prog: () => [Math.min(2, S.stats.lairs || 0), 2], reward: { gold: 8 },
@@ -79,7 +79,7 @@ export function storyMenu() {
   const { gold, ...res } = c.reward;
   openSheet(`Chapter ${s.ch + 1}: ${c.title}`, `<div class="ucard"><div><b>${c.goal}</b><div class="meter"><i style="width:${Math.min(100, a / b * 100)}%"></i></div><small>${a} / ${b}</small></div></div>
     <p class="sub">Reward: ${rw}${Object.keys(res).length ? costHtml(res, { planks: 1e9, bolts: 1e9, snacks: 1e9 }) : ''}</p>${past ? `<div class="list">${past}</div>` : ''}`,
-    [{ label: 'Watch scene', fn: () => { closeSheet(); play(c.scene, storyMenu); } }, ...(ok ? [{ label: 'Claim reward', cls: 'gold', hold: true, fn: () => claim() }] : [])], { wide: true });
+    [{ label: 'Watch scene', fn: () => { closeSheet(); play(c.scene, storyMenu); } }, ...(ok ? [{ label: 'Claim reward', cls: 'gold', fn: () => claim() }] : [])], { wide: true });
 }
 export function replay(i) { closeSheet(); play(CHAPTERS[i].scene); }
 

@@ -6,15 +6,17 @@ import { V, initView, stepShake } from './view.js';
 import { initSheet, onPick, openSheet, closeSheet, toast, hud, $, sheetOpen } from './ui.js';
 import { yard, onBar, onPlace, onSel, yardPick, corner, selbar } from './yard.js';
 import { sprawl } from './map.js';
-import { raid, onBattleBar, raidPick } from './raid.js';
+import { raid } from './raid.js';
+import { siege } from './siege.js';
+import { showdown } from './showdown.js';
 import { unlock, sfx, setSound } from './audio.js';
 import { intro, tutFrame, skipTut } from './tut.js';
 import './npc.js';
 import { storyMenu } from './story.js';
-import { snapshot, welcomeBack, dailyDue, ducksMenu, applyCosmetics } from './ducks.js';
-import { wipe, onHoldSound } from './ui.js';
+import { snapshot, welcomeBack, dailyDue, applyCosmetics } from './ducks.js';
+import { wipe } from './ui.js';
 
-const scenes = { yard, map: sprawl, raid };
+const scenes = { yard, map: sprawl, raid, td: siege, tac: showdown };
 let cur = null, curName = '';
 
 function go(name, opts) {
@@ -32,24 +34,23 @@ function menu() {
     <div class="stat"><span>Raids</span><b>${st.raids}</b></div><div class="stat"><span>Land claimed</span><b>${st.wins}</b></div>
     <div class="stat"><span>Raid ducks earned</span><b>${st.stars}</b></div><div class="stat"><span>Duck raids held off</span><b>${st.defends}</b></div>
     <div class="stat"><span>Ducks bonked</span><b>${st.ducks}</b></div><div class="stat"><span>Rocks and trees cleared</span><b>${st.cleared || 0}</b></div>
-    <p><b>How to play</b><br>Collect from your Lumber Yard, Scrap Shop and BBQ Pit. Spend it on buildings and upgrades in the Shop. Train crew, then tap Raid to open the Sprawl and attack duck camps next to your land. Two ducks claims the hex. In a fight, press and hold on the grass to drop crew, and tap a building to send them at it.</p>`, [
+    <p><b>How to play</b><br>Collect from your Lumber Yard, Scrap Shop and BBQ Pit. Spend it on buildings and upgrades in the Shop. Train crew, then open the World map.<br><b>Raid</b> camps next to your land. Two ducks claims the hex. Press on the grass to drop crew, and tap a building to send them at it.<br><b>Hold the Line</b> on land you own: build turrets along the road and stop the waves.<br><b>Showdown</b> with duck bosses turn by turn. Win to level up your champions.</p>`, [
     { label: S.sound ? 'Sound: on' : 'Sound: off', fn: () => { S.sound = !S.sound; setSound(S.sound); persist(); menu(); } },
     { label: S.haptics !== false ? 'Vibration: on' : 'Vibration: off', fn: () => { S.haptics = S.haptics === false; persist(); menu(); } },
     ...(S.tut < 99 ? [{ label: 'Skip Queen L\'s tips', fn: () => { skipTut(); closeSheet(); corner(); } }] : [{ label: 'Story', fn: () => { closeSheet(); storyMenu(); } }]),
-    { label: 'Start over', cls: 'danger', fn: () => openSheet('Start over?', '<p>This wipes your Yard, crew and land on this device.</p>', [{ label: 'Yes, start over', cls: 'danger', hold: true, fn: () => { reset(); go('yard'); intro(); } }]) },
+    { label: 'Start over', cls: 'danger', fn: () => openSheet('Start over?', '<p>This wipes your Yard, crew and land on this device.</p>', [{ label: 'Yes, start over', cls: 'danger', fn: () => { reset(); go('yard'); intro(); } }]) },
   ]);
 }
 
 function boot() {
   initView($('#cv'));
-  onHoldSound(done => sfx(done ? 'build' : 'tap'));
   setSound(S.sound);
   initSheet(() => { unlock(); sfx('tap'); });
-  onPick(v => (curName === 'raid' ? raidPick : yardPick)(v));
+  onPick(v => (cur.pick || yardPick)(v));
   $('#bar').addEventListener('click', e => { const b = e.target.closest('[data-y]'); if (!b) return; unlock(); sfx('tap'); if (b.dataset.y === 'yard') go('yard'); else onBar(b.dataset.y); });
   $('#selbar').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { unlock(); onSel(b.dataset.s); } });
   $('#placebar').addEventListener('click', e => { const b = e.target.closest('[data-pl]'); if (b) { unlock(); onPlace(b.dataset.pl); } });
-  $('#bbar').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (b) { unlock(); onBattleBar(b.dataset.b); } });
+  $('#bbar').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (b) { unlock(); if (cur.onBar) cur.onBar(b.dataset.b); } });
   addEventListener('pointerdown', unlock, { once: true });
   applyCosmetics();
   const before = snapshot(), notes = tick();
@@ -77,7 +78,7 @@ function boot() {
       if (S.tut < 99) S.nextRaid = Math.max(S.nextRaid, Date.now() + 5 * 60e3);
       const due = S.nextRaid <= Date.now();
       for (const n of tick()) { toast(n); sfx('build'); }
-      if (curName !== 'raid') refreshHud();
+      if (curName === 'yard' || curName === 'map') refreshHud();
       if (curName === 'yard' && !sheetOpen() && $('#placebar').classList.contains('hidden')) { corner(); selbar(); }
       if (due && !wasDue && curName === 'yard') { sfx('alarm'); toast('Ducks are coming! Tap the duck button when you are ready.', 'warn'); }
       wasDue = due;

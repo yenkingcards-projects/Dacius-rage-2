@@ -5,7 +5,7 @@
 // Speed notes: units live in a grid of 1-tile buckets rebuilt each step, so "who is near me" only
 // looks at nearby cells; building lists are cached until something falls; paths are Dijkstra
 // fields on typed arrays, cached per target until a building falls; nothing is allocated per step.
-import { GRID, B, U, DUCKS, HEROES, HERO_STATS, RAID_TIME, POWER_CD, unitMul } from './data.js';
+import { GRID, B, U, DUCKS, HEROES, HERO_STATS, RAID_TIME, POWER_CD, unitMul, heroMul } from './data.js';
 import { rng } from './rng.js';
 
 const N = GRID, NN = N * N;
@@ -42,7 +42,7 @@ export class Battle {
       if (i >= 0 && j >= 0 && i < N && j < N) this.mask[j * N + i] = 1;
     this.units = []; this.army = { ...(o.army || {}) };
     this.heroId = o.hero || null; this.heroLeft = this.heroId ? 1 : 0; this.heroUnit = null;
-    this.lawn = o.lawn || 1; this.duckMul = o.duckMul || 1; this.levels = o.levels || {};
+    this.lawn = o.lawn || 1; this.duckMul = o.duckMul || 1; this.levels = o.levels || {}; this.heroLv = o.heroLv || 1;
     this.waves = (o.waves || []).slice().sort((a, b) => a.at - b.at);
     this.ducksTotal = this.waves.length;
     this.ver = 0; this.listVer = -1; this.fields = new Map(); this.fieldVer = 0;
@@ -84,7 +84,7 @@ export class Battle {
   mk(type, x, y, side) {
     const r = this.r;
     let d, m = 1;
-    if (type === 'hero') { const h = HEROES[this.heroId]; d = { ...HERO_STATS, range: h.range }; m = 1 + .08 * (this.lawn - 1); }
+    if (type === 'hero') { const h = HEROES[this.heroId]; d = { ...HERO_STATS, range: h.range }; m = (1 + .08 * (this.lawn - 1)) * heroMul(this.heroLv); }
     else if (side === 'crew') { d = U[type]; m = (1 + .06 * (this.lawn - 1)) * unitMul(this.levels[type]); }
     else { d = DUCKS[type]; m = this.duckMul; }
     return { type, side, x, y, hp: d.hp * m, max: d.hp * m, dmg: d.dmg * m, heal: (d.heal || 0) * m, rate: d.rate, range: d.range, spd: d.spd,
@@ -136,10 +136,10 @@ export class Battle {
     this.bucket();
     for (let i = 0; i < this.bs.length; i++) { const b = this.bs[i]; if (b.flash > 0) b.flash -= DT; if (b.def && !b.dead) this.upDef(b); }
     const us = this.units;
-    for (let i = 0; i < us.length; i++) if (!us[i].dead) this.upUnit(us[i]);
+    for (let i = 0; i < us.length; i++) { if (us[i].dead) us[i].hit -= DT; else this.upUnit(us[i]); }
     this.spread();
-    // drop finished bodies in place
-    if (us.length > 48) { let w = 0; for (let i = 0; i < us.length; i++) { const u = us[i]; if (!u.dead || u.hit > 0) us[w++] = u; } us.length = w; }
+    // bonked units fade for a moment, then leave the field
+    { let w = 0; for (let i = 0; i < us.length; i++) { const u = us[i]; if (!u.dead || u.hit > 0) us[w++] = u; } us.length = w; }
     const fx = this.fx; let w = 0;
     for (let i = 0; i < fx.length; i++) { const f = fx[i]; f.ttl -= DT; if (f.ttl > 0) fx[w++] = f; }
     fx.length = w;

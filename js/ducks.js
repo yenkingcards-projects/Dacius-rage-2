@@ -1,9 +1,12 @@
 // Golden Ducks: the daily streak, trophies, and the Golden Duck shop. Golden Ducks are earned in play only.
 import { S, persist, gain, capOf, builders, hallLv } from './save.js';
-import { U, RES_KEYS, RES } from './data.js';
+import { RES_KEYS, RES } from './data.js';
 import { openSheet, closeSheet, toast, banner, burst, flyTo, $, haptic, fmt, time } from './ui.js';
 import { icon, HALL_FLAG } from './art.js';
 import { sfx } from './audio.js';
+import { storyMenu, chapter } from './story.js';
+
+const storyClaim = () => S.tut >= 99 && !!chapter() && chapter().done();
 
 // ---- daily streak ----
 // Day 1-7 of each week pays more each day, day 7 is the big one, and every full week adds +2 to every day (up to +10).
@@ -71,27 +74,42 @@ const TR = [
   ['lair', 'Lair Breaker', 'Beat Duck Throne lairs', () => S.stats.lairs || 0, [1, 3, 7]],
   ['ambush', 'Ambusher', 'Beat marching war parties', () => S.stats.parties || 0, [3, 15, 40]],
   ['streak', 'Daily Rager', 'Reach a daily streak', () => st().best || 0, [3, 7, 30]],
+  ['post', 'Line Holder', 'Hold the line at your land', () => S.stats.sieges || 0, [1, 10, 30]],
+  ['show', 'Tactician', 'Win Showdowns', () => S.stats.shows || 0, [1, 8, 25]],
+  ['champ', 'Dream Team', 'Have champions on your side', () => S.heroes.length, [2, 4, 6]],
   ['story', 'Story Time', 'Finish story chapters', () => (S.story && S.story.ch) || 0, [2, 4, 7]],
   ['pals', 'Good Friend', 'Add friends', () => (S.friends || []).length, [1, 3, 8]],
 ];
 const TR_PAY = [5, 15, 40];
 const trTier = id => (S.trophies || (S.trophies = {}))[id] || 0;
 export const trophiesDue = () => TR.filter(([id, , , val, goals]) => trTier(id) < 3 && val() >= goals[trTier(id)]).length;
-function trophyBody() {
-  return '<div class="list">' + TR.map(([id, name, what, val, goals]) => {
+export const missionsDue = () => trophiesDue() + (storyClaim() ? 1 : 0);
+// Ready to claim first, then whatever is closest to done, finished ones at the bottom.
+export function missionsMenu() {
+  const rows = TR.map(([id, name, what, val, goals]) => {
     const k = trTier(id), v = val(), maxed = k >= 3, goal = goals[Math.min(2, k)], ok = !maxed && v >= goal;
     const stars = [0, 1, 2].map(i => `<span class="tst ${i < k ? 'on' : ''}">${icon('rduck', 16)}</span>`).join('');
-    return `<div class="ucard ${maxed ? 'maxed' : ''}"><div><b>${name}</b> ${stars}<br><small>${maxed ? 'All done!' : what + ': ' + fmt(Math.min(v, goal)) + ' / ' + fmt(goal)}</small>
+    return { sort: ok ? 2 : maxed ? -1 : v / goal, ok, html: `<div class="ucard ${maxed ? 'maxed' : ''} ${ok ? 'claim' : ''}"><div><b>${name}</b> ${stars}<br><small>${maxed ? 'All done!' : what + ': ' + fmt(Math.min(v, goal)) + ' / ' + fmt(goal)}</small>
       ${maxed ? '' : `<div class="meter"><i style="width:${Math.min(100, v / goal * 100)}%"></i></div>`}</div>
-      <div class="r">${ok ? `<button class="mini gold" data-a="p:dk:tr:${id}">Claim ${TR_PAY[k]} ${icon('gold')}</button>` : maxed ? icon('rduck', 26) : `<small>${TR_PAY[k]} ${icon('gold')}</small>`}</div></div>`;
-  }).join('') + '</div>';
+      <div class="r">${ok ? `<button class="mini gold" data-a="p:dk:tr:${id}">Claim ${TR_PAY[k]} ${icon('gold')}</button>` : maxed ? icon('rduck', 26) : `<small>${TR_PAY[k]} ${icon('gold')}</small>`}</div></div>` };
+  }).sort((a, b) => b.sort - a.sort);
+  const ch = chapter(), ready = rows.filter(r => r.ok).length, story = storyClaim();
+  if (ch) rows.splice(story ? 0 : ready, 0, { html: `<div class="ucard ${story ? 'claim' : ''}"><div><b>Story: ${ch.title}</b><br><small>${ch.goal}</small></div><div class="r"><button class="mini ${story ? 'gold' : ''}" data-a="p:dk:story:go">${story ? 'Claim' : 'Open'}</button></div></div>` });
+  openSheet('Missions', `${missionsDue() ? '' : '<p class="sub">Nothing to claim yet. Finished missions show up at the top.</p>'}<div class="list">${rows.map(r => r.html).join('')}</div>`,
+    ready > 1 ? [{ label: `Claim all ${ready}`, cls: 'gold', fn: () => claimAll() }] : [], { wide: true });
+}
+function claimAll() {
+  let n = 0;
+  for (const [id, , , val, goals] of TR) while (trTier(id) < 3 && val() >= goals[trTier(id)]) { n += TR_PAY[trTier(id)]; S.trophies[id] = trTier(id) + 1; }
+  if (!n) return;
+  S.gold += n; persist(); reward(null, n); banner(`${icon('gold', 40)} +${n} Golden Ducks!`); missionsMenu();
 }
 function claimTrophy(id, btn) {
   const t = TR.find(x => x[0] === id); if (!t) return;
   const k = trTier(id); if (k >= 3 || t[3]() < t[4][k]) return;
   S.trophies[id] = k + 1; S.gold += TR_PAY[k]; persist();
   reward(btn, TR_PAY[k]); banner(`${icon('rduck', 40)} ${t[1]} ${icon('rduck', 28).repeat(k + 1)}`);
-  ducksMenu('trophies');
+  missionsMenu();
 }
 
 // ---- the Golden Duck shop ----
@@ -116,7 +134,7 @@ function shopItems() {
   return items;
 }
 function shopBody() {
-  return `<p class="sub c">You have <b>${S.gold}</b> ${icon('gold')}. Earn more from the daily streak, trophies, story, raids and clearing rocks.</p><div class="list">` + shopItems().map(it => {
+  return `<p class="sub c">You have <b>${S.gold}</b> ${icon('gold')}. Earn more from the daily streak, missions, story, raids and clearing rocks.</p><div class="list">` + shopItems().map(it => {
     const poor = it.cost > S.gold, btn = it.off ? `<small>${it.off}</small>` : it.own ? `<button class="mini" data-a="p:dk:buy:${it.id}">Use</button>` : `<button class="mini gold ${poor ? 'off' : ''}" data-a="p:dk:buy:${it.id}">${it.cost} ${icon('gold')}</button>`;
     return `<div class="ucard"><span class="sico" ${it.col ? `style="--fc:${it.col}"` : ''}>${it.col ? '<i class="fl"></i>' : icon(it.ico || 'hammer', 30)}</span><div><b>${it.name}</b><br><small>${it.desc}</small></div><div class="r">${btn}</div></div>`;
   }).join('') + '</div>';
@@ -125,10 +143,10 @@ function buy(id, btn) {
   const it = shopItems().find(x => x.id === id); if (!it || it.off) return;
   if (it.own) { S.cos.flag = id.split(':')[1]; applyCosmetics(); persist(); sfx('build'); return ducksMenu('shop'); }
   if (S.gold < it.cost) return toast(`You need ${it.cost - S.gold} more Golden Ducks.`);
-  // spending opens a hold-to-confirm step
+  // spending asks once before it happens
   openSheet(it.name, `<p class="c">${it.desc}</p><p class="c">Costs <b>${it.cost}</b> ${icon('gold')}. You have ${S.gold}.</p>`, [
     { label: 'Back', fn: () => ducksMenu('shop') },
-    { label: `Buy for ${it.cost}`, cls: 'gold', hold: true, fn: () => {
+    { label: `Buy for ${it.cost}`, cls: 'gold', fn: () => {
       if (S.gold < it.cost) return;
       S.gold -= it.cost;
       if (id === 'hut') S.builders = builders() + 1;
@@ -143,19 +161,20 @@ function buy(id, btn) {
 }
 
 // ---- the menu ----
-export function ducksMenu(tab = dailyDue() ? 'daily' : trophiesDue() ? 'trophies' : 'daily') {
+export function ducksMenu(tab = 'daily') {
   S.cos = S.cos || { flag: 'red' };
-  const tabs = [['daily', 'Daily'], ['trophies', 'Trophies'], ['shop', 'Shop']].map(([k, l]) => {
-    const dot = (k === 'daily' && dailyDue()) || (k === 'trophies' && trophiesDue()) ? '<span class="tdot"></span>' : '';
+  const tabs = [['daily', 'Daily'], ['shop', 'Duck shop']].map(([k, l]) => {
+    const dot = k === 'daily' && dailyDue() ? '<span class="tdot"></span>' : '';
     return `<button data-a="p:dk:tab:${k}" class="${tab === k ? 'on' : ''}">${l}${dot}</button>`;
   }).join('');
-  const t = today(), body = tab === 'daily' ? dailyBody() : tab === 'trophies' ? trophyBody() : shopBody();
-  const acts = tab === 'daily' && !t.claimed && S.tut >= 99 ? [{ label: `Claim ${dayReward(t.n)} Golden Ducks`, cls: 'gold', hold: true, fn: () => claimDaily($('#sheet .acts button.gold')) }] : [];
+  const t = today(), body = tab === 'daily' ? dailyBody() : shopBody();
+  const acts = tab === 'daily' && !t.claimed && S.tut >= 99 ? [{ label: `Claim ${dayReward(t.n)} Golden Ducks`, cls: 'gold', fn: () => claimDaily($('#sheet .acts button.gold')) }] : [];
   openSheet('Golden Ducks', `<div class="tabs">${tabs}</div>${body}`, acts, { wide: true, cls: 'ducks' });
 }
 export function ducksPick(v, el) {
   const [a, b] = [v.slice(0, v.indexOf(':')), v.slice(v.indexOf(':') + 1)];
   if (a === 'tab') return ducksMenu(b);
+  if (a === 'story') return storyMenu();
   if (a === 'tr') return claimTrophy(b, el);
   if (a === 'buy') return buy(b, el);
 }

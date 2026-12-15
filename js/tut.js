@@ -15,8 +15,8 @@ const STEPS = [
   { ev: 'placed:gerald', tip: 'Drag it where you like, then tap the green check.', at: () => ({ dom: '#placebar .ok' }), skip: () => countOf('gerald') >= limitOf('gerald') },
   { ev: 'crew', tip: 'Now your crew. Tap Crew to train some Hoopers.', at: () => ({ dom: '.rb.crew' }) },
   { ev: 'train', n: 3, tip: 'Tap the Hooper card three times.', at: () => ({ dom: '[data-a="p:hooper"]' }), glow: 'p:hooper', sheet: 1 },
-  { ev: 'map', tip: 'Your crew is ready. Close this and tap Raid to open the Sprawl.', at: () => ({ dom: '.rb.raid' }) },
-  { ev: 'raidstart', tip: 'Tap a glowing hex next to your Yard, then tap Raid.', at: () => ({ hex: 1 }), scene: 'map' },
+  { ev: 'map', tip: 'Your crew is ready. Close this and open the World map.', at: () => ({ dom: '.rb.raid' }) },
+  { ev: 'raidstart', tip: 'Tap a glowing hex next to your Yard, then tap Raid and pick your champion.', at: () => ({ hex: 1 }), scene: 'map' },
   { ev: 'raidend', tip: 'Press and hold on the grass to drop crew. Drop your hero too, then tap the power button when it glows.', scene: 'raid', low: 1 },
   { ev: 'up:hall', tip: 'Nice raid! Upgrading your Rage Hall unlocks new buildings. Tap it, then Upgrade. Short on Planks or Bolts? Collect first.', at: bld('hall'), skip: () => { const h = S.yard.find(e => e.t === 'hall'); return !h || !!h.up || h.lv > 1; } },
 ];

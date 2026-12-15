@@ -533,7 +533,7 @@ export function drawUnit(g, u, x, y, z, heroId, t) {
   if (u.shield > 0) circ(g, x, y - lift - 14 * k, 17 * k, null, 'rgba(255,210,100,.85)', 2 * z);
   if (u.stun > 0) for (let i = 0; i < 3; i++) { const q = t * 6 + i * 2.1; star(g, x + Math.cos(q) * 7 * z, top + 4 * z + Math.sin(q) * 2 * z, 2.5 * z, '#ffe08a'); }
   if (u.slow > 0 && !u.dead) { g.fillStyle = 'rgba(232,106,168,.8)'; g.fillRect(x - 6 * k, y - 3 * k - lift, 12 * k, 2 * k); }
-  if (!u.dead && (u.hp < u.max || u.hero)) {
+  if (!u.dead && !u.nobar && (u.hp < u.max || u.hero)) {
     const w = (u.hero ? 26 : 16) * z, h = (u.hero ? 4.5 : 3.2) * z;
     g.fillStyle = INK; g.fillRect(x - w / 2 - z, top - z, w + 2 * z, h + 2 * z);
     g.fillStyle = u.side === 'duck' ? '#ff5a3a' : u.hero ? '#ffd04a' : '#6aff7a'; g.fillRect(x - w / 2, top, w * Math.max(0, u.hp / u.max), h);
@@ -718,9 +718,59 @@ const ICON_DRAW = {
   axe: g => { R(g, '#1a1410', 7, 1, 3, 14); R(g, '#c88a50', 8, 2, 1, 12); R(g, '#1a1410', 2, 2, 7, 6); R(g, '#c4ccd6', 3, 3, 5, 4); },
 };
 // Smooth (not pixel) icons, drawn at 96px. 'rduck' is the raid score: a rubber duck with a rage scowl.
+const ink = '#1b0d06';
+// Helpers for the 96px icons: thick outline, flat colour, one highlight.
+const hp = (g, pts, c, w = 5) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.lineJoin = 'round'; if (c) { g.fillStyle = c; g.fill(); } if (w) { g.lineWidth = w; g.strokeStyle = ink; g.stroke(); } };
+const hc = (g, x, y, r, c, w = 5) => { g.beginPath(); g.arc(x, y, r, 0, 7); if (c) { g.fillStyle = c; g.fill(); } if (w) { g.lineWidth = w; g.strokeStyle = ink; g.stroke(); } };
+const hl = (g, pts, c, w) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.lineCap = g.lineJoin = 'round'; g.lineWidth = w + 8; g.strokeStyle = ink; g.stroke(); g.lineWidth = w; g.strokeStyle = c; g.stroke(); };
+const person = (g, x, y, s, shirt, band) => {
+  g.beginPath(); g.moveTo(x - 17 * s, y + 38 * s); g.quadraticCurveTo(x - 17 * s, y + 13 * s, x, y + 13 * s); g.quadraticCurveTo(x + 17 * s, y + 13 * s, x + 17 * s, y + 38 * s); g.closePath();
+  g.fillStyle = shirt; g.fill(); g.lineWidth = 5; g.strokeStyle = ink; g.stroke();
+  hc(g, x, y, 14 * s, '#eba57c'); g.fillStyle = band; g.fillRect(x - 13 * s, y - 8 * s, 26 * s, 6 * s);
+};
+const blade = (g, f) => { // one crossed sword; f flips it
+  const X = x => f ? 96 - x : x;
+  hp(g, [[X(84), 8], [X(88), 12], [X(84), 26], [X(40), 68], [X(28), 56], [X(70), 12]], '#e4ecf4'); g.lineWidth = 3; g.strokeStyle = '#9aa8b8'; g.beginPath(); g.moveTo(X(78), 18); g.lineTo(X(38), 58); g.stroke();
+  hl(g, [[X(20), 52], [X(44), 76]], '#f2c03a', 6); hl(g, [[X(28), 68], [X(14), 82]], '#a0582a', 8);
+};
 const HI_DRAW = {
+  raid: g => { blade(g, 1); blade(g); },
+  world: g => { // a folded map with a pin in it
+    hp(g, [[8, 26], [34, 16], [34, 76], [8, 86]], '#f4e6bc'); hp(g, [[34, 16], [62, 26], [62, 86], [34, 76]], '#dcc890'); hp(g, [[62, 26], [88, 16], [88, 76], [62, 86]], '#f4e6bc');
+    g.fillStyle = '#5ab04a'; g.fillRect(13, 38, 16, 16); g.fillRect(67, 56, 16, 14); g.fillStyle = '#3a8ae0'; g.fillRect(39, 56, 18, 12);
+    g.beginPath(); g.moveTo(56, 58); g.bezierCurveTo(28, 30, 38, 6, 56, 6); g.bezierCurveTo(74, 6, 84, 30, 56, 58); g.fillStyle = '#e8402a'; g.fill(); g.lineWidth = 5; g.strokeStyle = ink; g.stroke(); hc(g, 56, 25, 7, '#fff', 4);
+  },
+  shop: g => { // a market stall
+    hp(g, [[16, 40], [80, 40], [80, 88], [16, 88]], '#c88a50'); hp(g, [[24, 48], [50, 48], [50, 70], [24, 70]], '#9adfff', 4); hp(g, [[58, 48], [74, 48], [74, 88], [58, 88]], '#7a4a22', 4);
+    for (let i = 0; i < 4; i++) hp(g, [[18 + i * 15, 12], [33 + i * 15, 12], [28 + i * 20 - 2, 40], [8 + i * 20, 40]], i % 2 ? '#fff8ec' : '#e8402a', 0);
+    for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(18 + i * 20, 40, 10, 0, Math.PI); g.fillStyle = i % 2 ? '#fff8ec' : '#e8402a'; g.fill(); g.lineWidth = 4; g.strokeStyle = ink; g.stroke(); }
+    hp(g, [[18, 12], [78, 12], [88, 40], [8, 40]], null);
+  },
+  squad: g => { person(g, 24, 38, .85, '#3a8ae0', '#f2c03a'); person(g, 72, 38, .85, '#4cc040', '#e8402a'); person(g, 48, 44, 1.15, '#ff8a1a', '#d8303a'); },
+  champ: g => { // a crowned star
+    hp(g, [[48, 30], [58, 52], [84, 54], [64, 70], [71, 92], [48, 79], [25, 92], [32, 70], [12, 54], [38, 52]], '#ff7a3a');
+    hp(g, [[24, 34], [20, 8], [36, 20], [48, 4], [60, 20], [76, 8], [72, 34]], '#ffd04a'); hc(g, 48, 25, 4, '#e8402a', 0);
+  },
+  plan: g => { // a blueprint
+    hp(g, [[10, 16], [86, 16], [86, 82], [10, 82]], '#2a6ad0'); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; for (let i = 1; i < 5; i++) { g.beginPath(); g.moveTo(10 + i * 15, 18); g.lineTo(10 + i * 15, 80); g.moveTo(12, 16 + i * 13); g.lineTo(84, 16 + i * 13); g.stroke(); }
+    g.strokeStyle = '#fff'; g.lineWidth = 5; g.strokeRect(34, 34, 28, 28); g.strokeRect(20, 26, 8, 8); g.strokeRect(68, 62, 8, 8);
+  },
+  book: g => { hp(g, [[48, 24], [10, 14], [10, 76], [48, 88]], '#fff4d8'); hp(g, [[48, 24], [86, 14], [86, 76], [48, 88]], '#f0dcae'); g.lineWidth = 4; g.strokeStyle = '#b09468'; for (const y of [32, 46, 60]) { g.beginPath(); g.moveTo(18, y - 4); g.lineTo(40, y + 3); g.moveTo(56, y + 3); g.lineTo(78, y - 4); g.stroke(); } hp(g, [[62, 18], [74, 15], [74, 44], [68, 38], [62, 46]], '#e8402a', 4); },
+  pals: g => { person(g, 32, 36, 1.1, '#3a8ae0', '#f2c03a'); person(g, 66, 40, 1.1, '#e86aa8', '#4cc040'); },
+  list: g => { // a checklist
+    hp(g, [[16, 14], [80, 14], [80, 90], [16, 90]], '#c88a50'); hp(g, [[23, 22], [73, 22], [73, 83], [23, 83]], '#fffaf0', 3); hp(g, [[36, 6], [60, 6], [60, 22], [36, 22]], '#c4ccd6', 4);
+    for (const [y, on] of [[34, 1], [51, 1], [68, 0]]) { g.lineWidth = 5; g.lineCap = 'round'; g.strokeStyle = on ? '#2a9a3a' : '#c8b48c'; g.beginPath(); if (on) { g.moveTo(29, y); g.lineTo(34, y + 6); g.lineTo(42, y - 6); } else { g.rect(30, y - 5, 10, 10); } g.stroke(); g.strokeStyle = '#8a6a4a'; g.beginPath(); g.moveTo(50, y); g.lineTo(66, y); g.stroke(); }
+  },
+  cog: g => { g.save(); g.translate(48, 48); for (const [c, w, l] of [[ink, 24, 44], ['#c4ccd6', 15, 39]]) { g.fillStyle = c; for (let i = 0; i < 8; i++) { g.save(); g.rotate(i * Math.PI / 4); g.fillRect(-w / 2, -l, w, l); g.restore(); } g.beginPath(); g.arc(0, 0, c === ink ? 33 : 28, 0, 7); g.fill(); } hc(g, 0, 0, 12, '#5a4232'); g.restore(); },
+  yard: g => { hp(g, [[18, 44], [78, 44], [78, 88], [18, 88]], '#f4dcae'); hp(g, [[48, 8], [92, 48], [4, 48]], '#e8402a'); hp(g, [[40, 60], [56, 60], [56, 88], [40, 88]], '#7a4a22', 4); },
+  tower: g => { hp(g, [[26, 36], [70, 36], [76, 90], [20, 90]], '#b8b0a2'); hp(g, [[16, 10], [30, 10], [30, 18], [41, 18], [41, 10], [55, 10], [55, 18], [66, 18], [66, 10], [80, 10], [80, 38], [16, 38]], '#d4ccbe'); hp(g, [[42, 50], [54, 50], [54, 68], [42, 68]], '#4a3a2a', 3); },
+  chess: g => { // a tactics board with two sides on it
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { g.fillStyle = (i + j) % 2 ? '#7cbd4f' : '#dff0b8'; g.fillRect(10 + i * 19, 10 + j * 19, 19, 19); }
+    g.lineWidth = 6; g.strokeStyle = ink; g.strokeRect(10, 10, 76, 76); hc(g, 29, 67, 13, '#3a8ae0'); hc(g, 67, 29, 13, '#e8402a'); hl(g, [[42, 55], [52, 44]], '#fff', 4);
+  },
+  lock: g => { g.beginPath(); g.arc(48, 38, 18, Math.PI, 0); g.lineTo(66, 52); g.moveTo(30, 38); g.lineTo(30, 52); g.lineWidth = 16; g.strokeStyle = ink; g.stroke(); g.lineWidth = 7; g.strokeStyle = '#c4ccd6'; g.stroke(); hp(g, [[18, 46], [78, 46], [78, 88], [18, 88]], '#f2c03a'); hc(g, 48, 64, 7, ink, 0); g.fillStyle = ink; g.fillRect(45, 64, 6, 13); },
+  reinf: g => { g.beginPath(); g.moveTo(48, 6); g.lineTo(86, 18); g.quadraticCurveTo(88, 68, 48, 92); g.quadraticCurveTo(8, 68, 10, 18); g.closePath(); g.fillStyle = '#3a8ae0'; g.fill(); g.lineWidth = 6; g.strokeStyle = ink; g.stroke(); hp(g, [[40, 28], [56, 28], [56, 42], [70, 42], [70, 57], [56, 57], [56, 71], [40, 71], [40, 57], [26, 57], [26, 42], [40, 42]], '#fff', 4); },
   rduck: g => {
-    const ink = '#1b0d06';
     g.lineJoin = 'round'; g.lineCap = 'round';
     // body
     g.beginPath(); g.moveTo(14, 58); g.bezierCurveTo(10, 84, 40, 90, 60, 86); g.bezierCurveTo(80, 83, 90, 70, 86, 54);

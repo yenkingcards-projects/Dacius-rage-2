@@ -4,7 +4,7 @@ Plain HTML + Canvas 2D + ES modules. No build step, no npm in the game. GitHub P
 
 ## Run
 - `python3 -m http.server 8642`, open `/?debug` for `window.__dr2` (S, go).
-- `node test/sim.mjs` runs headless battle sims (needs Node 18+).
+- `node test/sim.mjs` runs headless battle sims (needs Node 18+). `test/siege.mjs` and `test/tactics.mjs` do the same for the other two modes; rerun them after changing numbers.
 
 ## File map
 - `index.html`, `css/style.css`, `manifest.webmanifest`
@@ -16,7 +16,11 @@ Plain HTML + Canvas 2D + ES modules. No build step, no npm in the game. GitHub P
 - `js/save.js` save state (localStorage `dr2-save-v1`), timers, resources, building and training.
 - `js/art.js` all pixel art drawn in code (sprites, cards, icons). `js/audio.js` WebAudio sfx.
 - `js/view.js` camera, pan/zoom, ground and building drawing. `js/ui.js` HUD, sheets, toasts.
-- `js/yard.js`, `js/map.js`, `js/raid.js` the three scenes. `js/main.js` boot, loop, menu.
+- `js/siegesim.js` (rules, no DOM) and `js/siege.js` (screen): Hold the Line tower defense. Scene `td`, opts `{k}` or `{k, party}`.
+- `js/tactics.js` (rules, no DOM) and `js/showdown.js` (screen): turn-based Showdowns. Scene `tac`, opts `{tile}` (lair) or `{skirm: n}`.
+- `js/champs.js` champion research and levels. `js/village.js` villagers, day and night.
+- `js/ducks.js` Missions, Daily, Duck shop. `js/npc.js` rival crews, war parties, garrison fights.
+- `js/yard.js`, `js/map.js`, `js/raid.js` the other scenes. `js/main.js` boot, loop, menu.
 
 ## Rules
 - Family friendly: no swearing, nothing gory.
@@ -24,4 +28,7 @@ Plain HTML + Canvas 2D + ES modules. No build step, no npm in the game. GitHub P
 - Everything original. Genre ideas are fine; no names, art, music, UI look or levels from other games.
 - No system emoji on screen; icons come from `art.js`.
 - Keep it light and fast on a phone browser.
+- No hold-to-confirm: one tap does it. A fight starts only from its start button, never from picking a champion.
+- New save fields go in `fresh()` in `save.js`; loading fills in what old saves lack.
+- Siege roads stay near the middle (x - y within 9) so the board fits a phone.
 - Keep the battle sim deterministic (only use the seeded rng inside `battle.js`).

@@ -59,16 +59,19 @@ export function visible(owned, q, r) {
 }
 
 // Land bonus to production, and outpost income per second.
-export function landBonus(tiles, owned, mapLv) {
+export function landBonus(tiles, owned, mapLv, posts = {}) {
   let land = 0;
   const income = { planks: 0, bolts: 0, snacks: 0 };
   for (const k in owned) {
     const t = tiles.get(k);
     if (!t || t.type === 'home') continue;
     land++;
-    if (t.type === 'outpost') income[t.res] += .3 * (1 + t.L * .08);
-    if (t.type === 'lair') for (const r of RES_KEYS) income[r] += .15 * (1 + t.L * .05);
-    const tg = TERRAIN[t.land] && TERRAIN[t.land].give; if (tg) income[tg] += .08 * (1 + t.L * .05);
+    // an outpost you have held the line at pays more: +15% a level, and a little of everything
+    const pl = posts[k] || 0, pm = 1 + .15 * pl;
+    if (pl) for (const r of RES_KEYS) income[r] += .03 * pl;
+    if (t.type === 'outpost') income[t.res] += .3 * (1 + t.L * .08) * pm;
+    if (t.type === 'lair') for (const r of RES_KEYS) income[r] += .15 * (1 + t.L * .05) * pm;
+    const tg = TERRAIN[t.land] && TERRAIN[t.land].give; if (tg) income[tg] += .08 * (1 + t.L * .05) * pm;
   }
   return { land, prod: Math.min(.6, land * .02) * (1 + .05 * (mapLv - 1)), income };
 }
