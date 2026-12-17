@@ -1,6 +1,6 @@
 // Save data (localStorage) and the Yard's clock: production, builds and training use real time,
 // so things keep going while the game is closed.
-import { B, U, RES_KEYS, BUILDERS, FREE_FINISH, DECO, GRID, UNIT_MAX, HEROES, CHAMPS, SKIP_NEED, BARR, skipCost, unitMul, cost, buildTime, researchCost, researchTime, boostsFor, siegeAmp, siegeData } from './data.js';
+import { B, U, RES_KEYS, BUILDERS, FREE_FINISH, DECO, GRID, UNIT_MAX, HEROES, CHAMPS, SKIP_NEED, BARR, FORT, skipCost, unitMul, cost, buildTime, researchCost, researchTime, boostsFor, siegeAmp, siegeData } from './data.js';
 import { relicFx, rollRelic, relicSlots, RELICS, RELIC_MAX } from './relics.js';
 import { GROUNDS, BAG, GEAR_PLUS, gearCost, rating, trip } from './hunts.js';
 import { makeWorld, landBonus, retakeRoll, hexDist, unkey } from './world.js';
@@ -25,7 +25,7 @@ function fresh() {
     nextRaid: now + 4 * 60e3, nextRetake: now + 10 * 60e3, log: [],
     stats: { raids: 0, wins: 0, stars: 0, ducks: 0, defends: 0, cleared: 0, parties: 0, lairs: 0 }, levels: {}, research: null, layouts: [null, null, null],
     story: { ch: 0, seen: {} }, npc: null, name: '', friends: [], clan: null, daily: { n: 0, last: '', shield: 1, best: 0 }, builders: BUILDERS, trophies: {}, cos: { flag: 'red' }, haptics: true,
-    heroes: ['dacius'], champ: null, hlv: {}, garrison: {}, marches: [], posts: {}, barr: {}, tdWins: {}, tdTeam: [], tdPlan: {}, tdAuto: false, tdTip: 0, plans: [{ sq: [] }, { sq: [] }, { sq: [] }], planOn: -1, buyN: 1, speed: 1, skirm: 1, intro: false, relics: {}, relicOn: [], relicNew: {}, hunts: {}, hgear: {}, hcoin: {}, huntN: 0, arch: { cart: 1, range: 1, next: 0, best: 0 }, hol: {}, tut: 0, decoDone: 1, sound: true, last: now,
+    heroes: ['dacius'], champ: null, hlv: {}, garrison: {}, marches: [], posts: {}, barr: {}, forts: {}, tdWins: {}, tdTeam: [], tdPlan: {}, tdAuto: false, tdTip: 0, plans: [{ sq: [] }, { sq: [] }, { sq: [] }], planOn: -1, buyN: 1, speed: 1, skirm: 1, intro: false, relics: {}, relicOn: [], relicNew: {}, hunts: {}, hgear: {}, hcoin: {}, huntN: 0, arch: { cart: 1, range: 1, next: 0, best: 0 }, hol: {}, tut: 0, decoDone: 1, sound: true, last: now,
   };
 }
 
@@ -236,7 +236,21 @@ export const postLv = k => S.posts[k] || 0;
 export const barrLv = k => (S.barr[k] && S.barr[k].lv) || 0;
 export function garrisonCap(k) { const t = getWorld().get(k); return 24 + 4 * postLv(k) + BARR.room * barrLv(k) + (t && t.type === 'stronghold' ? 16 : 0); }
 // What an attacker has to beat: the crew there, plus the outpost's own walls and barracks.
-export const holdPower = k => armyPower(S.garrison[k]) + 2 * postLv(k) + 5 * barrLv(k);
+export const holdPower = k => armyPower(S.garrison[k]) + 2 * postLv(k) + 5 * barrLv(k) + FORT.hold * fortsAt(k).reduce((n, f) => n + f.lv, 0);
+// ---- turrets that live on an outpost: [{ i: pad beside the road, t, lv }] ----
+export const fortsAt = k => S.forts[k] || [];
+export const fortSlots = k => FORT.slots(postLv(k));
+export function buildFort(k, i, t) {
+  const l = fortsAt(k); if (!S.world.owned[k] || l.length >= fortSlots(k) || l.some(f => f.i === i) || !afford(FORT.cost(t, 1))) return false;
+  pay(FORT.cost(t, 1)); S.forts[k] = [...l, { i, t, lv: 1 }]; return true;
+}
+export function upFort(k, i) {
+  const f = fortsAt(k).find(f => f.i === i); if (!f || f.lv >= FORT.max || !afford(FORT.cost(f.t, f.lv + 1))) return false;
+  pay(FORT.cost(f.t, f.lv + 1)); f.lv++; return true;
+}
+// Taking one down gives back half of its last price.
+export const fortBack = f => Object.fromEntries(Object.entries(FORT.cost(f.t, f.lv)).map(([r, v]) => [r, Math.round(v / 2)]));
+export function dropFort(k, i) { const f = fortsAt(k).find(f => f.i === i); if (!f) return false; gain(fortBack(f)); S.forts[k] = fortsAt(k).filter(o => o !== f); return true; }
 export const HOME = '0,0';
 const addArmy = (to, g) => { for (const k in g) if (g[k] > 0) to[k] = (to[k] || 0) + g[k]; return to; };
 export const marchingTo = k => S.marches.filter(m => m.to === k && !m.back).reduce((g, m) => addArmy(g, m.units), {});
@@ -262,7 +276,7 @@ function marchTick(now, notes) {
 }
 // A hex was lost: half the garrison is bonked, the rest (and anyone still training there) run home.
 export function loseLand(k) {
-  const g = S.garrison[k], b = S.barr[k]; delete S.world.owned[k]; delete S.garrison[k]; delete S.posts[k]; delete S.barr[k];
+  const g = S.garrison[k], b = S.barr[k]; delete S.world.owned[k]; delete S.garrison[k]; delete S.posts[k]; delete S.barr[k]; delete S.forts[k];
   if (g) for (const u in g) S.crew[u] = (S.crew[u] || 0) + Math.ceil(g[u] / 2);
   if (b) for (const q of b.q) S.crew[q.u] = (S.crew[q.u] || 0) + 1;
 }

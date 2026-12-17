@@ -20,6 +20,22 @@ export const PATHS = {
   flak:   [{ id: 'finale', name: 'Grand Finale', desc: '+60% splash, +30% damage' }, { id: 'ground', name: 'Ground Show', desc: 'Hits walkers too' }],
   laser:  [{ id: 'prism', name: 'Prism', desc: 'Hits 3 ducks at once' }, { id: 'big', name: 'Duck Melter', desc: 'x2.2 damage to big ducks' }],
 };
+// Two turrets within PAIR_R tiles of each other help out. Each pair counts once per turret. to: who gets better.
+export const PAIR_R = 5.2;
+export const PAIRS = [
+  { a: 'paint', b: 'gerald', to: 'gerald', name: 'Wet Feathers', desc: 'Gerald hits 35% harder', dmg: 1.35 },
+  { a: 'paint', b: 'laser', to: 'laser', name: 'Shiny Target', desc: 'Laser hits 40% harder', dmg: 1.4 },
+  { a: 'paint', b: 'clap', to: 'clap', name: 'Splash Zone', desc: 'Clap reaches a bigger crowd', splash: 1.4 },
+  { a: 'clap', b: 'gerald', to: 'gerald', name: 'Backbeat', desc: 'Gerald fires 30% faster', rate: 1.3 },
+  { a: 'clap', b: 'laser', to: 'laser', name: 'Light Show', desc: 'Laser fires 25% faster', rate: 1.25 },
+  { a: 'gerald', b: 'flak', to: 'flak', name: 'Lookout', desc: 'Rockets reach 25% farther', range: 1.25 },
+  { a: 'laser', b: 'flak', to: 'flak', name: 'Laser Guided', desc: 'Rockets hit 40% harder', dmg: 1.4 },
+];
+// Special spots beside the road: two or so of each on every board.
+export const SPOTS = {
+  hill: { name: 'Hilltop', desc: '+35% range', range: 1.35 },
+  amp:  { name: 'Power outlet', desc: '+40% damage', dmg: 1.4 },
+};
 // Boons. rar 1 common, 2 rare, 3 epic. max: how often you can take it. hero: only with that champion here.
 // tower: only once that turret is unlocked. team: needs this many champions. now(s): happens right away.
 // Everything else is read with s.has(id) inside the sim.

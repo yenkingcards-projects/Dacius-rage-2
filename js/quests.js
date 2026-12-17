@@ -22,7 +22,7 @@ export const questsDue = () => bags() + fresh() + (S.arch.next <= Date.now() ? 1
 export function questMenu(to = null, nav = null) {
   if (nav) go = nav; if (to) tab = to; pickFor = null;
   const tabs = [['bow', 'Archery', S.arch.next <= Date.now()], ['hunt', 'Hunts', bags() || idle()], ['relic', 'Relics', fresh()]].map(([k, n, d]) => `<button data-a="p:tab:${k}" class="${tab === k ? 'on' : ''}">${n}${d ? '<span class="tdot"></span>' : ''}</button>`).join('');
-  openSheet('Quests', `<div class="tabs">${tabs}</div>${tab === 'bow' ? bowBody() : tab === 'hunt' ? huntBody() : relicBody()}`, [], { wide: true, key: 'quests' + tab, pick, onClose: () => { if (tab === 'relic') S.relicNew = {}; } });
+  openSheet('Adventure', `<div class="tabs">${tabs}</div>${tab === 'bow' ? bowBody() : tab === 'hunt' ? huntBody() : relicBody()}`, [], { wide: true, key: 'quests' + tab, pick, hub: 'quest:quest', onClose: () => { if (tab === 'relic') S.relicNew = {}; } });
 }
 
 // ---- archery ----

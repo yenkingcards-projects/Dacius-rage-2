@@ -32,7 +32,7 @@ export function champsMenu(nav) {
   openSheet('Champions', `<p class="sub">Champions level up in Showdowns, Hold the Line and hunts. Each level makes them 4% stronger everywhere, and each gear level 5%.</p><div class="list">${rows}</div>`, [
     ...(r ? [{ label: fin ? `Finish now ${icon('gold')} ${fin}` : 'Finish (free)', cls: 'gold', fn: () => { if (!rushChamp()) return toast('Not enough Golden Ducks.'); for (const n of tick()) toast(n); joined(r.id); } }] : []),
     { label: `${icon('chess', 20)} Skirmish ${S.skirm}`, cls: r ? '' : 'main', fn: () => { closeSheet(); go('tac', { skirm: S.skirm }); } },
-  ], { wide: true });
+  ], { wide: true, hub: 'crew:champs' });
 }
 function joined(id) { persist(); sfx('cheer'); banner(`${HEROES[id].name} joined!`); champsMenu(); }
 export function champsPick(id) {

@@ -30,7 +30,7 @@ export function trainMenu(k = null, o = {}) {
   const tabs = tutOn() ? '' : `<div class="tabs">${SIZES.map(n => `<button data-a="p:n:${n}" class="${size === n ? 'on' : ''}">${n === 'max' ? 'Max' : 'x' + n}</button>`).join('')}</div>`;
   openSheet(o.title || 'Crew', `${tabs}<div class="meter"><i id="tr-m" style="width:${Math.min(100, used / cap * 100)}%"></i></div>
     <p class="sub"><b id="tr-r">${used}/${cap}</b> room · ${icon('snacks')} <b id="tr-s">${fmt(S.res.snacks)}</b> · Tap to train, or hold to keep adding.${k && barrLv(k) > 1 ? ' These barracks train faster.' : ''}</p><div id="tr-q">${queueHtml(k)}</div><div class="list">${rows}</div>`, o.acts || [], {
-    wide: true, key: 'train', onClose: o.back,
+    wide: true, key: 'train', hub: k ? '' : 'crew:crew', onClose: o.back,
     pick: v => {
       if (v.startsWith('n:')) { const n = v.slice(2); S.buyN = n === 'max' ? 'max' : +n; persist(); return trainMenu(k, o); }
       const n = train(v, size === 'max' ? 1e9 : size, k); if (!n) return toast(why(v, k));

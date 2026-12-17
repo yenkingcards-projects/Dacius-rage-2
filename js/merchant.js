@@ -66,7 +66,7 @@ function purchase(id, it) {
   const H = HOLIDAYS[id], c = price(id, it), r = buy(id, it);
   if (!r) return toast(`You need ${c - progress(id).cash} more ${H.cash.name}. Every fight pays some.`);
   sfx('coins'); haptic(2); line++; if (r.suit) wearSuit(r.suit); merchantMenu();
-  toast(r.suit ? `Everyone is wearing the ${SUITS[r.suit].name}!` : r.relic ? `${RELICS[r.relic].name}${r.found.fresh ? '! Display it under Quests.' : ` is now level ${r.found.lv}.`}` : look(id, r).d + '.');
+  toast(r.suit ? `Everyone is wearing the ${SUITS[r.suit].name}!` : r.relic ? `${RELICS[r.relic].name}${r.found.fresh ? '! Display it under Quests, Adventure.' : ` is now level ${r.found.lv}.`}` : look(id, r).d + '.');
 }
 export const candles = lit => `<span class="candles">${Array.from({ length: CANDLES }, (_, i) => icon(i < lit ? 'candle' : 'candleout', 30)).join('')}</span>`;
 function lair(id, H, p) {

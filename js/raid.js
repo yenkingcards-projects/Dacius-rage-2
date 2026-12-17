@@ -55,7 +55,7 @@ const surrounded = () => ctx.tile && !ctx.friendly ? surround(getWorld(), S.worl
 function leave() { closing = true; closeSheet(); go(ctx.friendly ? 'yard' : 'map'); }
 raid.pick = id => {
   if (bt || !HEROES[id]) return;
-  if (!hasHero(id)) return toast('Research this champion first: Heroes button in your Yard.');
+  if (!hasHero(id)) return toast('Research this champion first: Crew, then Champions.');
   S.hero = id; closing = true; heroPick();
 };
 

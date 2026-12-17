@@ -101,7 +101,7 @@ export function missionsMenu() {
   const ch = chapter(), ready = rows.filter(r => r.ok).length, story = storyClaim();
   if (ch) rows.splice(story ? 0 : ready, 0, { html: `<div class="ucard ${story ? 'claim' : ''}"><div><b>Story: ${ch.title}</b><br><small>${ch.goal}</small></div><div class="r"><button class="mini ${story ? 'gold' : ''}" data-a="p:dk:story:go">${story ? 'Claim' : 'Open'}</button></div></div>` });
   openSheet('Missions', `${missionsDue() ? '' : '<p class="sub">Nothing to claim yet. Finished missions show up at the top.</p>'}<div class="list">${rows.map(r => r.html).join('')}</div>`,
-    ready > 1 ? [{ label: `Claim all ${ready}`, cls: 'gold', fn: () => claimAll() }] : [], { wide: true });
+    ready > 1 ? [{ label: `Claim all ${ready}`, cls: 'gold', fn: () => claimAll() }] : [], { wide: true, hub: 'quest:missions' });
 }
 function claimAll() {
   let n = 0;
@@ -171,13 +171,9 @@ function buy(id, btn) {
 // ---- the menu ----
 export function ducksMenu(tab = 'daily') {
   S.cos = S.cos || { flag: 'red' };
-  const tabs = [['daily', 'Daily'], ['shop', 'Duck shop']].map(([k, l]) => {
-    const dot = k === 'daily' && dailyDue() ? '<span class="tdot"></span>' : '';
-    return `<button data-a="p:dk:tab:${k}" class="${tab === k ? 'on' : ''}">${l}${dot}</button>`;
-  }).join('');
   const t = today(), body = tab === 'daily' ? dailyBody() : shopBody();
   const acts = tab === 'daily' && !t.claimed && S.tut >= 99 ? [{ label: `Claim ${dayReward(t.n)} Golden Ducks`, cls: 'gold', fn: () => claimDaily($('#sheet .acts button.gold')) }] : [];
-  openSheet('Golden Ducks', `<div class="tabs">${tabs}</div>${body}`, acts, { wide: true, cls: 'ducks' });
+  openSheet(tab === 'daily' ? 'Daily Golden Ducks' : 'Duck shop', body, acts, { wide: true, cls: 'ducks', hub: tab === 'daily' ? 'quest:ducks' : 'shop:dshop' });
 }
 export function ducksPick(v, el) {
   const [a, b] = [v.slice(0, v.indexOf(':')), v.slice(v.indexOf(':') + 1)];

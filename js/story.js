@@ -71,7 +71,7 @@ export function play(lines, done) {
 
 export function storyMenu() {
   const s = st(), c = chapter();
-  if (!c) return openSheet('The End?', '<p>You beat the Duck Emperor. The Sprawl is yours... for now.</p>', [{ label: 'Watch the ending', cls: 'main', fn: () => { closeSheet(); play(ENDING); } }]);
+  if (!c) return openSheet('The End?', '<p>You beat the Duck Emperor. The Sprawl is yours... for now.</p>', [{ label: 'Watch the ending', cls: 'main', fn: () => { closeSheet(); play(ENDING); } }], { hub: 'quest:story' });
   if (!s.seen[s.ch]) { s.seen[s.ch] = 1; persist(); return play(c.scene, storyMenu); }
   const [a, b] = c.prog(), ok = c.done();
   const past = CHAPTERS.slice(0, s.ch).map((x, i) => `<button class="ucard" data-a="p:replay:${i}"><div><b>Chapter ${i + 1}: ${x.title}</b><br><small>Done. Tap to watch again.</small></div><div class="r">${icon('rduck', 22)}</div></button>`).join('');
@@ -79,7 +79,7 @@ export function storyMenu() {
   const { gold, ...res } = c.reward;
   openSheet(`Chapter ${s.ch + 1}: ${c.title}`, `<div class="ucard"><div><b>${c.goal}</b><div class="meter"><i style="width:${Math.min(100, a / b * 100)}%"></i></div><small>${a} / ${b}</small></div></div>
     <p class="sub">Reward: ${rw}${Object.keys(res).length ? costHtml(res, { planks: 1e9, bolts: 1e9, snacks: 1e9 }) : ''}</p>${past ? `<div class="list">${past}</div>` : ''}`,
-    [{ label: 'Watch scene', fn: () => { closeSheet(); play(c.scene, storyMenu); } }, ...(ok ? [{ label: 'Claim reward', cls: 'gold', fn: () => claim() }] : [])], { wide: true });
+    [{ label: 'Watch scene', fn: () => { closeSheet(); play(c.scene, storyMenu); } }, ...(ok ? [{ label: 'Claim reward', cls: 'gold', fn: () => claim() }] : [])], { wide: true, hub: 'quest:story' });
 }
 export function replay(i) { closeSheet(); play(CHAPTERS[i].scene); }
 

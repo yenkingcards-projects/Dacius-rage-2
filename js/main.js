@@ -1,9 +1,9 @@
 // Boot, scene switching and the main loop.
 import { B, UNIT_ORDER, HERO_ORDER } from './data.js';
-import { buildingSprite, unitCard, heroCard } from './art.js';
+import { buildingSprite, unitCard, heroCard, icon } from './art.js';
 import { S, persist, tick, reset, roomOf, crewUsed, capOf, hallLv, busy, bonus } from './save.js';
 import { V, initView, stepShake } from './view.js';
-import { initSheet, onPick, openSheet, closeSheet, toast, hud, $, sheetOpen } from './ui.js';
+import { initSheet, onPick, openSheet, closeSheet, toast, hud, $, sheetOpen, banner } from './ui.js';
 import { yard, onBar, onPlace, onSel, yardPick, corner, selbar } from './yard.js';
 import { sprawl, mapBar } from './map.js';
 import { raid } from './raid.js';
@@ -13,7 +13,6 @@ import { bow } from './bow.js';
 import { unlock, sfx, setSound } from './audio.js';
 import { intro, tutFrame, skipTut } from './tut.js';
 import './npc.js';
-import { storyMenu } from './story.js';
 import { snapshot, welcomeBack, dailyDue, applyCosmetics } from './ducks.js';
 import { wipe } from './ui.js';
 import { snowfall } from './holidayart.js';
@@ -41,9 +40,9 @@ function menu() {
     <p><b>How to play</b><br>Collect from your Lumber Yard, Scrap Shop and BBQ Pit. Spend it on buildings and upgrades in the Shop. Train crew, then open the World map.<br><b>Raid</b> camps next to your land. Two ducks claims the hex. Press on the grass to drop crew, and tap a building to send them at it.<br><b>Hold the Line</b> on land you own: build turrets along the road and stop the waves.<br><b>Quests</b>: ambush carts with your plunger bow, send champions hunting, and display relics for bonuses.<br><b>Showdown</b> with duck bosses turn by turn. Win to level up your champions.</p>`, [
     { label: S.sound ? 'Sound: on' : 'Sound: off', fn: () => { S.sound = !S.sound; setSound(S.sound); persist(); menu(); } },
     { label: S.haptics !== false ? 'Vibration: on' : 'Vibration: off', fn: () => { S.haptics = S.haptics === false; persist(); menu(); } },
-    ...(S.tut < 99 ? [{ label: 'Skip Queen L\'s tips', fn: () => { skipTut(); closeSheet(); corner(); } }] : [{ label: 'Story', fn: () => { closeSheet(); storyMenu(); } }]),
+    ...(S.tut < 99 ? [{ label: 'Skip Queen L\'s tips', fn: () => { skipTut(); closeSheet(); corner(); } }] : []),
     { label: 'Start over', cls: 'danger', fn: () => openSheet('Start over?', '<p>This wipes your Yard, crew and land on this device.</p>', [{ label: 'Yes, start over', cls: 'danger', fn: () => { reset(); go('yard'); intro(); } }]) },
-  ]);
+  ], { hub: 'menu:menu' });
 }
 
 function boot() {
@@ -60,7 +59,7 @@ function boot() {
   const before = snapshot(), notes = tick();
   go('yard');
   refreshHud();
-  $('#hud').addEventListener('click', e => { if (e.target.closest('#res-gold') && curName === 'yard' && !sheetOpen()) { unlock(); sfx('tap'); onBar('ducks'); } });
+  $('#hud').addEventListener('click', e => { if (e.target.closest('#res-gold') && curName === 'yard' && !sheetOpen()) { unlock(); sfx('tap'); onBar(dailyDue() ? 'ducks' : 'dshop'); } });
   loadScreen(() => {
     if (S.tut === 0) return intro();
     if (before.away < 10 * 60e3) for (const n of notes) toast(n);
@@ -82,9 +81,9 @@ function boot() {
       if (S.tut < 99) S.nextRaid = Math.max(S.nextRaid, Date.now() + 5 * 60e3);
       const due = S.nextRaid <= Date.now();
       for (const n of tick()) { toast(n); sfx('build'); }
-      if (curName === 'yard' || curName === 'map') refreshHud();
+      if (curName === 'yard' || curName === 'map' || (curName === 'td' && siege.building)) refreshHud();
       if (curName === 'yard' && !sheetOpen() && $('#placebar').classList.contains('hidden')) { corner(); selbar(); }
-      if (due && !wasDue && curName === 'yard') { sfx('alarm'); toast('Ducks are coming! Tap the duck button when you are ready.', 'warn'); }
+      if (due && !wasDue && curName === 'yard') { sfx('alarm'); banner(`${icon('duck', 44)}<br>Duck raid!`); toast('They are gathering outside your Yard. Tap them when you are ready.', 'warn'); }
       wasDue = due;
     }
     requestAnimationFrame(loop);

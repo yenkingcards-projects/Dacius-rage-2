@@ -1,6 +1,6 @@
 // The Sprawl: the hex world map. Tap a hex to see it; raid hexes next to your land.
-import { TILE, RES, WORLD_R, U, UNIT_ORDER, BARR, SKIP_NEED, POST_PAY, skipCost } from './data.js';
-import { S, getWorld, bonus, persist, armyRoom, armyPower, garrisonCap, marchingTo, sendMarch, postLv, barrLv, holdPower, HOME, armyAt, marchTime, roomLeft, afford, canSkip, skipWins, skipPost, buildBarracks, queueAt } from './save.js';
+import { TILE, RES, WORLD_R, U, UNIT_ORDER, BARR, FORT, SKIP_NEED, POST_PAY, skipCost } from './data.js';
+import { S, getWorld, bonus, persist, armyRoom, armyPower, garrisonCap, marchingTo, sendMarch, postLv, barrLv, holdPower, HOME, armyAt, marchTime, roomLeft, afford, canSkip, skipWins, skipPost, buildBarracks, queueAt, fortsAt, fortSlots } from './save.js';
 import { key, unkey, canRaid, visible, ownedNb, surround, hexDist, TERRAIN, NB } from './world.js';
 import { npc, RIVALS, rivalOf, flatUntil, where, patrols } from './npc.js';
 import { hash } from './rng.js';
@@ -93,6 +93,7 @@ function badges(g, k, s) {
   if (x < -s || y < -s || x > V.W + s || y > V.H + s) return;
   if (p) { const w = s * .86, h = s * .36, by = y + s * .34; g.fillStyle = '#0e1a30'; g.fillRect(x - w / 2 - 2, by - 2, w + 4, h + 4); g.fillStyle = '#e8f4ff'; g.fillRect(x - w / 2, by, w, h); g.imageSmoothingEnabled = true; g.drawImage(iconCanvas('reinf'), x - w / 2 + 1, by - s * .06, h * 1.3, h * 1.3); g.fillStyle = '#12306a'; g.font = `900 ${h * .85}px system-ui, sans-serif`; g.fillText(p, x + h * .5, by + h * .54); }
   if (bl) { g.imageSmoothingEnabled = true; g.globalAlpha = barrLv(k) ? 1 : .5; g.drawImage(iconCanvas('barr'), x + s * .3, y - s * .28, s * .48, s * .48); g.globalAlpha = 1; }
+  if (fortsAt(k).length) { g.imageSmoothingEnabled = true; g.drawImage(iconCanvas('shield'), x - s * .78, y - s * .3, s * .46, s * .46); }
   if (pl > 5) { g.font = `900 ${s * .3}px system-ui, sans-serif`; g.fillStyle = '#0e1a30'; g.fillRect(x - s * .5, y - s * .84, s * .62, s * .32); g.fillStyle = '#ffd04a'; g.fillText('Lv' + pl, x - s * .19, y - s * .67); }
   else for (let i = 0; i < pl; i++) { g.fillStyle = '#0e1a30'; g.fillRect(x - s * .5 + i * s * .2 - 1, y - s * .72 - 1, s * .15 + 2, s * .15 + 2); g.fillStyle = '#ffd04a'; g.fillRect(x - s * .5 + i * s * .2, y - s * .72, s * .15, s * .15); }
   g.font = `bold ${Math.max(9, 13 * V.cam.z)}px system-ui, sans-serif`;
@@ -281,13 +282,16 @@ function landSheet(t, name) {
   const b = S.barr[k], bl = barrLv(k), bn = bl + 1, q = queueAt(k), bc = bl < BARR.max ? BARR.cost(bn) : null, low = bc && pl < BARR.need[bn - 1];
   const barr = `<div class="ucard row2">${icon('barr', 40)}<div><b>${bl ? `Barracks level ${bl}` : 'Barracks'}</b><br><small>${b && b.up ? `${bl ? 'Upgrading' : 'Building'}: ${time((b.up.end - Date.now()) / 1000)} left` : q.length ? `${q.length} in training, done in ${time((q[q.length - 1].end - Date.now()) / 1000)}` : bl ? 'Train crew right here, no marching.' : `Train crew right here, with ${BARR.room} more room.`}${low && bl ? ` Level ${bn} needs outpost level ${BARR.need[bn - 1]}.` : ''}</small>${bc && !(b && b.up) && !low ? `<br>${costHtml(bc)}` : ''}</div>
     <div class="r">${bl ? '<button class="mini main" data-a="p:train">Train</button>' : ''}${bc && !(b && b.up) && !low ? `${bl ? '<p></p>' : ''}<button class="mini ${afford(bc) ? bl ? '' : 'main' : 'off'}" data-a="p:barr">${bl ? 'Upgrade' : 'Build'}</button>` : ''}</div></div>`;
+  const fs = fortsAt(k), slots = fortSlots(k);
+  const fort = `<div class="ucard row2 ${slots ? '' : 'dim'}">${icon('shield', 40)}<div><b>Defenses</b>${slots ? ` <small>${fs.length}/${slots} turrets</small>` : ''}<br><small>${!slots ? `Reach outpost level ${FORT.need} to build turrets that stay here for good.` : fs.length ? 'They start every fight here and add to its strength.' : 'Build turrets that stay here for good. They start every fight for you.'}</small></div>${slots ? `<div class="r"><button class="mini ${fs.length < slots ? 'main' : ''}" data-a="p:fort">${fs.length ? 'Open' : 'Build'}</button></div>` : ''}</div>`;
   openSheet(`${name} <small>yours</small>`, `<div class="stat"><span>Strength</span><b>${holdPower(k)}</b></div><div class="stat"><span>Garrison</span><b>${used}/${garrisonCap(k)}</b></div>
     ${crew ? `<div class="queue">${crew}</div>` : '<p class="sub">Nobody is guarding this land.</p>'}${coming ? '<p class="sub">Reinforcements on the way.</p>' : ''}
-    ${foe.length ? `<p class="hl">A war party of strength ${foe[0].power} arrives in ${time((foe[0].eta - Date.now()) / 1000)}!</p>` : ''}${skip}${barr}${nb.strong || t.land === 'hill' ? `<p class="sub">${nb.strong ? 'A Stronghold next door helps keep it safe.' : land.desc}</p>` : ''}`,
+    ${foe.length ? `<p class="hl">A war party of strength ${foe[0].power} arrives in ${time((foe[0].eta - Date.now()) / 1000)}!</p>` : ''}${skip}${fort}${barr}${nb.strong || t.land === 'hill' ? `<p class="sub">${nb.strong ? 'A Stronghold next door helps keep it safe.' : land.desc}</p>` : ''}`,
     [{ label: `${icon('tower', 22)} Hold the Line`, cls: 'main', fn: () => { closeSheet(); go('td', foe.length ? { party: foe[0].id, k } : { k }); } }, { label: `${icon('reinf', 22)} Reinforce`, fn: () => troops(bestSource(k), k, {}) }, ...(used ? [{ label: 'Send troops', fn: () => startSend(k) }] : [])],
     { key: 'land' + k, pick: v => {
       if (v === 'train') return trainMenu(k, { title: `Train at ${name}`, acts: [{ label: 'Back', fn: again }] });
       if (v === 'skip') { if (!skipPost(k)) return toast('Not enough resources.'); sfx('star'); persist(); toast(`Outpost level ${L}: +${Math.round(L * POST_PAY * 100)}% income.`); return again(); }
+      if (v === 'fort') { closeSheet(); return go('td', { k, fort: 1 }); }
       if (v === 'barr') { if (!buildBarracks(k)) return toast('Not enough resources.'); sfx('build'); persist(); return again(); }
     } });
 }

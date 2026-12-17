@@ -1,9 +1,9 @@
 // Hold the Line: the tower defense screen. Defend land you hold, either against a war party that is
 // marching on it or for practice: every win raises the outpost a level (more income, more room, harder next time).
-import { B, RES_KEYS, HEROES, HERO_ORDER, DUCKS, DUCK_ORDER, SKIP_NEED, POST_PAY, skipCost } from './data.js';
-import { S, persist, hallLv, lvOf, gain, getWorld, hasHero, heroLv, postLv, armyPower, siegeGear, heroX, findRelic, addRelic, nextSpeed, canSkip, skipPost, skipWins, afford } from './save.js';
-import { Siege, DT, TOWERS, TOWER_ORDER, MAXT, TEAM, HONK_R, HONK_T, isBossLevel, LAIR, LAIR_ORDER } from './siegesim.js';
-import { BOONS, PATHS, POSTS } from './boons.js';
+import { B, RES_KEYS, HEROES, HERO_ORDER, DUCKS, DUCK_ORDER, SKIP_NEED, POST_PAY, FORT, skipCost } from './data.js';
+import { S, persist, hallLv, lvOf, gain, getWorld, hasHero, heroLv, postLv, armyPower, siegeGear, heroX, findRelic, addRelic, nextSpeed, canSkip, skipPost, skipWins, afford, fortsAt, fortSlots, fortBack, buildFort, upFort, dropFort } from './save.js';
+import { Siege, DT, TOWERS, TOWER_ORDER, MAXT, TEAM, HONK_R, HONK_T, isBossLevel, LAIR, LAIR_ORDER, versus, classOf } from './siegesim.js';
+import { BOONS, PATHS, POSTS, SPOTS } from './boons.js';
 import { champXp } from './champs.js';
 import { V, T, drawGround, drawScene, fitYard, tileScreen, tileFill, footprint, shake, label, HW, HH } from './view.js';
 import { openSheet, closeSheet, toast, banner, showHud, floatText, flyTo, fmt, costHtml, $ } from './ui.js';
@@ -18,7 +18,7 @@ import { HOLIDAYS, ROOMS, activeHoliday, cheer, checkRun, startRoom, endRoom, la
 import { cheerRow, candles, merchantMenu } from './merchant.js';
 
 let go = null, ctx = null, sg = null, acc = 0, speed = 1, sel = null, barKey = '', done = false, paused = false, who = '', asked = false;
-export const siege = { get sg() { return sg; }, enter, exit, draw, update, tap, onBar, pick: id => { if (sg || !HEROES[id]) return; if (!hasHero(id)) return toast('Research this champion first.'); const t = crewOf(), i = t.indexOf(id); if (i >= 0) { if (t.length > 1) t.splice(i, 1); } else { if (t.length >= TEAM) t.shift(); t.push(id); } S.tdTeam = t; prep(); }, get snow() { return !!(ctx && ctx.lair); } };
+export const siege = { get sg() { return sg; }, enter, exit, draw, update, tap, onBar, pick: id => { if (sg || !HEROES[id]) return; if (!hasHero(id)) return toast('Research this champion first.'); const t = crewOf(), i = t.indexOf(id); if (i >= 0) { if (t.length > 1) t.splice(i, 1); } else { if (t.length >= TEAM) t.shift(); t.push(id); } S.tdTeam = t; prep(); }, get snow() { return !!(ctx && ctx.lair); }, get building() { return !!(ctx && ctx.fort); } };
 
 // Your siege team: who you picked last time, or your best champions.
 const crewOf = () => { const t = S.tdTeam.filter(hasHero).slice(0, TEAM); return t.length ? t : HERO_ORDER.filter(hasHero).sort((a, b) => heroLv(b) - heroLv(a)).slice(0, TEAM); };
@@ -34,8 +34,42 @@ function enter(nav, o) {
   if (o.party && !ctx.group) { toast('They already got where they were going.'); return go('map'); }
   ctx.level = ctx.group ? Math.max(1, Math.round(ctx.group.power / 8) - 1) : postLv(o.k) + 1;
   ctx.seed = hash(ctx.tile.seed, 5); // every hex has its own road
+  if (o.fort) { if (!fortSlots(o.k)) return go('map'); return fortOpen(); }
   open();
 }
+// Building the turrets that stay on an outpost. Same road, no ducks, paid for with Planks and Bolts.
+function fortOpen() {
+  ctx.level = postLv(ctx.k) + 1; fitYard(false); $('#bar').classList.add('hidden'); $('#selbar').classList.add('hidden'); showHud(true); fortLoad(); fitRoad();
+}
+function fortLoad() { sg = new Siege({ level: ctx.level, seed: ctx.seed, hall: hallLv(), yard: yardLv(), gear: siegeGear(), team: [], forts: fortsAt(ctx.k) }); barKey = ''; fortBar(); }
+const yardLv = () => { const yard = {}; for (const t of TOWER_ORDER) yard[t] = Math.max(1, lvOf(t)); return yard; };
+const spotLine = p => p.spot ? `<b class="spot">${SPOTS[p.spot].name}: ${SPOTS[p.spot].desc}</b>` : '';
+// One turret you could build on the chosen pad: what it is for, how much road it sees, and whether it pairs up.
+function turretBtn(t, price, ok, lock) {
+  const q = lock ? null : sg.probe(sel, t), nx = sg.next(); let w = 0, n = 0;
+  if (q && !ctx.fort) for (const k in nx) { const d = k === 'boss' ? (sg.level >= 10 ? 'knight' : 'honker') : k.startsWith('x:') ? LAIR[k.slice(2)].type : k; n += nx[k]; w += nx[k] * ((DUCKS[d].fly ? q.def.air : q.def.ground) ? versus(t, d) : 0); }
+  return `<button data-b="b:${t}" class="pad t ${ok ? '' : 'poor'} ${n && w / n > 1.1 ? 'good' : ''}"><img src="${buildingCard(t, 1, 44)}" width="44" height="40" alt="${B[t].name}"><small>${lock ? 'Hall ' + TOWERS[t].hall : TOWERS[t].hint}</small>${q ? `<small class="see">Road ${q.cover}${q.pairs.length ? ' <i>+pair</i>' : ''}</small>` : ''}<b class="cst">${lock ? icon('lock', 14) : price}</b></button>`;
+}
+const pairLine = i => { const l = TOWER_ORDER.filter(t => sg.hall >= TOWERS[t].hall).flatMap(t => sg.probe(i, t).pairs.map(p => `${B[t].name.split(' ')[0]}: ${p.name}`)); return l.length ? `Pairs here: ${[...new Set(l)].slice(0, 3).join(', ')}` : 'Build two kinds close together and they can pair up.'; };
+function fortBar() {
+  const k = ctx.k, l = fortsAt(k), max = fortSlots(k), p = sel === null ? null : sg.pads[sel], f = p && l.find(f => f.i === sel), bb = $('#bbar'); let h;
+  if (p && !f) h = `<div class="panel">${spotLine(p)} ${pairLine(sel)}</div>` + TOWER_ORDER.map(t => { const lock = sg.hall < TOWERS[t].hall, c = FORT.cost(t, 1); return turretBtn(t, Object.entries(c).map(([r, v]) => icon(r, 12) + fmt(v)).join('<br>'), !lock && afford(c) && l.length < max, lock); }).join('') + '<button data-b="x" class="x2 t">✕</button>';
+  else if (f) { const d = p.b.def, c = f.lv < FORT.max ? FORT.cost(f.t, f.lv + 1) : null, ps = sg.pairs(p.b);
+    h = `<div class="panel"><b>${B[f.t].name}</b> level ${f.lv} · ${Math.round(d.dmg / d.rate)} damage a second ${spotLine(p)}${ps.length ? `<br><small>${ps.map(c => `<b>${c.name}</b>: ${c.desc}`).join(' · ')}</small>` : ''}</div>
+      ${c ? `<button data-b="up" class="wide go t ${afford(c) ? '' : 'poor'}"><small><b>Upgrade</b></small><b class="cst">${Object.entries(c).map(([r, v]) => `${icon(r, 12)}${fmt(v)}`).join(' ')}</b></button>` : ''}<button data-b="sell" class="wide t"><small>Take down</small><b class="cst">${Object.entries(fortBack(f)).map(([r, v]) => `${icon(r, 12)}+${fmt(v)}`).join(' ')}</b></button><button data-b="x" class="x2 t">✕</button>`; }
+  else h = `<div class="panel"><b>Outpost defenses · ${l.length} of ${max}</b><br><small>${l.length < max ? 'Tap a pad to build a turret that stays here for good.' : max < 6 ? `Full. The next spot opens at outpost level ${10 + (max - 2) * 5}.` : 'Every spot is taken.'} They fight in every Hold the Line here.</small></div><button data-b="done" class="wide go lo t"><b>Done</b></button>`;
+  bb.innerHTML = h; bb.className = 'wrap td';
+}
+function fortTap(a) {
+  const k = ctx.k, full = fortsAt(k).length >= fortSlots(k), ok = () => { sfx('build'); persist(); fortLoad(); };
+  if (a === 'done') return go('map');
+  if (a === 'x') sel = null;
+  else if (a === 'up') { if (!upFort(k, sel)) return toast('Not enough resources.'); return ok(); }
+  else if (a === 'sell') { dropFort(k, sel); sel = null; return ok(); }
+  else if (a.startsWith('b:')) { const t = a.slice(2); if (sg.hall < TOWERS[t].hall) return toast(`Unlocks at Rage Hall ${TOWERS[t].hall}.`); if (full) return toast('Every spot is taken. Take one down, or raise the outpost level.'); if (!buildFort(k, sel, t)) return toast('Not enough resources.'); return ok(); }
+  sfx('tap'); fortBar();
+}
+function fitRoad() { V.cam.z = Math.min(1.5, V.W / (23 * HW), (V.H - 285) / (46 * HH + 70)); V.cam.x = 0; V.cam.y = 23 * HH + 26; V.zmin = Math.min(V.zmin, V.cam.z); }
 function open() {
   fitYard(false); $('#bar').classList.add('hidden'); $('#selbar').classList.add('hidden'); showHud(false);
   prep();
@@ -63,10 +97,10 @@ function prep() {
     [{ label: 'Back', fn: back }, ...(!gp && canSkip(ctx.k) ? [{ label: 'Skip level', off: !afford(skipCost(ctx.level)), fn: () => { if (!skipPost(ctx.k)) return toast('Not enough resources.'); persist(); sfx('star'); toast(`Outpost level ${ctx.level}: +${Math.round(ctx.level * POST_PAY * 100)}% income.`); ctx.level++; prep(); } }] : []), { label: `${icon('tower', 24)} Defend!`, cls: 'main big', fn: () => { left = true; closeSheet(); begin(); } }], { wide: true, onClose: back });
 }
 function begin() {
-  const run = ctx.lair ? checkRunNow() : null, yard = {}; for (const t of TOWER_ORDER) yard[t] = Math.max(1, lvOf(t));
-  sg = new Siege({ level: ctx.level, seed: ctx.seed, hall: hallLv(), yard, team: crewOf().map(id => ({ id, lv: heroLv(id), x: heroX(id) })), gear: siegeGear(), auto: S.tdAuto, lawn: lvOf('lawn') || 1, garrison: { ...(S.garrison[ctx.k] || {}) }, levels: S.levels, holiday: activeHoliday(), ...(run ? { room: ctx.room, boons: run.boons, lives: run.lives } : {}) });
+  const run = ctx.lair ? checkRunNow() : null, yard = yardLv();
+  sg = new Siege({ level: ctx.level, seed: ctx.seed, hall: hallLv(), yard, team: crewOf().map(id => ({ id, lv: heroLv(id), x: heroX(id) })), gear: siegeGear(), auto: S.tdAuto, lawn: lvOf('lawn') || 1, garrison: { ...(S.garrison[ctx.k] || {}) }, levels: S.levels, holiday: activeHoliday(), forts: ctx.lair ? [] : fortsAt(ctx.k), ...(run ? { room: ctx.room, boons: run.boons, lives: run.lives } : {}) });
   who = sg.heroes[0].hid; asked = false;
-  V.cam.z = Math.min(1.5, V.W / (23 * HW), (V.H - 285) / (46 * HH + 70)); V.cam.x = 0; V.cam.y = 23 * HH + 26; V.zmin = Math.min(V.zmin, V.cam.z);
+  fitRoad();
   $('#btop').innerHTML = `<div class="loot"><b class="t">Rage Coins</b><div>${icon('gold', 20)}<b class="t" id="td-c"></b></div></div><div class="mid"><div class="pct t" id="td-w"></div><small class="t" id="td-n"></small></div><div class="tm"><small>Flag</small><b class="t" id="td-l"></b></div>`;
   $('#btop').classList.remove('hidden'); hud(); bar();
 }
@@ -86,18 +120,19 @@ function hud() {
   const e = sg.early(); T_('td-early', !sg.started ? 'Start' : sg.wave >= sg.waves ? 'Last wave' : e ? `Next +${e}` : 'Next wave');
 }
 const champBtn = h => `<div class="ch ${who === h.hid ? 'on' : ''}"><button data-b="c:${h.hid}" class="cp" aria-label="${HEROES[h.hid].name}"><img src="${heroCard(h.hid, 40)}" width="40" height="40" alt="">${h.post !== null || h.to !== null ? `<em>${icon('tower', 16)}</em>` : ''}<s><i id="hp-${h.hid}"></i></s></button><button data-b="w:${h.hid}" class="cw t ${!h.dead && h.pcd <= 0 ? 'ready' : ''}"><i id="cd-${h.hid}"></i><small id="ct-${h.hid}"></small></button></div>`;
+const bar_ = () => bar();
 function bar() {
   const bb = $('#bbar'), p = sel === null ? null : sg.pads[sel], c = sg.coins; let h = '', key;
   if (p && !p.b) {
     const list = TOWER_ORDER.map(t => ({ t, T: TOWERS[t], cost: sg.price(TOWERS[t].cost), lock: sg.hall < TOWERS[t].hall }));
     key = 'pad' + sel + list.map(o => o.lock ? 'x' : c >= o.cost ? 1 : 0).join('');
-    h = list.map(({ t, T, lock, cost }) => `<button data-b="b:${t}" class="pad t ${lock || c < cost ? 'poor' : ''}"><img src="${buildingCard(t, 1, 44)}" width="44" height="40" alt="${B[t].name}"><small>${lock ? 'Hall ' + T.hall : T.hint.split('.')[0]}</small><b class="cst">${lock ? icon('lock', 14) : icon('gold', 14) + cost}</b></button>`).join('') + `<button data-b="x" class="x2 t">✕</button>`;
+    key += sg.wave; if (key !== barKey) h = `<div class="panel">${spotLine(p)} ${pairLine(sel)} <small>Green suits the next wave.</small></div>` + list.map(({ t, lock, cost }) => turretBtn(t, icon('gold', 14) + cost, !lock && c >= cost, lock)).join('') + `<button data-b="x" class="x2 t">✕</button>`;
   } else if (p) {
-    const b = p.b, last = b.tl >= MAXT, uc = b.path ? 0 : sg.upPrice(sel), ok = c >= uc, d = b.def, path = b.path && PATHS[b.t].find(o => o.id === b.path); key = 'tw' + sel + b.t + b.tl + b.path + b.mode + ok + d.dmg + d.rate + sg.heroes.map(h => h.post === sel || h.to === sel ? 1 : 0).join('');
+    const b = p.b, last = b.tl >= MAXT, uc = b.path ? 0 : sg.upPrice(sel), ok = c >= uc, d = b.def, ps = sg.pairs(b), path = b.path && PATHS[b.t].find(o => o.id === b.path); key = 'tw' + sg.started + ps.length + sel + b.t + b.tl + b.path + b.mode + ok + d.dmg + d.rate + sg.heroes.map(h => h.post === sel || h.to === sel ? 1 : 0).join('');
     const buy = (a, n, sub) => `<button data-b="${a}" class="wide go t ${sub ? 'path' : ''} ${ok ? '' : 'poor'}"><small><b>${n}</b></small>${sub ? `<small>${sub}</small>` : ''}<b class="cst">${icon('gold', 14)}${uc}</b></button>`;
-    h = `<div class="panel"><b>${path ? path.name : B[b.t].name}</b> ${path ? '' : `level ${b.tl}`} · ${Math.round(d.dmg / d.rate)} damage a second${path ? ` · ${path.desc}` : ''}</div>
+    h = `<div class="panel"><b>${path ? path.name : B[b.t].name}</b> ${path ? '' : `level ${b.tl}`} · ${Math.round(d.dmg / d.rate)} damage a second${path ? ` · ${path.desc}` : ''} ${spotLine(p)}${ps.length ? `<br><small>${ps.map(c => `<b>${c.name}</b>: ${c.desc}`).join(' · ')}</small>` : ''}</div>
       <div class="chs">${sg.heroes.map(h => { const on = h.post === sel || h.to === sel; return `<button data-b="m:${h.hid}" class="mn t ${on ? 'here' : ''}"><img src="${heroCard(h.hid, 34)}" width="34" height="34" alt="${HEROES[h.hid].name}"><small>${on ? 'Step down' : POSTS[h.hid]}</small></button>`; }).join('')}</div>
-      ${b.path ? '' : last ? PATHS[b.t].map(o => buy('up:' + o.id, o.name, o.desc)).join('') : buy('up', 'Upgrade')}<button data-b="mode" class="sm t"><small>Aim at</small><b>${b.mode === 'strong' ? 'Tough' : 'First'}</b></button><button data-b="sell" class="sm t"><small>Sell</small><b class="cst">+${Math.round(b.spent * .7)}</b></button><button data-b="x" class="x2 t">✕</button>`;
+      ${b.path ? '' : last ? PATHS[b.t].map(o => buy('up:' + o.id, o.name, o.desc)).join('') : buy('up', 'Upgrade')}<button data-b="mode" class="sm t"><small>Aim at</small><b>${b.mode === 'strong' ? 'Tough' : 'First'}</b></button>${b.fort ? '' : `<button data-b="sell" class="sm t"><small>Sell</small><b class="cst">+${sg.refund(sel)}</b></button>`}<button data-b="x" class="x2 t">✕</button>`;
   } else {
     const can = !sg.queue.length && sg.wave < sg.waves, full = sg.rage >= sg.rageMax;
     key = ['main', can, speed, sg.started, sg.wave, who, sg.auto, full, !!sg.plan, ...sg.heroes.map(h => [h.dead, h.pcd <= 0, h.post !== null || h.to !== null])].join();
@@ -111,6 +146,7 @@ function bar() {
 }
 const usePower = id => { const h = sg.champ(id); if (!sg.power(h)) return; shake(4); banner(HEROES[id].pname + '!'); };
 function onBar(a) {
+  if (ctx && ctx.fort) return fortTap(a);
   if (!sg || sg.over || sg.offer) return;
   if (a === 'speed') speed = nextSpeed();
   else if (a === 'call') sg.call();
@@ -132,23 +168,24 @@ function onBar(a) {
 const RAR = ['', 'Common', 'Rare', 'Epic'];
 function boons() {
   asked = true; sel = null;
-  openSheet('Pick one', `<div class="boons">${sg.offer.map(id => BOONS.find(b => b.id === id)).map(b => `<button class="boon r${b.rar}" data-a="p:${b.id}"><em>${RAR[b.rar]}</em>${boonPic(b, 60)}<b>${b.name}</b><small>${b.desc}</small></button>`).join('')}</div>`,
+  openSheet('A card!', `<div class="boons">${sg.offer.map(id => BOONS.find(b => b.id === id)).map(b => `<button class="boon r${b.rar}" data-a="p:${b.id}"><em>${RAR[b.rar]}</em>${boonPic(b, 60)}<b>${b.name}</b><small>${b.desc}</small></button>`).join('')}</div>`,
     sg.rerolls ? [{ label: 'Deal again (1 left)', fn: () => { sg.reroll(); boons(); } }] : [], { cls: 'results', key: 'boon' + sg.wave + sg.rerolls, pick: id => { if (!sg || !sg.pick(id)) return; closeSheet(); asked = false; sfx('star'); barKey = ''; bar(); } });
 }
 function tap(wx, wy) {
   if (!sg || sg.over || sg.offer) return;
   const x = wx / T, y = wy / T;
-  if (sg.poke(x, y)) return;
+  if (!ctx.fort && sg.poke(x, y)) return; const bar = ctx.fort ? fortBar : bar_;
   let best = null, bd = 1.9; for (const p of sg.pads) { const d = Math.hypot(p.x + 1 - x, p.y + 1 - y - (p.b ? .5 : 0)); if (d < bd) { bd = d; best = p.i; } }
   if (best !== null && bd < 1.35) { sel = sel === best ? null : best; sfx('tap'); return bar(); }
   if (sel !== null) { sel = null; return bar(); }
+  if (ctx.fort) return;
   const hit = sg.heroes.find(h => h.hid !== who && !h.dead && h.post === null && Math.hypot(h.x - x, h.y - y) < .9);
   if (hit) { who = hit.hid; sfx('tap'); return bar(); }
   const h = sel_(); if (sg.moveHero(h, x, y)) { sfx('rally'); const [a, b] = tileScreen(h.hx, h.hy); floatText(a, b - 20, HEROES[who].name + '!'); bar(); }
 }
 let slow = 0;
 function update(dt) {
-  if (!sg || paused) return;
+  if (!sg || paused || ctx.fort) return;
   if (sg.offer) { if (!asked) boons(); } else asked = false;
   acc += Math.min(.1, dt) * speed; while (acc >= DT) { acc -= DT; if (sg.offer) acc = 0; else sg.step(); }
   for (const s of sg.sounds) sfx(s); sg.sounds.length = 0;
@@ -184,6 +221,14 @@ function lairResults() {
     [{ label: 'Back to Yard', cls: e.clear ? 'main' : '', fn: () => { closeSheet(); home(); } }, ...(e.clear ? [] : [{ label: win ? 'Next room' : 'Try again', cls: 'main', fn: () => { closeSheet(); go('td', { lair: id }); } }])], { cls: 'results' + (win ? '' : ' lose') });
   if (win) sfx('cheer');
 }
+// How your turrets did, best first, and after a loss what got through and what would have stopped it.
+function report() {
+  const l = sg.pads.filter(p => p.b && p.b.dealt > 0).sort((a, b) => b.b.dealt - a.b.dealt), all = l.reduce((n, p) => n + p.b.dealt, 0); if (!l.length) return '';
+  const bars = l.slice(0, 3).map(p => { const n = Math.round(p.b.dealt / all * 100), ps = sg.pairs(p.b).filter(c => c.to === p.b.t); return `<div class="rep"><img src="${buildingCard(p.b.t, p.b.lv, 36)}" width="36" height="36" alt=""><div><b>${B[p.b.t].name}</b> <small>${[p.spot && SPOTS[p.spot].name, ...ps.map(c => c.name)].filter(Boolean).join(' · ')}</small><div class="meter thin"><i style="width:${n}%"></i></div></div><b>${n}%</b></div>`; }).join('');
+  const worst = Object.keys(sg.leaks).sort((a, b) => sg.leaks[b] - sg.leaks[a])[0], cls = worst && (worst === 'boss' ? 'big' : classOf(worst));
+  const tip = sg.win || !worst ? '' : `<p class="hl c">${worst === 'boss' ? 'The boss' : `${sg.leaks[worst]} ${DUCKS[worst].name}${sg.leaks[worst] > 1 ? 's' : ''}`} got through. ${{ big: sg.hall >= TOWERS.laser.hall ? 'Laser Posts hit big ducks hardest. Put one on a Hilltop.' : 'Pair Paint with Gerald, and post a champion by the road.', air: sg.hall >= TOWERS.flak.hall ? 'Firework Racks are made for flyers.' : 'Only Gerald and Paint reach flyers for now.', small: 'Gerald and Clap eat small ducks. Build where they see the most road.' }[cls]}</p>`;
+  return `<p><b>Your turrets</b></p>${bars}${tip}`;
+}
 function results() {
   if (!sg) return; if (ctx.lair) return lairResults();
   const win = sg.win, L = ctx.level, gp = ctx.group, g = S.garrison[ctx.k]; let rw = null, gold = 0, found = null;
@@ -202,8 +247,8 @@ function results() {
   const k = ctx.k, again = !gp;
   $('#bbar').className = 'hidden';
   openSheet(win ? 'The line held!' : 'They broke through', `<div class="bigstars">${[0, 1, 2].map(i => `<span class="${i < sg.stars ? 'on' : ''}">${icon('rduck', 54)}</span>`).join('')}</div>
-    <p class="c"><b>${sg.kills}</b> ducks bonked · flag ${sg.lives}/${sg.maxLives}</p>${found ? relicRow(found) : ''}${mvp}${win ? `<div class="lootrow">${RES_KEYS.map(r => `<span>${icon(r, 26)} ${fmt(rw[r] || 0)}</span>`).join('')}${gold ? `<span>${icon('gold', 26)} ${gold}</span>` : ''}</div>` : ''}${cheerRow(cheer('siege', win, { tried: sg.wave > 2 }))}
-    <p class="hl c">${win ? (gp ? 'The war party ran for it.' : `Outpost level ${L}: +${Math.round(L * POST_PAY * 100)}% income, a stronger wall and more garrison room.${skipWins(L) === SKIP_NEED ? `<br>You have proven level ${L}. Skip it on any other outpost!` : skipWins(L) < SKIP_NEED ? `<br><small>Level ${L} won on ${skipWins(L)} of ${SKIP_NEED} outposts. Then you can skip it elsewhere.</small>` : ''}`) : gp ? 'They are still marching. Try again before they arrive.' : 'Upgrade turrets in your Yard, or send reinforcements, then try again.'}</p>`,
+    <p class="c"><b>${sg.kills}</b> ducks bonked · flag ${sg.lives}/${sg.maxLives}</p>${found ? relicRow(found) : ''}${report()}${mvp}${win ? `<div class="lootrow">${RES_KEYS.map(r => `<span>${icon(r, 26)} ${fmt(rw[r] || 0)}</span>`).join('')}${gold ? `<span>${icon('gold', 26)} ${gold}</span>` : ''}</div>` : ''}${cheerRow(cheer('siege', win, { tried: sg.wave > 2 }))}
+    <p class="hl c">${win ? (gp ? 'The war party ran for it.' : `Outpost level ${L}: +${Math.round(L * POST_PAY * 100)}% income, a stronger wall and more garrison room.${L === FORT.need ? '<br><b>Defenses unlocked!</b> Build turrets that stay here: tap this land on the World map.' : ''}${skipWins(L) === SKIP_NEED ? `<br>You have proven level ${L}. Skip it on any other outpost!` : skipWins(L) < SKIP_NEED ? `<br><small>Level ${L} won on ${skipWins(L)} of ${SKIP_NEED} outposts. Then you can skip it elsewhere.</small>` : ''}`) : gp ? 'They are still marching. Try again before they arrive.' : 'Upgrade turrets in your Yard, or send reinforcements, then try again.'}</p>`,
     [{ label: 'World map', cls: again ? '' : 'main', fn: () => { closeSheet(); go('map'); } }, ...(again ? [{ label: win ? `Level ${L + 1}` : 'Try again', cls: 'main', fn: () => { closeSheet(); go('td', { k }); } }] : [])], { cls: 'results' + (win ? '' : ' lose') });
   if (win) sfx('cheer');
 }
@@ -223,14 +268,17 @@ function draw() {
     if (u.gold) { oval(u.x, u.y, .9 + Math.sin(V.t * 8) * .12, 'rgba(255,208,74,.6)', '#fff6c0', 3); }
     if (u.weak > 0) oval(u.x, u.y, 1, 'rgba(90,216,255,.35)', '#9adfff');
   }
+  // the road a chosen pad covers, and lines between turrets that help each other
+  if (sel !== null) { const p = sg.pads[sel], r = p.b ? p.b.def.range : sg.probe(sel, 'gerald').def.range; tileFill(sg.road.tiles.filter(([x, y]) => Math.hypot(x + .5 - p.x - 1, y + .5 - p.y - 1) <= r), 'rgba(255,240,140,.42)'); if (!p.b) oval(p.x + 1, p.y + 1, r, 'rgba(255,255,255,.08)', 'rgba(255,255,255,.7)'); }
+  for (const p of sg.pads) if (p.b) for (const c of sg.pairs(p.b)) if (c.to === p.b.t) { const q = sg.pads[c.pad], [a, b] = tileScreen(p.x + 1, p.y + 1), [x, y] = tileScreen(q.x + 1, q.y + 1); for (const [w, col] of [[7, 'rgba(20,12,6,.55)'], [3.5, '#7ae8ff']]) { g.strokeStyle = col; g.lineWidth = w * z; g.beginPath(); g.moveTo(a, b); g.lineTo(x, y); g.stroke(); } }
   const me = sel_(); if (me && !me.dead) { const o = me.post !== null ? .9 : 0; oval(me.x + o * .45, me.y - o * .35, o ? 1.5 : .62, 'rgba(255,255,255,.25)', HEROES[me.hid].color, 3 * z); if (me.post === null && Math.hypot(me.hx - me.x, me.hy - me.y) > .4) oval(me.hx, me.hy, .4, null, '#fff'); }
   for (const p of sg.pads) {
     const on = sel === p.i;
-    if (!p.b) { footprint(p.x + .1, p.y + .1, 1.8, on ? 'rgba(255,230,120,.75)' : 'rgba(60,50,40,.35)', on ? '#fff6c0' : 'rgba(255,255,255,.75)'); const [x, y] = tileScreen(p.x + 1, p.y + 1); label('+', x, y, 24 * z, on ? '#fff' : 'rgba(255,255,255,.85)'); }
+    if (!p.b) { footprint(p.x + .1, p.y + .1, 1.8, on ? 'rgba(255,230,120,.75)' : 'rgba(60,50,40,.35)', on ? '#fff6c0' : 'rgba(255,255,255,.75)'); const [x, y] = tileScreen(p.x + 1, p.y + 1); if (p.spot) { footprint(p.x + .1, p.y + .1, 1.8, on ? null : p.spot === 'hill' ? 'rgba(90,200,90,.6)' : 'rgba(255,170,40,.65)', p.spot === 'hill' ? '#b0ffb0' : '#ffe27a'); g.drawImage(iconCanvas(p.spot === 'hill' ? 'up' : 'power'), x - 13 * z, y - 15 * z, 26 * z, 26 * z); } else label('+', x, y, 24 * z, on ? '#fff' : 'rgba(255,255,255,.85)'); }
     else { if (on) { const [cx, cy] = tileScreen(p.x + 1, p.y + 1), r = p.b.def.range; g.fillStyle = 'rgba(255,255,255,.12)'; g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 2; g.beginPath(); g.ellipse(cx, cy, r * HW * 1.414 * z, r * HW * .707 * z, 0, 0, 7); g.fill(); g.stroke(); } list.push(p.b); }
   }
   drawScene(list, [...sg.ducks, ...sg.crew.filter(u => !u.dead || u.hit > 0)], u => { const [x, y] = tileScreen(u.x, u.y), up = u.hero && u.post !== null ? 24 * z : 0; drawUnit(g, u, x + up, y - up * .1, z * (u.boss ? 1.9 : 1), u.hid, V.t);
-    if (u.gold && !u.dead) g.drawImage(iconCanvas('gold'), x - 11 * z, y - 58 * z + Math.sin(V.t * 6) * 3 * z, 22 * z, 22 * z); }, { extra: (b, sx, sy) => { if (b.jam > 0) label('Jammed', sx, sy - 4 * z, 12, '#e0b0ff'); if (b.path) { g.drawImage(iconCanvas('star'), sx - 8 * z, sy + 52 * z, 16 * z, 16 * z); return; } for (let i = 0; i < b.tl; i++) { g.fillStyle = '#20140c'; g.fillRect(sx + (i * 8 - b.tl * 4) * z - 1, sy + 58 * z - 1, 6 * z + 2, 6 * z + 2); g.fillStyle = '#ffd04a'; g.fillRect(sx + (i * 8 - b.tl * 4) * z, sy + 58 * z, 6 * z, 6 * z); } } });
+    if (u.gold && !u.dead) g.drawImage(iconCanvas('gold'), x - 11 * z, y - 58 * z + Math.sin(V.t * 6) * 3 * z, 22 * z, 22 * z); }, { extra: (b, sx, sy) => { if (sg.pads[b.pad].spot) g.drawImage(iconCanvas(sg.pads[b.pad].spot === 'hill' ? 'up' : 'power'), sx + 22 * z, sy + 40 * z, 18 * z, 18 * z); if (b.jam > 0) label('Jammed', sx, sy - 4 * z, 12, '#e0b0ff'); if (b.path) { g.drawImage(iconCanvas('star'), sx - 8 * z, sy + 52 * z, 16 * z, 16 * z); return; } for (let i = 0; i < b.tl; i++) { g.fillStyle = '#20140c'; g.fillRect(sx + (i * 8 - b.tl * 4) * z - 1, sy + 58 * z - 1, 6 * z + 2, 6 * z + 2); g.fillStyle = '#ffd04a'; g.fillRect(sx + (i * 8 - b.tl * 4) * z, sy + 58 * z, 6 * z, 6 * z); } } });
   // your flag at the end of the road
   const [ex, ey] = tileScreen(...pts[pts.length - 1]), fy = ey - 62 * z;
   g.fillStyle = '#20140c'; g.fillRect(ex - 3 * z, fy, 6 * z, 64 * z); g.fillStyle = '#e8f4ff'; g.fillRect(ex - 1.5 * z, fy, 3 * z, 62 * z);

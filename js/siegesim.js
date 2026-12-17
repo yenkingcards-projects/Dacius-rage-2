@@ -3,17 +3,21 @@
 // Yard hit harder here. Boons, posts and final upgrades are data in boons.js. No DOM, fixed step, seeded: the same inputs give the same siege.
 import { B, U, DUCKS, HEROES, HERO_STATS, GRID, unitMul, heroMul } from './data.js';
 import { rng } from './rng.js';
-import { BOONS, PATHS } from './boons.js';
+import { BOONS, PATHS, PAIRS, PAIR_R, SPOTS } from './boons.js';
 
 export const DT = 1 / 30, MAXT = 4, FLAG = 10, TEAM = 3, POWER_CD = 25;
 // Costs are Rage Coins, earned by bonking ducks. hall: Rage Hall level that unlocks the turret.
+// vs: damage against small ducks, big ones (Honk Brutes, Duck Knights, bosses) and flyers. 1 if not set.
 export const TOWERS = {
-  gerald: { cost: 60, hall: 1, dmg: 1.15, range: 1.1, hint: 'Fast. Air and ground' },
-  paint:  { cost: 70, hall: 1, dmg: 1.3, range: 1.1, hint: 'Slows ducks' },
-  clap:   { cost: 110, hall: 2, dmg: 1.05, range: 1, hint: 'Hits a crowd' },
-  flak:   { cost: 90, hall: 2, dmg: 1.25, range: 1.1, hint: 'Flyers only. Bursts on flocks' },
-  laser:  { cost: 130, hall: 3, dmg: 1.35, range: 1.35, hint: 'Long shot' },
+  gerald: { cost: 60, hall: 1, dmg: 1.15, range: 1.1, vs: { small: 1.3, big: .55 }, hint: 'Small ducks' },
+  paint:  { cost: 70, hall: 1, dmg: 1.3, range: 1.1, hint: 'Slows them' },
+  clap:   { cost: 110, hall: 2, dmg: 1.05, range: 1, vs: { small: 1.2, big: .7 }, hint: 'Crowds' },
+  flak:   { cost: 90, hall: 2, dmg: 1.25, range: 1.1, vs: { air: 1.4 }, hint: 'Flyers only' },
+  laser:  { cost: 130, hall: 3, dmg: 1.35, range: 1.35, vs: { small: .75, big: 1.7 }, hint: 'Big ducks' },
 };
+export const classOf = type => DUCKS[type].fly ? 'air' : DUCKS[type].big ? 'big' : 'small';
+export const versus = (t, type) => (TOWERS[t].vs || {})[classOf(type)] || 1;
+export const BOON_EVERY = 3; // boon cards come with every third wave
 export const HONK_R = 6, HONK_T = 2.6; // boss honk: reach in tiles, seconds of warning
 export const TOWER_ORDER = Object.keys(TOWERS);
 export const upCost = (t, lv) => Math.round(TOWERS[t].cost * (.7 + .45 * lv) / 5) * 5;
@@ -57,6 +61,9 @@ export function makeRoad(seed) {
       if (ok) { road.pads.push({ x: px, y: py }); side = -s; break; }
     }
   }
+  // a few pads are worth fighting over
+  const free = road.pads.map((_, i) => i);
+  for (const s of ['hill', 'amp', 'hill', 'amp']) if (free.length > 4) road.pads[free.splice(Math.floor(r() * free.length), 1)[0]].spot = s;
   return road;
 }
 // Point and direction at distance d along the road.
@@ -69,6 +76,8 @@ export function nearestOnRoad(road, x, y) {
   let best = 0, bd = 1e9; for (let d = 1; d < road.total; d += .25) { const [a, b] = at(road, d), q = Math.hypot(a - x, b - y); if (q < bd) { bd = q; best = d; } }
   return [best, bd];
 }
+// How many tiles of road are within range of a 2x2 pad.
+export function coverage(road, p, range) { let n = 0; for (let d = .25; d < road.total; d += .5) { const [x, y] = at(road, d); if (Math.hypot(x - p.x - 1, y - p.y - 1) <= range) n += .5; } return Math.round(n); }
 export const waveCount = level => Math.min(10, 5 + Math.floor(level / 3));
 // room: in a lair, 0 to 4. Rooms are short: four waves (five in the last), and the room's boss leads the last one.
 export const roomWaves = room => room >= 4 ? 5 : 4;
@@ -86,9 +95,10 @@ export function makeWave(level, n, seed, room = null) {
 export class Siege {
   // o: { level, seed, hall, yard: { turret: level }, team: [{ id, lv, x }], lawn, garrison, levels, plan, gear }
   // holiday: deal that event's boons too. room: a lair room (0 to 4); boons and lives can be carried in from the room before.
+  // forts: turrets that live on this outpost, [{ i: pad, t, lv }]. They are there from the start and can't be sold.
   // gear: relic sums plus your best Amp Stack and Data Center. x: a champion's own gear and relics.
   constructor(o) {
-    Object.assign(this, { level: 1, seed: 1, hall: 1, yard: {}, levels: {}, lawn: 1, team: [{ id: 'dacius', lv: 1 }], plan: null, auto: false, holiday: null, room: null }, o);
+    Object.assign(this, { level: 1, seed: 1, hall: 1, yard: {}, levels: {}, lawn: 1, team: [{ id: 'dacius', lv: 1 }], plan: null, auto: false, holiday: null, room: null, forts: [] }, o);
     const carry = o.boons || {}; this.hb = { q: [] };
     this.gear = { dmg: 0, rate: 0, range: 0, burn: 0, chill: 0, crew: 0, coins: 0, flag: 0, snow: 0, pop: 0, ring: 0, ...this.gear };
     this.r = rng(this.seed + 7); this.road = makeRoad(this.seed); this.t = 0;
@@ -96,7 +106,7 @@ export class Siege {
     this.coins = 160 + this.hall * 10 + this.level * 12 + this.gear.coins; this.lives = this.maxLives = FLAG + this.gear.flag; this.wave = 0; this.waves = this.room === null ? waveCount(this.level) : roomWaves(this.room);
     this.queue = []; this.gap = 0; this.rest = 0; this.started = false;
     this.ducks = []; this.crew = []; this.fx = []; this.sounds = []; this.ev = []; this.kills = 0; this.lost = {}; this.over = false; this.win = false;
-    this.mul = 1 + .085 * (this.level - 1) + .017 * Math.max(0, this.level - 5) ** 1.5; this.buff = 0;
+    this.mul = (1 + .085 * (this.level - 1) + .017 * Math.max(0, this.level - 5) ** 1.5) * (this.room !== null ? 1 : this.level < 3 ? .88 : 1 + .6 * Math.min(1, (this.level - 2) / 6)); this.buff = 0; // a lair has its own ramp
     this.boons = {}; this.offer = null; this.rerolls = 1; this.log = []; this.planAt = 0;
     let all = 0; for (let n = 0; n < this.waves; n++) for (const t of this.mk(n)) all += VALUE[t] || VALUE.boss;
     this.rage = 0; this.rageMax = Math.max(14, Math.round(all * .24 / (1 + this.gear.ring))); // about three ALL INs a siege
@@ -105,6 +115,7 @@ export class Siege {
     this.heroes = this.team.slice(0, TEAM).map((c, n) => this.mkCrew('hero', this.road.total * (.75 - n * .1), 0, c));
     this.crew.push(...this.heroes);
     for (const b of BOONS) for (let k = 0; k < (carry[b.id] || 0); k++) { this.boons[b.id] = k + 1; if (['buff', 'xm_eggnog', 'xm_house'].includes(b.id)) b.now(this); }
+    this.leaks = {}; for (const f of this.forts) if (this.pads[f.i] && TOWERS[f.t]) this.put(f.i, f.t, f.lv).fort = true; this.refresh();
     if (o.lives) this.lives = Math.min(this.maxLives, o.lives);
     this.hook();
   }
@@ -121,6 +132,13 @@ export class Siege {
     return { type, side: 'crew', hero, hid: hero ? champ.id : '', lv: hero ? champ.lv : 1, x: px, y: py, hx: px, hy: py, hp: u.hp * m, max: u.hp * m, dmg: u.dmg * m, heal: (u.heal || 0) * m, rate: u.rate, range: u.range, splash: u.splash || 0, spd: u.spd, fly: !!u.fly, cd: 0, ox: this.r() - .5, walk: 0, hit: 0, dead: false, down: 0, shield: 0, pcd: 0, post: null, to: null, dealt: 0 };
   }
   // ---- turrets ----
+  // The pairs a turret on this pad is part of: [{ ...pair, pad }]
+  pairs(b) {
+    const out = []; for (const p of this.pads) if (p.b && p.i !== b.pad && Math.hypot(p.x - b.x, p.y - b.y) <= PAIR_R) for (const c of PAIRS) if ((c.a === b.t && c.b === p.b.t) || (c.b === b.t && c.a === p.b.t)) if (!out.some(o => o.name === c.name)) out.push({ ...c, pad: p.i });
+    return out;
+  }
+  // What a turret would be like on an empty pad, before you pay for it.
+  probe(i, t) { const p = this.pads[i], b = { t, tl: 1, x: p.x, y: p.y, pad: i, path: '', man: null }, def = this.towerDef(b); return { def, cover: coverage(this.road, p, def.range), pairs: this.pairs(b) }; }
   towerDef(b) {
     const D = B[b.t].def, T = TOWERS[b.t], up = 1 + .08 * ((this.yard[b.t] || 1) - 1), P = b.path, who = b.man && b.man.hid;
     const d = { ...D, dmg: D.dmg(1) * T.dmg * (1 + .75 * (b.tl - 1)) * up * (1 + .2 * this.has('dmg')) * (1 + .45 * this.has('t_' + b.t)) * (1 + this.gear.dmg), range: D.range * T.range * (1 + this.gear.range) * (1 + .08 * (b.tl - 1)) * (1 + .12 * this.has('range')), rate: D.rate / (1 + .15 * this.has('fast')) / (1 + this.gear.rate) };
@@ -129,6 +147,8 @@ export class Siege {
     if (who === 'dacius') d.rate /= 1.6; if (who === 'wheresscuba') d.range *= 1.4; if (who === 'barnold') d.dmg *= 1.8;
     if (who && this.has('coach')) d.dmg *= 1.6;
     if (this.pads.some(p => p.b && p.b !== b && p.b.man && p.b.man.hid === 'bbear' && Math.hypot(p.x - b.x, p.y - b.y) < 6)) d.rate /= 1.3;
+    const spot = SPOTS[this.pads[b.pad].spot], add = x => { if (x.dmg) d.dmg *= x.dmg; if (x.rate) d.rate /= x.rate; if (x.range) d.range *= x.range; if (x.splash && d.splash) d.splash *= x.splash; };
+    if (spot) add(spot); for (const c of this.pairs(b)) if (c.to === b.t) add(c);
     return d;
   }
   refresh() { for (const p of this.pads) if (p.b) p.b.def = this.towerDef(p.b); }
@@ -136,9 +156,10 @@ export class Siege {
   build(i, t) {
     const p = this.pads[i], T = TOWERS[t];
     if (!p || p.b || this.hall < T.hall || this.coins < this.price(T.cost)) return false;
-    const c = this.price(T.cost); this.coins -= c; p.b = { t, tl: 1, lv: 1, x: p.x, y: p.y, s: 2, spent: c, cd: 0, aim: null, flash: .2, pad: i, path: '', mode: 'first', man: null, jam: 0, shots: 0 };
+    const c = this.price(T.cost); this.coins -= c; this.put(i, t, 1).spent = c;
     this.refresh(); this.log.push(['b', i, t]); this.sounds.push('build'); return true;
   }
+  put(i, t, tl) { const p = this.pads[i]; return p.b = { t, tl, lv: [0, 1, 3, 5, 6][tl], x: p.x, y: p.y, s: 2, spent: 0, cd: 0, aim: null, flash: .2, pad: i, path: '', mode: 'first', man: null, jam: 0, shots: 0, dealt: 0, fort: false }; }
   upPrice(i) { const b = this.pads[i].b; return this.price(upCost(b.t, b.tl)); }
   // Levels 2 to MAXT, then one last upgrade where you choose a path.
   upgrade(i, path) {
@@ -147,7 +168,9 @@ export class Siege {
     this.coins -= c; b.spent += c; if (b.tl >= MAXT) { b.path = path; this.log.push(['p', i, path]); } else { b.tl++; this.log.push(['u', i]); }
     b.lv = [0, 1, 3, 5, 6][b.tl]; b.flash = .2; this.refresh(); this.sounds.push('build'); return true;
   }
-  sell(i) { const p = this.pads[i]; if (!p || !p.b) return false; for (const h of this.heroes) if (h.post === i || h.to === i) this.unpost(h); this.coins += Math.round(p.b.spent * .7); p.b = null; this.log = this.log.filter(e => e[0] === 'm' ? e[2] !== i : e[1] !== i); this.refresh(); this.sounds.push('coins'); return true; }
+  // Full price back until the first wave, so you can try things out.
+  refund(i) { return Math.round(this.pads[i].b.spent * (this.started ? .7 : 1)); }
+  sell(i) { const p = this.pads[i]; if (!p || !p.b || p.b.fort) return false; for (const h of this.heroes) if (h.post === i || h.to === i) this.unpost(h); this.coins += this.refund(i); p.b = null; this.log = this.log.filter(e => e[0] === 'm' ? e[2] !== i : e[1] !== i); this.refresh(); this.sounds.push('coins'); return true; }
   // ---- champions ----
   moveHero(h, x, y) { const [d, off] = nearestOnRoad(this.road, x, y); if (off > 2.2) return false; this.leave(h); const [hx, hy] = at(this.road, d); h.hx = hx; h.hy = hy; this.log = this.log.filter(e => e[0] !== 'm' || e[1] !== h.hid); return true; }
   leave(h) { h.to = null; if (h.post !== null) { const b = this.pads[h.post].b; if (b) b.man = null; h.post = null; this.refresh(); } }
@@ -185,7 +208,7 @@ export class Siege {
   // ---- boons ----
   deal() {
     const ok = BOONS.filter(b => (!b.holiday || b.holiday === this.holiday) && this.has(b.id) < b.max && (!b.hero || this.champ(b.hero)) && (!b.tower || this.hall >= TOWERS[b.tower].hall) && (!b.team || this.heroes.length >= b.team) && (!b.when || b.when(this)));
-    const out = [], take = list => { let n = 0; for (const b of list) n += 5 - b.rar; n *= this.r(); for (const b of list) if ((n -= 5 - b.rar) <= 0) { out.push(b); ok.splice(ok.indexOf(b), 1); return; } };
+    const out = [], take = list => { let n = 0; for (const b of list) n += 4.5 - b.rar; n *= this.r(); for (const b of list) if ((n -= 4.5 - b.rar) <= 0) { out.push(b); ok.splice(ok.indexOf(b), 1); return; } };
     const mine = ok.filter(b => b.hero || b.team || ['buff', 'quick', 'coach'].includes(b.id)); if (mine.length) take(mine); // one is always about your champions
     const fest = ok.filter(b => b.holiday); if (fest.length) take(fest); // and one is festive, while an event is on
     while (out.length < 3 && ok.length) take(ok);
@@ -201,7 +224,7 @@ export class Siege {
     this.started = true; this.queue = this.mk(this.wave); this.wave++; this.fire('wave'); this.gap = 0; this.rest = 0; this.sounds.push('alarm'); this.ev.push({ k: 'wave', n: this.wave });
     if (this.wave === 3 || this.wave === 6 || this.wave === 9) this.queue.splice(Math.floor(this.queue.length * .4), 0, 'gold');
     if (this.has('help')) for (let i = 0; i < 3; i++) { const p = this.mkCrew('hooper', this.road.total * .62 + i, (i % 3 - 1) * .5); p.pal = 1; this.crew.push(p); }
-    if (this.wave % 2) this.offer = this.deal();
+    if (this.wave % BOON_EVERY === 0) this.offer = this.deal();
     return true;
   }
   // Repeat a saved build order as coins come in.
@@ -289,7 +312,7 @@ export class Siege {
       }
     }
     const v = u.spd * (u.glue > 0 ? .28 : u.slow > 0 ? .5 : 1) * DT; u.d += v; u.walk += v * 7; this.place(u);
-    if (u.d >= this.road.total) { u.dead = true; u.hit = 0; if (u.gold) return; this.lives -= u.boss ? 6 : DUCKS[u.type].big ? 2 : 1; this.lives = Math.max(0, this.lives); this.fire('leak', u); this.sounds.push('honk'); this.ev.push({ k: 'leak', x: u.x, y: u.y }); }
+    if (u.d >= this.road.total) { u.dead = true; u.hit = 0; if (u.gold) return; this.leaks[u.boss ? 'boss' : u.type] = (this.leaks[u.boss ? 'boss' : u.type] || 0) + 1; this.lives -= u.boss ? 6 : DUCKS[u.type].big ? 2 : 1; this.lives = Math.max(0, this.lives); this.fire('leak', u); this.sounds.push('honk'); this.ev.push({ k: 'leak', x: u.x, y: u.y }); }
   }
   guard(u) {
     if (u.pcd > 0) u.pcd -= DT;
@@ -342,13 +365,14 @@ export class Siege {
       if (ice) u.stun = Math.max(u.stun, u.boss ? ice * .3 : ice);
       if (this.gear.burn) { u.burnD = Math.max(u.burn > 0 ? u.burnD : 0, D.dmg * this.gear.burn / 2); u.burn = 2; }
       if (b.path === 'bass' && !big) { u.d = Math.max(0, u.d - .7); this.place(u); }
-      this.hurt(u, D.dmg * mul * (big && b.path === 'big' ? 2.2 : 1), b);
+      this.hurt(u, D.dmg * mul * versus(b.t, u.type) * (big && b.path === 'big' ? 2.2 : 1), b);
     }
     if (D.shot !== 'bullet' || this.r() < .2) this.sounds.push(D.shot);
   }
   hurt(u, d, src) { // src: the turret or crew member that did it
     if (u.dead) return; const man = src && src.man, who = man || (src && src.hero ? src : null);
     const n = d * (u.shield > 0 ? .3 : 1) * (1 - (man && man.hid === 'wheresscuba' ? 0 : u.armor || 0)) * (u.weak > 0 ? 2 : 1) * (u.mark > 0 ? 1.5 : 1) * (u.slow > 0 && this.has('sticky') ? 1.3 : 1);
+    if (src && src.pad !== undefined) src.dealt += Math.min(n, u.hp);
     if (who) who.dealt += Math.min(n, u.hp); u.hp -= n; u.hit = .12;
     if (u.hp > 0) return;
     u.dead = true; u.hit = .4;

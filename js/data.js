@@ -165,6 +165,8 @@ export const skipCost = L => { const v = Math.round(200 * Math.pow(L, 1.3) / 5) 
 // Barracks on an outpost: trains crew right there. need: outpost level for each barracks level. t: seconds to build.
 export const BARR = { max: 3, need: [0, 3, 6], t: [20, 90, 240], room: 14, fast: lv => 1 + .3 * (lv - 1),
   cost: lv => ({ planks: Math.round(350 * Math.pow(2.3, lv - 1) / 5) * 5, bolts: Math.round(250 * Math.pow(2.3, lv - 1) / 5) * 5 }) };
+// Defenses: from outpost level 10 you can put turrets on the land for good. They start every Hold the Line there and add to its strength.
+export const FORT = { need: 10, max: 4, slots: pl => pl < 10 ? 0 : Math.min(6, 3 + Math.floor((pl - 10) / 5)), hold: 8, cost: (t, lv) => cost(t, 3 + lv) };
 // Crew power against land by how surrounded it is (your hexes around it, out of 6). Health and damage both.
 export const SURROUND = [1, 1, 1.15, 1.3, 1.5, 1.75, 2];
 

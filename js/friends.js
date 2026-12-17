@@ -64,7 +64,7 @@ export function friendsMenu(go, tab = 'friends') {
     if (!clan) { const joinable = fr.filter(f => f.clan); if (joinable.length) body += `<p><b>Or join a friend's clan</b></p><div class="list">${joinable.map(f => `<div class="ucard"><div><b>${badge(f.clan.badge)} ${esc(f.clan.name)}</b><br><small>from ${esc(f.name)}</small></div><div class="r"><button class="mini main" data-a="p:f:join:${fr.indexOf(f)}">Join</button></div></div>`).join('')}</div>`; }
   }
   const acts = tab === 'clan' ? (clan ? [{ label: 'Leave clan', cls: 'danger', fn: () => { S.clan = null; persist(); friendsMenu(go, 'clan'); } }] : [{ label: 'Create clan', cls: 'main', fn: makeClan }]) : [];
-  openSheet('Friends and Clan', body, acts, { wide: true });
+  openSheet('Friends and Clan', body, acts, { wide: true, hub: 'menu:friends' });
 }
 let pickBadge = 0;
 function makeClan() {

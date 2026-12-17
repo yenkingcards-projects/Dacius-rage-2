@@ -8,8 +8,8 @@ import { friendsMenu, friendsPick } from './friends.js';
 import { ducksMenu, ducksPick, dailyDue, missionsMenu, missionsDue } from './ducks.js';
 import { champsMenu, champsPick, champReady } from './champs.js';
 import { makeVillage, stepVillage, villagers, drawVillager, drawNight, tapVillager } from './village.js';
-import { V, T, HW, tileFill, drawGround, drawScene, fitYard, tileScreen, toWorld, bar, label, pickAt, pickAll } from './view.js';
-import { openSheet, closeSheet, toast, floatText, flyTo, costHtml, fmt, time, $, banner } from './ui.js';
+import { V, T, HW, HH, rr, tileFill, drawGround, drawScene, fitYard, tileScreen, toWorld, bar, label, pickAt, pickAll } from './view.js';
+import { openSheet, closeSheet, toast, floatText, flyTo, costHtml, fmt, time, $, banner, HUBS, onHub } from './ui.js';
 import { icon, iconCanvas, buildingCard, unitCard, buildingSprite, drawUnit, HOL } from './art.js';
 import { sfx } from './audio.js';
 import { tut, tutNote } from './tut.js';
@@ -54,20 +54,39 @@ function patchBar(box, html) {
   }
 }
 export function corner() {
-  const due = Date.now() >= S.nextRaid && S.tut >= 99;
-  const dot = v => v ? `<span class="n">${v}</span>` : '', done = S.tut >= 99 ? missionsDue() : 0, hol = S.tut >= 99 ? holidayButton() : null;
-  // the column on the left, top to bottom: [action, icon, name, badge, extra class]
-  const ups = S.tut >= 99 && busy() < builders() ? upgradesReady() : 0;
-  const side = [['ups', 'up', 'Upgrade', dot(ups), ''], ['missions', 'list', 'Missions', dot(done), done ? 'ready' : ''], ['champs', 'champ', 'Heroes', dot(champReady() ? '!' : ''), ''], ['story', 'book', 'Story', dot(S.tut >= 99 && storyDue() ? '!' : ''), ''],
-    ['ducks', 'gold', 'Daily', dot(dailyDue() ? '!' : ''), dailyDue() ? 'ready' : ''], ['layout', 'plan', 'Layout', '', ''], ['friends', 'pals', 'Friends', '', ''], ['menu', 'cog', 'Menu', '', '']];
+  // Four big buttons and a cog; everything else is nested inside them (HUBS in ui.js). Ducks show up only during a raid.
+  const any = h => HUBS[h].reduce((n, [id]) => { const v = dotOf(id); return v ? n + (+v || 1) : n; }, 0), q = any('quest'), dot = v => v ? `<span class="n">${v}</span>` : '';
   patchBar($('#bar'), `<button class="rb raid t" data-y="map">${icon('world', 50)}World</button>
-    <button class="rb duck t ${due ? 'alert' : ''}" data-y="duck">${icon('duck', 24)}${due ? 'Ducks!' : S.tut >= 99 ? time((S.nextRaid - Date.now()) / 1000) : 'Calm'}</button>
-    <button class="rb crew t" data-y="crew">${icon('squad', 32)}Crew${dot(S.queue.length)}</button>
-    <button class="rb shop t" data-y="build">${icon('shop', 46)}Shop</button>
-    <button class="rb quest t" data-y="quest">${icon('bow', 34)}Quests${dot(S.tut >= 99 ? questsDue() : 0)}</button>` + (hol ? `<button class="rb hol t ${hol[2] ? 'ready' : ''}" data-y="holiday">${icon(hol[0], 36)}${hol[1]}${dot(hol[2])}</button>` : '') + side.map(([a, ic, name, d, cls], i) => `<button class="rb s ${a} t ${cls}" style="--i:${i}" data-y="${a}">${icon(ic, 26)}${name}${d}</button>`).join(''));
+    <button class="rb crew t" data-y="crew">${icon('squad', 32)}Crew${dot(S.queue.length || any('crew') && '!')}</button>
+    <button class="rb shop t" data-y="build">${icon('shop', 46)}Shop${dot(any('shop'))}</button>
+    <button class="rb quest t ${dailyDue() ? 'ready' : ''}" data-y="quests">${icon('list', 36)}Quests${dot(q)}</button>
+    <button class="rb s menu t" data-y="menu" aria-label="Menu">${icon('cog', 28)}</button>` + (ducksHere() ? `<button class="rb duck alert t" data-y="duck">${icon('duck', 30)}Duck raid!</button>` : ''));
   $('#bar').classList.toggle('hidden', !!place || !!selId || !!edit);
 }
+const ducksHere = () => S.tut >= 99 && Date.now() >= S.nextRaid;
+// What each nested menu has waiting for you.
+function dotOf(id) {
+  if (S.tut < 99) return 0;
+  if (id === 'ups') return busy() < builders() ? upgradesReady() : 0;
+  if (id === 'champs') return champReady() ? '!' : 0;
+  if (id === 'missions') return missionsDue();
+  if (id === 'ducks') return dailyDue() ? 1 : 0;
+  if (id === 'story') return storyDue() ? 1 : 0;
+  if (id === 'quest') return questsDue();
+  if (id === 'events') { const h = holidayButton(); return (ducksHere() ? 1 : 0) + (h && h[2] ? +h[2] || 1 : 0); }
+  return 0;
+}
+onHub(a => onBar(a), dotOf);
+// Things that come and go: duck raids and holidays.
+function eventsSheet() {
+  const here = ducksHere(), hol = holidayButton(), left = (S.nextRaid - Date.now()) / 1000;
+  openSheet('Events', `<div class="list"><div class="ucard ${here ? 'claim' : ''}">${icon('duck', 48)}<div><b>Duck raid</b><br><small>${here ? 'They are right outside! Your defenses do the fighting.' : `All quiet. Expect the next one in about ${time(left)}.`} Every duck bonked pays out, and keeping them out earns a Golden Duck.</small></div>${here ? '<div class="r"><button class="mini main" data-a="p:duck">Fight</button></div>' : ''}</div>
+    ${hol ? `<div class="ucard ${hol[2] ? 'claim' : ''}">${icon(hol[0], 48)}<div><b>${hol[1]}</b><br><small>Rewards, wares and the lair. Only here for a little while.</small></div><div class="r"><button class="mini main" data-a="p:holiday">Open</button></div></div>` : ''}</div>`, [], { wide: true, hub: 'quest:events', pick: v => { closeSheet(); onBar(v); } });
+}
 export function onBar(a) {
+  // the Quests button opens whatever is waiting first
+  if (a === 'quests') return onBar(S.tut < 99 ? 'quest' : ['ducks', 'missions', 'story', 'events', 'quest'].find(dotOf) || 'missions');
+  if (a === 'events') return eventsSheet();
   if (a === 'build') { tutNote('shop'); return shop(); }
   if (a === 'crew') { tutNote('crew'); return crewMenu(); }
   if (a === 'map') {
@@ -76,19 +95,19 @@ export function onBar(a) {
   }
   if (a === 'duck') {
     if (S.tut < 99) return toast('The ducks are still regrouping. Finish Queen L\'s tips first.');
-    if (Date.now() < S.nextRaid) return openSheet('Duck raid', `<p>The ducks are regrouping. Their next raid comes in about <b>${time((S.nextRaid - Date.now()) / 1000)}</b>.</p><p>When they show up you watch your defenses fight. Every duck bonked pays out, and keeping them out earns a Golden Duck.</p>`);
+    if (!ducksHere()) return openSheet('Duck raid', `<p>The ducks are regrouping. Their next raid comes in about <b>${time((S.nextRaid - Date.now()) / 1000)}</b>.</p><p>When they show up you watch your defenses fight. Every duck bonked pays out, and keeping them out earns a Golden Duck.</p>`);
     return openSheet('The ducks are here!', '<p>They want your stuff. Your defenses do the fighting either way, so watch it or jump to how it ends.</p>', [
       { label: `${icon('speed', 18)} Skip to the end`, fn: () => { closeSheet(); go('defend', { skip: 1 }); } }, { label: `${icon('shield', 18)} Watch`, cls: 'main', fn: () => { closeSheet(); go('defend'); } }]);
   }
   if (a === 'menu') return go('menu');
   if (a === 'holiday') return merchantMenu(go);
   if (a === 'quest') return S.tut < 99 ? toast('Finish Queen L\'s tips first.') : questMenu(null, go);
-  if (a === 'missions') { pickFn = v => v.startsWith('dk:') && ducksPick(v.slice(3)); return missionsMenu(); }
+  if (a === 'missions') { pickFn = v => v === 'dk:story:go' ? onBar('story') : v.startsWith('dk:') && ducksPick(v.slice(3)); return missionsMenu(); }
   if (a === 'champs') { pickFn = v => v.startsWith('c:') && champsPick(v.slice(2)); return champsMenu(go); }
   if (a === 'ups') return upgradesMenu({ after: () => { corner(); selbar(); }, place: startPlace });
   if (a === 'layout') return layoutSheet();
   if (a === 'story') { pickFn = v => v.startsWith('replay:') && replay(+v.split(':')[1]); return storyMenu(); }
-  if (a === 'ducks') { pickFn = v => v.startsWith('dk:') && ducksPick(v.slice(3)); return ducksMenu(); }
+  if (a === 'ducks' || a === 'dshop') { pickFn = v => v.startsWith('dk:') && ducksPick(v.slice(3)); return ducksMenu(a === 'dshop' ? 'shop' : 'daily'); }
   if (a === 'friends') { pickFn = v => v.startsWith('f:') && friendsPick(v.slice(2)); return friendsMenu(go); }
 }
 
@@ -173,7 +192,7 @@ function shop() {
       <img src="${buildingCard(t)}" width="64" height="64" alt=""><b>${B[t].name}</b>
       <div>${why ? `<small>${why}</small>` : costHtml(c)}</div>${!why && bt ? `<div class="tm">${icon('clock', 12)} ${time(bt)}</div>` : ''}</button>`;
   }).join('');
-  openSheet('Shop', `<div class="tabs">${tabs}</div><p class="sub">${builders() - busy()} of ${builders()} builders free · Rage Hall level ${h}</p><div class="grid">${cards}</div>`, [], { wide: true });
+  openSheet('Shop', `<div class="tabs">${tabs}</div><p class="sub">${builders() - busy()} of ${builders()} builders free · Rage Hall level ${h}</p><div class="grid">${cards}</div>`, [], { wide: true, hub: 'shop:build' });
   pickFn = t => {
     if (t.startsWith('tab:')) { tab = t.slice(4); return shop(); }
     if (countOf(t) >= limitOf(t)) return toast('Upgrade your Rage Hall to build more.');
@@ -262,7 +281,7 @@ function tap(wx, wy, px, py) {
     place.x = Math.max(1, Math.min(GRID - 1 - s, Math.floor(wx / T) - Math.floor(s / 2))); place.y = Math.max(1, Math.min(GRID - 1 - s, Math.floor(wy / T) - Math.floor(s / 2)));
     return;
   }
-  if (px !== undefined && (tapVillager(px, py) || tapStall(px, py))) return;
+  if (px !== undefined && (tapDucks(px, py) || tapVillager(px, py) || tapStall(px, py))) return;
   let e;
   if (px === undefined) e = S.yard.find(e => { const s = B[e.t].size, x = wx / T, y = wy / T; return x >= e.x && y >= e.y && x < e.x + s && y < e.y + s; });
   else {
@@ -356,7 +375,7 @@ function layoutSheet() {
   const pre = Object.entries(PRESETS).map(([k, p]) => `<button class="ucard" data-a="p:pre:${k}"><div><b>${p.name}</b><br><small>${p.desc}</small></div><div class="r">${icon('build', 22)}</div></button>`).join('');
   openSheet('Base layout', `<p class="sub">Duck raids hit your Yard as it is laid out. Drag things around, or start from a ready-made plan.</p>
     <div class="list">${pre}</div><p><b>Your saved layouts</b></p><div class="list">${[0, 1, 2].map(slot).join('')}</div>`,
-    [{ label: `${icon('plan', 20)} Edit layout`, cls: 'main', fn: () => { closeSheet(); startEdit(); } }], { wide: true });
+    [{ label: `${icon('plan', 20)} Edit layout`, cls: 'main', fn: () => { closeSheet(); startEdit(); } }], { wide: true, hub: 'shop:layout' });
   pickFn = v => {
     const [a, b] = v.split(':');
     if (a === 'save') { saveSlot(+b); persist(); sfx('pop'); toast('Layout saved.'); return layoutSheet(); }
@@ -390,6 +409,10 @@ function tapStall(px, py) {
   const t = near(CART, 88, 125) ? 'shop' : near(PORTAL, 52, 110) ? 'lair' : null; if (t === null) return false; sfx('tap'); merchantMenu(go, t); return true;
 }
 
+// During a duck raid a little flock waits on the grass outside the Yard. Tap them to start it.
+const FLOCK = ['waddler', 'waddler', 'honker', 'waddler', 'gunner', 'waddler'].map((type, i) => ({ type, side: 'duck', x: 13.5 + i * 1.5, y: 25.1 + (i % 2) * .9, hp: 1, max: 1, ox: i * .13, walk: 0, hit: 0, dead: false }));
+function tapDucks(px, py) { if (!ducksHere() || !FLOCK.some(u => { const [x, y] = tileScreen(u.x, u.y); return Math.abs(px - x) < 26 * V.cam.z + 6 && py < y + 12 && py > y - 50 * V.cam.z; })) return false; sfx('quack'); onBar('duck'); return true; }
+
 // ---- drawing ----
 function draw() {
   drawGround();
@@ -418,6 +441,7 @@ function draw() {
   }
   drawScene(list, villagers(), w => { const [x, y] = tileScreen(w.x, w.y); if (w.job) drawVillager(g, w, x, y, z); else drawUnit(g, w, x, y, z, null, V.t); });
   if (stall()) { const [cx, cy] = tileScreen(...CART), [px, py] = tileScreen(...PORTAL); drawPortal(g, px, py, z, V.t); drawCart(g, cx, cy, z, V.t); }
+  if (ducksHere()) { for (const u of FLOCK) { u.walk = V.t * 5 + u.ox * 20; const [x, y] = tileScreen(u.x + Math.sin(V.t * .8 + u.ox * 9) * .4, u.y); drawUnit(g, u, x, y, z, null, V.t); } }
   drawNight(g, list, z);
   for (const b of list) overlay(b, b.sx, b.sy, z);
 }
@@ -439,26 +463,32 @@ function viewList() {
 
 function overlay(b, sx, sy, z) {
   if (b.ghost) return;
-  const g = V.g, s = b.s, cx = sx, sp = buildingSprite(b.fresh ? 'site' : b.t, b.fresh ? s : b.lv), topY = sy - (sp.ay - 4) * z;
+  // everything sits on the building itself: topY is the first painted row of its picture, not the picture's edge
+  const g = V.g, s = b.s, cx = sx, sp = buildingSprite(b.fresh ? 'site' : b.t, b.fresh ? s : b.lv), topY = sy - (sp.ay - roof(sp)) * z;
   const d = B[b.t];
   if (b.up) {
     const left = Math.max(0, (b.up.end - Date.now()) / 1000), p = 1 - left / b.up.total, w = Math.max(54, s * 26) * z;
-    bar(cx - w / 2, topY - 10 * z, w, 8 * z, p, '#6ad04a');
-    label(time(left), cx, topY - 20 * z, Math.max(10, 12 * z));
+    bar(cx - w / 2, topY, w, 8 * z, p, '#6ad04a');
+    label(time(left), cx, topY - 10 * z, Math.max(10, 12 * z));
     return;
   }
   if (d.kind === 'prod' && (b.buf || 0) >= Math.min(30, d.buf(b.lv) * .1)) {
-    const full = b.buf >= d.buf(b.lv) * .9, bob = Math.sin(V.t * 4 + b.x) * 3 * z, by = topY - 14 * z + bob, r = 15 * z;
-    g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(cx, topY + 4 * z, r * .8, r * .3, 0, 0, 7); g.fill();
-    g.fillStyle = '#20140c'; g.beginPath(); g.arc(cx, by, r + 2 * z, 0, 7); g.fill();
-    g.fillStyle = full ? '#ffe27a' : '#fff8e6'; g.beginPath(); g.arc(cx, by, r, 0, 7); g.fill();
-    g.beginPath(); g.moveTo(cx - 5 * z, by + r - 1); g.lineTo(cx + 5 * z, by + r - 1); g.lineTo(cx, by + r + 7 * z); g.closePath(); g.fillStyle = '#20140c'; g.fill();
-    g.imageSmoothingEnabled = false; g.drawImage(iconCanvas(d.res), cx - 10 * z, by - 10 * z, 20 * z, 20 * z); g.imageSmoothingEnabled = true;
-    // how much is waiting, right on the building
-    label(full ? 'FULL ' + fmt(b.buf) : '+' + fmt(b.buf), cx, by - r - 9 * z, Math.max(11, 13 * z), full ? '#ffb04a' : RES[d.res].color);
+    // a little sign on the front of the building: what is waiting and how much
+    const full = b.buf >= d.buf(b.lv) * .9, txt = full ? 'FULL' : fmt(b.buf), f = Math.max(10, 13 * z), h = f * 1.55, w = h + txt.length * f * .62 + f * .5, x = cx - w / 2, y = sy + s * HH * 1.25 * z - h / 2 + (full ? Math.sin(V.t * 5) * 1.5 * z : 0);
+    g.fillStyle = '#20140c'; rr(g, x - 2, y - 2, w + 4, h + 4, h * .4); g.fill();
+    g.fillStyle = full ? '#ffd04a' : '#fff8e6'; rr(g, x, y, w, h, h * .34); g.fill();
+    g.imageSmoothingEnabled = false; g.drawImage(iconCanvas(d.res), x + h * .1, y + h * .06, h * .88, h * .88); g.imageSmoothingEnabled = true;
+    g.font = `900 ${f}px system-ui, -apple-system, 'Segoe UI', sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = full ? '#9a2416' : '#3a2614'; g.fillText(txt, x + h * 1.05, y + h * .54);
   }
   else if (b.t === 'lawn' && !b.fresh && S.queue.length && !place) { // crew in training
-    label(`${S.queue.length} in training`, cx, topY - 4 * z, Math.max(10, 12 * z)); label(time((S.queue[S.queue.length - 1].end - Date.now()) / 1000), cx, topY + 10 * z, Math.max(9, 11 * z), '#ffe27a');
+    label(`${S.queue.length} in training`, cx, sy + s * HH * z - 7 * z, Math.max(10, 12 * z)); label(time((S.queue[S.queue.length - 1].end - Date.now()) / 1000), cx, sy + s * HH * z + 8 * z, Math.max(9, 11 * z), '#ffe27a');
   }
-  if (b.sel && !place) label(B[b.t].name + (isDeco(b) ? '' : '  Lv ' + b.lv), cx, topY - 18 * z, Math.max(12, 15 * z), '#fff6c0');
+  if (b.sel && !place) label(B[b.t].name + (isDeco(b) ? '' : '  Lv ' + b.lv), cx, topY - 10 * z, Math.max(12, 15 * z), '#fff6c0');
+}
+// How far down a building's picture starts (its canvas has empty room on top).
+const roofs = new WeakMap();
+function roof(sp) {
+  if (roofs.has(sp)) return roofs.get(sp);
+  const k = sp.width / sp.w, d = sp.getContext('2d').getImageData(0, 0, sp.width, sp.height).data; let i = 3; while (i < d.length && d[i] < 120) i += 4;
+  const r = Math.floor((i >> 2) / sp.width) / k; roofs.set(sp, r); return r;
 }

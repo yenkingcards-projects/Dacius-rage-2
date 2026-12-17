@@ -11,6 +11,18 @@ export function costHtml(c, have = S.res) {
   return Object.entries(c).map(([k, v]) => `<span class="cost ${(have[k] || 0) < v ? 'short' : ''}">${icon(k)} ${fmt(v)}</span>`).join(' ') || '<span class="cost">free</span>';
 }
 
+// Menus live in four hubs. A sheet opened with opts.hub = 'shop:ups' gets that hub's row of buttons on top.
+// [id, icon, name]; a tap runs hubGo(id), and hubDot(id) says what its badge shows.
+export const HUBS = {
+  shop:  [['build', 'build', 'Build'], ['ups', 'up', 'Upgrade'], ['layout', 'plan', 'Layout'], ['dshop', 'gold', 'Duck shop']],
+  crew:  [['crew', 'squad', 'Train'], ['champs', 'champ', 'Champions']],
+  quest: [['missions', 'list', 'Missions'], ['ducks', 'chest', 'Daily'], ['story', 'book', 'Story'], ['quest', 'bow', 'Adventure'], ['events', 'flag', 'Events']],
+  menu:  [['menu', 'cog', 'Settings'], ['friends', 'pals', 'Friends']],
+};
+let hubGo = null, hubDot = () => 0;
+export const onHub = (f, dot) => { hubGo = f; hubDot = dot; };
+const hubRow = v => { const [h, on] = v.split(':'); return `<div class="hub">${HUBS[h].map(([id, ic, n]) => `<button data-a="h:${id}" class="${id === on ? 'on' : ''}">${icon(ic, 26)}<small>${n}</small>${id !== on && hubDot(id) ? '<span class="tdot"></span>' : ''}</button>`).join('')}</div>`; };
+
 let acts = [], onClose = null, sheetPick = null, holdFn = null, holdEnd = null;
 export function openSheet(title, body, actions = [], opts = {}) {
   // opts.pick handles this sheet's own p: taps. opts.hold(v, n) runs again and again while a [data-hold]
@@ -20,7 +32,7 @@ export function openSheet(title, body, actions = [], opts = {}) {
   el.dataset.k = opts.key || title;
   el.className = 'sheet' + (opts.wide ? ' wide' : '') + (opts.cls ? ' ' + opts.cls : '');
   el.innerHTML = `<div class="card"><div class="head"><b>${title}</b><button class="x" data-a="x" aria-label="Close">✕</button></div>
-    <div class="body">${body}</div>
+    ${opts.hub && S.tut >= 99 ? hubRow(opts.hub) : ''}<div class="body">${body}</div>
     ${actions.length ? `<div class="acts">${actions.map((a, i) => `<button data-a="${i}" class="${a.cls || ''}" ${a.off ? 'disabled' : ''}><span>${a.label}</span></button>`).join('')}</div>` : ''}</div>`;
   if (keep) el.querySelector('.body').scrollTop = keep;
   $('#shade').classList.remove('hidden');
@@ -72,6 +84,7 @@ export function initSheet(onAny) {
     onAny && onAny();
     const a = b.dataset.a;
     if (a === 'x') return closeSheet();
+    if (a.startsWith('h:')) { const f = onClose; onClose = null; if (f) f(); return hubGo && hubGo(a.slice(2)); }
     if (a.startsWith('p:')) { const f = sheetPick || pick; return f && f(a.slice(2)); }
     const act = acts[+a]; if (act && act.fn) act.fn();
   });

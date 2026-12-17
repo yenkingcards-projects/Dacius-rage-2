@@ -61,7 +61,7 @@ export function upgradesMenu(o = hooks) {
   const row = i => `<div class="ucard ${i === best ? 'claim' : ''} ${i.lock ? 'off' : ''}"><img src="${i.img}" width="52" height="52" alt=""><div><b>${i.name}</b> <span class="lvb">${i.lv}</span>${i.n > 1 ? ` <small>x${i.n}</small>` : ''}<br><small>${i === best ? '<b class="hl">Best pick.</b> ' : ''}${i.why}</small><br>${costHtml(i.c)}${i.bt ? ` <small>${icon('clock', 12)} ${time(i.bt)}</small>` : ''}</div>
     <div class="r"><button class="mini ${i.can ? 'main' : 'off'}" data-a="p:${i.act}">${i.lv === 'New' ? 'Build' : 'Upgrade'}</button></div></div>`;
   openSheet('Upgrades', `<div class="tabs">${Object.entries(TABS).map(([k, n]) => `<button data-a="p:tab:${k}" class="${tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>
-    <p class="sub">${nb} of ${builders()} builders free${nb ? '' : '. Finish one to start another'}</p>${now ? `<div class="list">${now}</div><p></p>` : ''}<div class="list">${list.map(row).join('') || '<p class="c">Everything here is as good as it gets for now.</p>'}</div>`, [], { wide: true, key: 'upgrades' + tab, pick });
+    <p class="sub">${nb} of ${builders()} builders free${nb ? '' : '. Finish one to start another'}</p>${now ? `<div class="list">${now}</div><p></p>` : ''}<div class="list">${list.map(row).join('') || '<p class="c">Everything here is as good as it gets for now.</p>'}</div>`, [], { wide: true, key: 'upgrades' + tab, pick, hub: 'shop:ups' });
 }
 function pick(v) {
   const i = v.indexOf(':'), a = v.slice(0, i), b = v.slice(i + 1), e = S.yard.find(e => e.id === +b), again = () => { persist(); upgradesMenu(); if (hooks.after) hooks.after(); };

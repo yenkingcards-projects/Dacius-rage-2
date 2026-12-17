@@ -17,7 +17,7 @@ Plain HTML + Canvas 2D + ES modules. No build step, no npm in the game. GitHub P
 - `js/art.js` all pixel art drawn in code (sprites, cards, icons). `js/audio.js` WebAudio sfx.
 - `js/view.js` camera, pan/zoom, ground and building drawing. `js/ui.js` HUD, sheets, toasts.
 - `js/siegesim.js` (rules, no DOM) and `js/siege.js` (screen): Hold the Line tower defense. Scene `td`, opts `{k}` or `{k, party}`.
-- `js/boons.js` siege data: `POSTS` (what each champion gives a turret they man), `PATHS` (the two final upgrades per turret), `BOONS` (pick 1 of 3 on odd waves). Effects live in `towerDef`/`cast`/`hurt` in `siegesim.js`.
+- `js/boons.js` siege data: `POSTS` (what each champion gives a turret they man), `PATHS` (the two final upgrades per turret), `PAIRS` (two kinds of turret within `PAIR_R` help each other), `SPOTS` (Hilltop and Power outlet pads), `BOONS` (pick 1 of 3, only every `BOON_EVERY` waves: cards are meant to be rare). Effects live in `towerDef`/`cast`/`hurt` in `siegesim.js`.
 - `js/tactics.js` (rules, no DOM) and `js/showdown.js` (screen): turn-based Showdowns. Scene `tac`, opts `{tile}` (lair) or `{skirm: n}`.
 - `js/champs.js` champion research and levels. `js/village.js` villagers, day and night.
 - `js/ducks.js` Missions, Daily, Duck shop. `js/npc.js` rival crews, war parties, garrison fights.
@@ -30,10 +30,15 @@ Plain HTML + Canvas 2D + ES modules. No build step, no npm in the game. GitHub P
 - `js/relics.js` relic data, sets, `relicFx` (adds up what is on display). `js/relicart.js` their pictures and rows.
 - `js/hunts.js` hunting grounds, odds and gear (no DOM). Timers and bags are `huntTick`/`emptyBag` in `save.js`.
 - `js/archery.js` (rules, no DOM, seeded) and `js/bow.js` (screen): archery. Scene `bow`, opts `{mode: 'cart'}`, `{mode: 'cart', party}` or `{mode: 'range'}`.
-- `js/quests.js` the Quests menu (Archery, Hunts, Relics).
+- `js/quests.js` the Adventure sheet (Archery, Hunts, Relics).
 - `js/yard.js`, `js/map.js`, `js/raid.js` the other scenes. `js/main.js` boot, loop, menu.
 
 ## Rules
+- **Menus are nested.** The Yard has World, Crew, Shop, Quests and a cog. Anything new goes inside one of them: add it to `HUBS` in `ui.js`, pass `hub: 'shop:ups'` to `openSheet`, handle it in `onBar` and its dot in `dotOf` (`yard.js`). Don't add corner buttons.
+- **Duck raids are an event:** the button and the flock outside the Yard only show while a raid is due (`S.nextRaid`).
+- A building's resource sign sits on the building, never floating above it.
+- **Where and which turret must matter** (siege): `TOWERS[].vs` matchups, road covered (`coverage`), pairs and special pads. `test/siege.mjs` plays a planner, a careless and an idle bot: the planner should win nearly always, the careless one should lose more as levels rise.
+- **Outpost defenses:** from outpost level 10 (`FORT` in `data.js`) you build turrets that stay, saved in `S.forts[hex]` as `{ i: pad, t, lv }`. Scene `td` with opts `{k, fort: 1}`. They start every fight there, can't be sold in a fight, and are lost with the land. Pads are saved by index, so never reorder a road's pads.
 - Family friendly: no swearing, nothing gory.
 - Call that hero "Wheresscuba", never "Kenny".
 - Everything original. Genre ideas are fine; no names, art, music, UI look or levels from other games.

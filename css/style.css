@@ -318,7 +318,7 @@ button.mini.off { filter: grayscale(.8); opacity: .6; }
 .ucard .r > button + button { display: block; margin: 7px 0 0 auto; }
 .queue .xpc { display: flex; flex-direction: column; align-items: center; padding: 3px 8px; } .queue .xpc em { position: static; white-space: nowrap; }
 /* very small phones: the bottom and side buttons shrink so none overlap */
-@media (max-height: 645px) { .rb.s { top: calc(98px + env(safe-area-inset-top, 0px) + var(--i) * 44px); height: 40px; } .rb.s > img, .rb.s > svg { height: 19px; width: auto; } }
+@media (max-height: 645px) { .rb.s:not(.menu) { top: calc(98px + env(safe-area-inset-top, 0px) + var(--i) * 44px); height: 40px; } .rb.s > img, .rb.s > svg { height: 19px; width: auto; } }
 @media (max-width: 350px) { .rb.raid, .rb.home { width: 86px; } .rb.duck, .rb.side { left: 100px; width: 60px; } .rb.crew { right: 98px; width: 60px; } }
 
 /* Holiday events: the Yard button, the merchant's menu, the lair */
@@ -333,3 +333,16 @@ button.mini.off { filter: grayscale(.8); opacity: .6; }
 .rooms .now { background: linear-gradient(#ffe27a, #e8902a); box-shadow: 0 0 0 3px #fff6c0; } .rooms .now small { color: var(--ink); } .rooms .done img { opacity: .5; }
 .candles { display: inline-flex; gap: 2px; margin-top: 4px; } .lairx { display: flex; align-items: center; gap: 10px; text-align: left; } .lairx > img { flex: 0 0 auto; border: 3px solid var(--ink); border-radius: 16px; background: radial-gradient(circle at 50% 40%, #8ab4dc, #2c4468); } .lairx > div { flex: 1; } .lairx b { font-size: 17px; } .lairx .ko { transform: rotate(90deg); }
 .cheer { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 14px; margin: 8px 0; padding: 6px 10px; border: 3px solid var(--ink); border-radius: 14px; background: linear-gradient(#e8473c, #b8241c); color: #fff; font-weight: 900; } .cheer small { flex: 1 0 100%; text-align: center; color: #ffe27a; font-weight: 900; } .cheer b { flex: 1 0 100%; text-align: center; color: #ffe27a; font-size: 13px; }
+
+/* ---- turret choices, outpost defenses ---- */
+#bbar button.pad { height: 104px; flex: 1 1 0; min-width: 0; max-width: 72px; } #bbar button.pad small { line-height: 1.1; } #bbar.td button.pad ~ button.x2 { height: 104px; }
+#bbar button.pad.good { background: linear-gradient(#7ad060, #3a9a2a); } #bbar .see { color: #ffe27a; } #bbar .see i { font-style: normal; color: #9af4ff; } #bbar .pad .cst { line-height: 1.1; font-size: 11px; }
+.panel .spot { color: #b06000; } .ucard.dim { opacity: .75; }
+.rep { display: flex; align-items: center; gap: 8px; margin: 3px 0; } .rep > div { flex: 1; } .rep small { color: #2a6a8a; font-weight: 700; } .rep > b { min-width: 36px; text-align: right; }
+
+/* ---- nested menus: a row of buttons on top of each sheet ---- */
+.hub { display: flex; gap: 5px; padding: 8px 10px 0; } .hub button { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 2px; border: 2.5px solid var(--ink); border-radius: 12px; background: linear-gradient(#8a6a4a, #5a4230); color: #fff; } .hub small { font-size: 11px; font-weight: 900; } .hub .on { background: linear-gradient(#7ad060, #3a9a2a); }
+.rb.s.menu { top: calc(94px + env(safe-area-inset-top, 0px)); width: 46px; height: 44px; } .rb.quest.ready { animation: duckglow 1.4s ease-in-out infinite; }
+.rb.duck.alert { left: 50%; margin-left: -58px; bottom: calc(118px + env(safe-area-inset-bottom, 0px)); width: 116px; height: 58px; font-size: 14px; text-shadow: none; }
+/* Smallest phones: keep the cog clear of the builders chip and the fight buttons on one row. */
+@media (max-width: 350px) { #h-bld { white-space: nowrap; font-size: 12px; } #bbar.td button.lo { min-width: 40px; padding: 2px 3px; } #bbar.td button.lo.go { flex: 2 1 60px; } #bbar.td button.nr { min-width: 34px; } }
