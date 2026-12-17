@@ -17,6 +17,7 @@ Plain HTML + Canvas 2D + ES modules. No build step, no npm in the game. GitHub P
 - `js/art.js` all pixel art drawn in code (sprites, cards, icons). `js/audio.js` WebAudio sfx.
 - `js/view.js` camera, pan/zoom, ground and building drawing. `js/ui.js` HUD, sheets, toasts.
 - `js/siegesim.js` (rules, no DOM) and `js/siege.js` (screen): Hold the Line tower defense. Scene `td`, opts `{k}` or `{k, party}`.
+- `js/boons.js` siege data: `POSTS` (what each champion gives a turret they man), `PATHS` (the two final upgrades per turret), `BOONS` (pick 1 of 3 on odd waves). Effects live in `towerDef`/`cast`/`hurt` in `siegesim.js`.
 - `js/tactics.js` (rules, no DOM) and `js/showdown.js` (screen): turn-based Showdowns. Scene `tac`, opts `{tile}` (lair) or `{skirm: n}`.
 - `js/champs.js` champion research and levels. `js/village.js` villagers, day and night.
 - `js/ducks.js` Missions, Daily, Duck shop. `js/npc.js` rival crews, war parties, garrison fights.
@@ -36,3 +37,6 @@ Plain HTML + Canvas 2D + ES modules. No build step, no npm in the game. GitHub P
 - Friend codes store a building by its position in `B` (`data.js`), so add new buildings at the END of `B`.
 - Speed is shared: read `S.speed`, change it with `nextSpeed()`.
 - Outpost numbers (`SKIP_NEED`, `POST_PAY`, `BARR`) and the surround bonus (`SURROUND`) live in `data.js`.
+- Siege champions: up to 3 (`TEAM`), each with their own power cooldown. They hold the road or man a turret (`post`). ALL IN fires every power for free. Any power near a boss that is winding up its honk stops it.
+- Siege saves: `tdTeam` (last team), `tdPlan[hex]` (winning build order, replayed by "Same build"), `tdAuto`.
+- `#bbar` is redrawn only when its `key` changes; live numbers are set in place by `hud()` so a redraw never eats a tap.

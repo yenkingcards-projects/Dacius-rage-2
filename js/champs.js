@@ -21,7 +21,7 @@ export function champsMenu(nav) {
       ${own ? `<div class="meter thin"><i style="width:${xp}%"></i></div>` : now ? `<div class="meter thin"><i style="width:${Math.min(100, (1 - (r.end - Date.now()) / 1000 / r.total) * 100)}%"></i></div>` : `<div>${costHtml(c.cost)}</div>`}</div><div class="r c">${right}</div></div>`;
   }).join('');
   const fin = champRush();
-  openSheet('Champions', `<p class="sub">Champions level up in Showdowns. Each level makes them 4% stronger in raids and sieges too.</p><div class="list">${rows}</div>`, [
+  openSheet('Champions', `<p class="sub">Champions level up in Showdowns and Hold the Line. Each level makes them 4% stronger everywhere.</p><div class="list">${rows}</div>`, [
     ...(r ? [{ label: fin ? `Finish now ${icon('gold')} ${fin}` : 'Finish (free)', cls: 'gold', fn: () => { if (!rushChamp()) return toast('Not enough Golden Ducks.'); for (const n of tick()) toast(n); joined(r.id); } }] : []),
     { label: `${icon('chess', 20)} Skirmish ${S.skirm}`, cls: r ? '' : 'main', fn: () => { closeSheet(); go('tac', { skirm: S.skirm }); } },
   ], { wide: true });
