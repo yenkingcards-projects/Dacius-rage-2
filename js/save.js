@@ -1,6 +1,8 @@
 // Save data (localStorage) and the Yard's clock: production, builds and training use real time,
 // so things keep going while the game is closed.
-import { B, U, RES_KEYS, BUILDERS, FREE_FINISH, DECO, GRID, UNIT_MAX, HEROES, CHAMPS, SKIP_NEED, BARR, skipCost, unitMul, cost, buildTime, researchCost, researchTime } from './data.js';
+import { B, U, RES_KEYS, BUILDERS, FREE_FINISH, DECO, GRID, UNIT_MAX, HEROES, CHAMPS, SKIP_NEED, BARR, skipCost, unitMul, cost, buildTime, researchCost, researchTime, boostsFor, siegeAmp, siegeData } from './data.js';
+import { relicFx, rollRelic, relicSlots, RELICS, RELIC_MAX } from './relics.js';
+import { GROUNDS, BAG, GEAR_PLUS, gearCost, rating, trip } from './hunts.js';
 import { makeWorld, landBonus, retakeRoll, hexDist, unkey } from './world.js';
 import { hash, rng } from './rng.js';
 
@@ -23,7 +25,7 @@ function fresh() {
     nextRaid: now + 4 * 60e3, nextRetake: now + 10 * 60e3, log: [],
     stats: { raids: 0, wins: 0, stars: 0, ducks: 0, defends: 0, cleared: 0, parties: 0, lairs: 0 }, levels: {}, research: null, layouts: [null, null, null],
     story: { ch: 0, seen: {} }, npc: null, name: '', friends: [], clan: null, daily: { n: 0, last: '', shield: 1, best: 0 }, builders: BUILDERS, trophies: {}, cos: { flag: 'red' }, haptics: true,
-    heroes: ['dacius'], champ: null, hlv: {}, garrison: {}, marches: [], posts: {}, barr: {}, tdWins: {}, tdTeam: [], tdPlan: {}, tdAuto: false, tdTip: 0, plans: [{ sq: [] }, { sq: [] }, { sq: [] }], planOn: -1, buyN: 1, speed: 1, skirm: 1, intro: false, tut: 0, decoDone: 1, sound: true, last: now,
+    heroes: ['dacius'], champ: null, hlv: {}, garrison: {}, marches: [], posts: {}, barr: {}, tdWins: {}, tdTeam: [], tdPlan: {}, tdAuto: false, tdTip: 0, plans: [{ sq: [] }, { sq: [] }, { sq: [] }], planOn: -1, buyN: 1, speed: 1, skirm: 1, intro: false, relics: {}, relicOn: [], relicNew: {}, hunts: {}, hgear: {}, hcoin: {}, huntN: 0, arch: { cart: 1, range: 1, next: 0, best: 0 }, tut: 0, decoDone: 1, sound: true, last: now,
   };
 }
 
@@ -89,7 +91,7 @@ export const limitOf = t => (B[t].limit || [])[hallLv() - 1] || 0;
 export function capOf() {
   let c = 800 + 700 * hallLv();
   for (const e of S.yard) if (e.t === 'shed') c += B.shed.cap(e.lv);
-  return c;
+  return Math.round(c * (1 + fx().cap));
 }
 export function roomOf() { let r = 16; for (const e of S.yard) if (e.t === 'bunk') r += B.bunk.room(e.lv); return r; }
 export function crewUsed(withQueue = true) {
@@ -103,6 +105,60 @@ export const builders = () => S.builders || BUILDERS;
 export const buildings = () => S.yard.filter(e => B[e.t].kind !== 'deco');
 export const bonus = () => landBonus(getWorld(), S.world.owned, lvOf('maptable') || 1, S.posts);
 
+// ---- relics: what the ones on display add up to (see relics.js) ----
+export const fx = () => relicFx(S.relics, S.relicOn);
+export const slots = () => relicSlots(hallLv());
+// A relic turns up: a new one, or a level for one you have. Past the top level it pays Golden Ducks instead.
+export function addRelic(id) {
+  const lv = S.relics[id] || 0;
+  if (lv >= RELIC_MAX) { S.gold += 3 * RELICS[id].rar; return { id, lv, gold: 3 * RELICS[id].rar }; }
+  S.relics[id] = lv + 1; if (!lv) S.relicNew[id] = 1;
+  if (!lv && S.relicOn.length < slots()) S.relicOn.push(id);
+  return { id, lv: lv + 1, fresh: !lv };
+}
+export const findRelic = (luck = 0) => addRelic(rollRelic(Math.random, S.relics, luck));
+// How much more a resource building makes: land, boosters in reach and relics.
+export function prodX(e, land = bonus().prod) { const f = fx(); return (1 + land + boostsFor(S.yard, e).prod) * (1 + f.prod + f[B[e.t].res]); }
+// Everything that helps turrets and crew in Hold the Line.
+export function siegeGear() { const f = fx(); return { ...f, dmg: (1 + f.dmg) * (1 + siegeAmp(lvOf('amp'))) - 1, rate: (1 + f.rate) * (1 + siegeData(lvOf('data'))) - 1 }; }
+
+// ---- hunting: champions with a ground go out by themselves ----
+export const gearLv = id => S.hgear[id] || 0;
+// A champion's extra health and damage from their own gear and your relics, in every mode.
+export const heroX = id => (1 + GEAR_PLUS * gearLv(id)) * (1 + fx().champ);
+export const huntRating = id => rating(heroLv(id), gearLv(id));
+const newBag = () => ({ n: 0, bad: 0, res: {}, xp: 0, gold: 0, relics: [] });
+export function setHunt(id, g) {
+  if (!hasHero(id) || !GROUNDS[g] || lvOf('lodge') < GROUNDS[g].lodge) return false;
+  const h = S.hunts[id]; S.hunts[id] = { g, t0: Date.now(), bag: h ? h.bag : newBag() }; return true;
+}
+export function stopHunt(id) { const h = S.hunts[id]; if (!h) return; if (h.bag.n) h.g = -1; else delete S.hunts[id]; }
+function huntTick(now, notes) {
+  const top = lvOf('lodge'), plus = fx().hunt;
+  for (const id in S.hunts) {
+    const h = S.hunts[id], G = GROUNDS[h.g]; if (!G) continue;
+    while (h.bag.n < BAG && now - h.t0 >= G.t * 1000) {
+      const o = trip(h.g, huntRating(id), Math.random, plus), b = h.bag; h.t0 += G.t * 1000; b.n++; if (!o.ok) b.bad++;
+      for (const k in o.got) b.res[k] = (b.res[k] || 0) + o.got[k];
+      b.xp += o.xp; b.gold += o.gold; S.huntN++;
+      if (o.relic || S.huntN === 1) b.relics.push(o.luck); // the first trip ever always finds one
+      S.hcoin[id] = (S.hcoin[id] || 0) + o.coins;
+      while (gearLv(id) < top && S.hcoin[id] >= gearCost(gearLv(id) + 1)) { S.hcoin[id] -= gearCost(gearLv(id) + 1); S.hgear[id] = gearLv(id) + 1; notes.push(`${HEROES[id].name} bought better gear: level ${S.hgear[id]}!`); }
+      if (b.n === BAG) notes.push(`${HEROES[id].name}'s hunting bag is full.`);
+    }
+    if (h.bag.n >= BAG) h.t0 = now;
+  }
+}
+// Empty a champion's bag. What doesn't fit in storage stays in it. Returns what you got.
+export function emptyBag(id) {
+  const h = S.hunts[id]; if (!h || !h.bag.n) return null;
+  const b = h.bag, got = gain(b.res), left = {}; for (const k in b.res) if (b.res[k] - (got[k] || 0) >= 1) left[k] = b.res[k] - got[k];
+  const out = { got, full: Object.keys(left).length > 0, xp: b.xp, gold: b.gold, relics: b.relics.map(l => findRelic(l)) };
+  S.gold += b.gold; h.bag = newBag(); if (out.full) { h.bag.res = left; h.bag.n = 1; }
+  if (h.g < 0 && !h.bag.n) delete S.hunts[id];
+  return out;
+}
+
 export function afford(c) { for (const k in c) if ((S.res[k] || 0) < c[k]) return false; return true; }
 export function pay(c) { for (const k in c) S.res[k] -= c[k]; }
 export function gain(c) {
@@ -115,13 +171,13 @@ export function startUpgrade(e) {
   const to = e.lv + 1, c = cost(e.t, to);
   if (to > B[e.t].max || (e.t !== 'hall' && to > hallLv()) || e.up || busy() >= builders() || !afford(c)) return false;
   pay(c);
-  const t = buildTime(e.t, to);
+  const t = Math.round(buildTime(e.t, to) * (1 - fx().build));
   if (t <= 0) e.lv = to; else e.up = { to, end: Date.now() + t * 1000, total: t };
   return true;
 }
 
 export function placeNew(t, x, y) {
-  const c = cost(t, 1), bt = buildTime(t, 1);
+  const c = cost(t, 1), bt = Math.round(buildTime(t, 1) * (1 - fx().build));
   if (countOf(t) >= limitOf(t) || !afford(c) || (bt > 0 && busy() >= builders())) return null;
   pay(c);
   const e = { id: newId(), t, lv: 1, x, y, buf: 0, last: Date.now() };
@@ -141,11 +197,13 @@ export const rushCost = e => { if (!e.up) return 0; const left = (e.up.end - Dat
 // ---- Gadget Garage: crew levels ----
 export const unitLv = u => S.levels[u] || 1;
 export const unitCap = () => Math.min(UNIT_MAX, 1 + lvOf('garage'));
+// The Data Center, a maxed Garage and relics all make research quicker.
+export const researchSecs = to => Math.max(1, Math.round(researchTime(to) * (1 - fx().research) * (1 - .04 * lvOf('data')) * (lvOf('garage') >= 10 ? .67 : 1)));
 export function startResearch(u) {
   const to = unitLv(u) + 1, c = researchCost(u, to);
   if (S.research || !lvOf('garage') || to > unitCap() || !afford(c)) return false;
   pay(c);
-  const t = researchTime(to);
+  const t = researchSecs(to);
   S.research = { u, to, end: Date.now() + t * 1000, total: t };
   return true;
 }
@@ -191,7 +249,7 @@ export function sendMarch(from, to, units) {
   if (!Object.keys(out).length) return false;
   if (from !== HOME && !armyRoom(S.garrison[from])) delete S.garrison[from];
   const now = Date.now();
-  S.marches.push({ id: 'm' + newId(), from, to, back: to === HOME, units: out, t0: now, eta: now + marchTime(from, to) * 1000 });
+  S.marches.push({ id: 'm' + newId(), from, to, back: to === HOME, units: out, t0: now, eta: now + marchTime(from, to) * 1000 * (1 - fx().march) });
   return true;
 }
 function marchTick(now, notes) {
@@ -236,7 +294,7 @@ export function canTrain(u, k) {
 }
 export function train(u, n = 1, k = null) {
   n = Math.min(n, canTrain(u, k)); if (n < 1) return 0;
-  const q = queueAt(k), step = U[u].time * 1000 / (k ? BARR.fast(barrLv(k)) : 1);
+  const q = queueAt(k), step = U[u].time * 1000 * (1 - fx().train) / (k ? BARR.fast(barrLv(k)) : 1);
   S.res.snacks -= U[u].cost * n;
   let end = Math.max(Date.now(), q.length ? q[q.length - 1].end : 0);
   for (let i = 0; i < n; i++) { end += step; q.push({ u, end }); }
@@ -253,7 +311,7 @@ export function tick(now = Date.now()) {
     const d = B[e.t];
     if (d.kind === 'prod' && !e.fresh) {
       const dt = Math.max(0, now - (e.last || now)) / 1000;
-      e.buf = Math.min(d.buf(e.lv), (e.buf || 0) + d.rate(e.lv) * (1 + b.prod) * dt);
+      e.buf = Math.min(d.buf(e.lv), (e.buf || 0) + d.rate(e.lv) * prodX(e, b.prod) * dt);
     }
     e.last = now;
   }
@@ -268,7 +326,7 @@ export function tick(now = Date.now()) {
     if (b.up && now >= b.up.end) { b.lv = b.up.to; delete b.up; notes.push(b.lv > 1 ? `Barracks are now level ${b.lv}` : 'Barracks are built. Train crew right at your outpost!'); }
     while (b.q.length && now >= b.q[0].end) { const g = S.garrison[k] || (S.garrison[k] = {}), q = b.q.shift(); g[q.u] = (g[q.u] || 0) + 1; }
   }
-  marchTick(now, notes);
+  marchTick(now, notes); huntTick(now, notes);
   if (npcTick) for (const n of npcTick(now)) notes.push(n);
   if (!npcTick && now >= S.nextRetake) {
     S.nextRetake = now + 10 * 60e3;

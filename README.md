@@ -5,7 +5,14 @@ Build your Yard, train a crew, raid duck camps, and conquer the hex world map (t
 
 Play: https://dacius-rage-2.vercel.app/
 
-## What's new in v0.5: plans, posts and speed
+## What's new in v0.7: relics, hunts and archery
+- **Level 10:** every building (and crew research) now goes up to level 10, each with its own look.
+- **Boost buildings:** the **Soda Fountain** mends what's near it, the **Amp Stack** makes nearby turrets hit harder, and the **Data Center** makes them fire faster and speeds up research. Tap one to see its reach. Knock one over in a raid and its boost stops. Your best Amp Stack and Data Center also help in Hold the Line.
+- **Relics:** 20 to find, in 4 sets (The Band, Cookout, Night Shift, Road Trip). Find copies to level them up to 5. Show them off in up to 7 spots; 3 from one set gives a bonus. They come from lairs, every 5th Hold the Line level, hunts and archery.
+- **Hunting Lodge:** send champions to 6 hunting grounds. They hunt on their own, even while the game is closed, bring back loot, relics and XP, and buy themselves better gear.
+- **Archery:** a first-person bow. **Cart Ambush:** lean out of the bushes, knock the loot off moving duck carts and hide when a guard throws bread. **Duck Pond Open:** eight arrows, a sliding target and wind. Supply carts on the World map can be shot too.
+
+## What's in v0.5: plans, posts and speed
 - **Upgrade manager:** one button lists everything you can improve, with a best pick and one-tap upgrades.
 - **Outposts:** win a Hold the Line level on 4 outposts and you can pay to skip that level on the others. Every 5th level has a boss wave with double rewards. Build **barracks** on an outpost to train crew there.
 - **Surround:** the more of your hexes touch a target, the stronger your crew fights there, from x1.15 up to x2. Lairs give your Showdown team extra Power and health instead.
@@ -84,3 +91,10 @@ node test/siege.mjs
 node test/tactics.mjs
 ```
 Bots play Hold the Line and Showdowns to check the difficulty curve.
+
+```
+node test/economy.mjs
+node test/boosts.mjs
+node test/archery.mjs
+```
+Check costs and storage up to level 10, boosters, relics and hunts, and both archery modes.

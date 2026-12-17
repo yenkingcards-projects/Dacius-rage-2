@@ -1,6 +1,6 @@
 // The battle screen: raids on duck camps, and duck raids on your Yard.
 import { B, U, UNIT_ORDER, HEROES, HERO_ORDER, CHAMPS, POWER_CD, GRID, RES_KEYS, RES } from './data.js';
-import { S, persist, lvOf, hallLv, gain, bonus, isDeco, hasHero, heroLv, getWorld, nextSpeed } from './save.js';
+import { S, persist, lvOf, hallLv, gain, bonus, isDeco, hasHero, heroLv, heroX, fx as relics, findRelic, getWorld, nextSpeed } from './save.js';
 import { planSheet, planName, squadsFor, squadSize, faces } from './plans.js';
 import { Battle, DT, duckWaves, partyWaves, campGuards } from './battle.js';
 import { beat, claimed, groupById, RIVALS } from './npc.js';
@@ -13,6 +13,7 @@ import { lootTotal } from './camp.js';
 import { key, surround } from './world.js';
 import { hash } from './rng.js';
 import { tutNote, tutOn } from './tut.js';
+import { relicRow } from './relicart.js';
 
 const SCOUT = 30;
 let bt = null, ctx = null, sel = null, acc = 0, speed = 1, holding = null, go = null, done = false;
@@ -60,20 +61,20 @@ function start(hero) {
   if (ctx.mode === 'defend') {
     const layout = S.yard.filter(e => !e.fresh && !isDeco(e)).map(e => ({ t: e.t, lv: e.lv, x: e.x, y: e.y }));
     const land = bonus().land, seed = hash(S.world.seed, Date.now() / 1000 | 0);
-    bt = new Battle({ layout, mode: 'defend', waves: duckWaves(hallLv(), land, seed), duckMul: 1 + .12 * (hallLv() - 1) + land * .01, seed, limit: 120 });
+    bt = new Battle({ layout, mode: 'defend', waves: duckWaves(hallLv(), land, seed), duckMul: 1 + .12 * (hallLv() - 1) + land * .01, seed, limit: 120, gear: relics() });
     if (ctx.skip) bt.finish(); else { sfx('alarm'); banner('Ducks incoming!'); }
   } else if (ctx.friendly) {
     // practice raid on a friend's Yard: no loot, no crew lost
     const layout = ctx.friendly.layout.map(e => ({ ...e, loot: B[e.t].kind === 'core' || B[e.t].kind === 'store' || B[e.t].kind === 'prod' ? { planks: 1, bolts: 1, snacks: 1 } : null }));
     pot = { planks: 0, bolts: 0, snacks: 0 };
-    bt = new Battle({ layout, army: { ...S.crew }, hero, lawn: lvOf('lawn') || 1, levels: S.levels, heroLv: heroLv(hero), mode: 'raid', seed: hash(7, Date.now() / 1000 | 0), defendAll: 1 });
+    bt = new Battle({ layout, army: { ...S.crew }, hero, lawn: lvOf('lawn') || 1, levels: S.levels, heroLv: heroLv(hero), heroX: heroX(hero), mode: 'raid', seed: hash(7, Date.now() / 1000 | 0), defendAll: 1 });
     sel = UNIT_ORDER.find(k => bt.army[k] > 0) || 'hero';
     scout = SCOUT; maskTiles = [];
     for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) if (bt.mask[j * GRID + i]) maskTiles.push([i, j]);
   } else if (ctx.group) {
     const gp = ctx.group, seed = hash(gp.id, gp.t0 / 1000 | 0);
     pot = groupReward(gp);
-    bt = new Battle({ layout: [], army: { ...S.crew }, hero, lawn: lvOf('lawn') || 1, levels: S.levels, heroLv: heroLv(hero), mode: 'field', waves: partyWaves(gp.power, seed), duckMul: 1 + .1 * (hallLv() - 1), seed, limit: 120 });
+    bt = new Battle({ layout: [], army: { ...S.crew }, hero, lawn: lvOf('lawn') || 1, levels: S.levels, heroLv: heroLv(hero), heroX: heroX(hero), mode: 'field', crewMul: 1 + relics().crew, waves: partyWaves(gp.power, seed), duckMul: 1 + .1 * (hallLv() - 1), seed, limit: 120 });
     sel = UNIT_ORDER.find(k => bt.army[k] > 0) || 'hero';
     scout = 10; maskTiles = [];
     for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) if (bt.mask[j * GRID + i]) maskTiles.push([i, j]);
@@ -81,7 +82,7 @@ function start(hero) {
   } else {
     const t = ctx.tile, layout = campFor(t);
     pot = lootTotal(layout);
-    bt = new Battle({ layout, army: { ...S.crew }, hero, lawn: lvOf('lawn') || 1, levels: S.levels, heroLv: heroLv(hero), mode: 'raid', seed: hash(t.seed, Date.now() / 1000 | 0), crewMul: surrounded().mul,
+    bt = new Battle({ layout, army: { ...S.crew }, hero, lawn: lvOf('lawn') || 1, levels: S.levels, heroLv: heroLv(hero), heroX: heroX(hero), mode: 'raid', seed: hash(t.seed, Date.now() / 1000 | 0), crewMul: surrounded().mul * (1 + relics().crew),
       guards: campGuards(t.L, layout, t.seed), duckMul: 1 + .12 * (t.L - 1) + (t.type === 'lair' ? .02 * t.L : 0) });
     sel = UNIT_ORDER.find(k => bt.army[k] > 0) || 'hero';
     scout = SCOUT; tutNote('raidstart');
@@ -269,7 +270,7 @@ function results() {
     S.stats.raids++; S.stats.stars += stars; S.stats.ducks += bt.kills;
     if (win) {
       beat(gp.id); S.stats.parties = (S.stats.parties || 0) + 1;
-      const rw = groupReward(gp), m = stars === 3 ? 1 : .75; for (const k in rw) rw[k] = Math.round(rw[k] * m);
+      const rw = groupReward(gp), m = stars === 3 ? 1 : .75; for (const k in rw) rw[k] = Math.round(rw[k] * m * (1 + relics().loot));
       gotLoot = gain(rw); gold = stars === 3 ? 1 : 0; S.gold += gold;
       extra = `<p class="hl c">${gp.loot ? 'Cart captured! The supplies are yours.' : 'They turned tail and ran home!'}</p>`;
     } else extra = `<p class="sub c">They pushed through and keep marching. You can try again before they arrive.</p>`;
@@ -277,7 +278,7 @@ function results() {
     extra += `<p class="sub c">${lost ? 'Crew bonked: ' + lost + '.' : 'Everyone made it home.'}</p>`;
   } else if (raidMode) {
     for (const k in bt.lost) S.crew[k] = Math.max(0, (S.crew[k] || 0) - bt.lost[k]);
-    const loot = {}; for (const k of RES_KEYS) loot[k] = Math.floor(bt.loot[k]);
+    const loot = {}; for (const k of RES_KEYS) loot[k] = Math.floor(bt.loot[k] * (1 + relics().loot));
     gotLoot = gain(loot);
     S.stats.raids++; S.stats.stars += stars;
     if (RES_KEYS.some(k => (gotLoot[k] || 0) < loot[k])) extra += `<p class="sub c">Some loot did not fit. Upgrade a Storage Shed or your Rage Hall.</p>`;
@@ -300,7 +301,7 @@ function results() {
     S.stats.defends++; S.stats.ducks += bt.kills;
     gotLoot = gain(reward);
     win = !stars;
-    if (win) { gold = 1; S.gold += 1; extra += `<p class="hl c">Your Yard held! Golden Duck for keeping them out.</p>`; }
+    if (win) { gold = 1; S.gold += 1; extra += `<p class="hl c">Your Yard held! Golden Duck for keeping them out.</p>`; if (Math.random() < .2) extra += relicRow(findRelic(.1)); }
     else {
       const took = {}; for (const k of RES_KEYS) { took[k] = Math.floor(S.res[k] * .06 * stars); S.res[k] -= took[k]; }
       extra += `<p class="sub c">They waddled off with ${RES_KEYS.map(k => `${icon(k)} ${fmt(took[k])}`).join(' ')}. Everything gets fixed for free.</p>`;

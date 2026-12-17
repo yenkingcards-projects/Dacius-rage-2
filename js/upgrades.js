@@ -1,6 +1,6 @@
 // The upgrade manager: everything you could build or upgrade right now, best pick first, one tap each.
-import { B, U, UNIT_ORDER, UNIT_MAX, SHOP_TABS, RES, cost, buildTime, researchCost, researchTime, skipCost, unitMul } from './data.js';
-import { S, persist, hallLv, lvOf, countOf, limitOf, capOf, busy, builders, afford, startUpgrade, rush, rushCost, isDeco, getWorld, unitLv, unitCap, startResearch, canSkip, skipPost, postLv, HOME } from './save.js';
+import { B, U, UNIT_ORDER, UNIT_MAX, SHOP_TABS, RES, cost, buildTime, researchCost, skipCost, unitMul } from './data.js';
+import { S, persist, hallLv, lvOf, countOf, limitOf, capOf, busy, builders, afford, startUpgrade, rush, rushCost, isDeco, getWorld, unitLv, unitCap, startResearch, researchSecs, fx, canSkip, skipPost, postLv, HOME } from './save.js';
 import { openSheet, closeSheet, toast, costHtml, time } from './ui.js';
 import { icon, buildingCard, unitCard, iconCanvas } from './art.js';
 import { sfx } from './audio.js';
@@ -8,7 +8,7 @@ import { tutNote } from './tut.js';
 import { TERRAIN } from './world.js';
 
 let tab = 'all', hooks = {};
-const TABS = { all: 'All', res: 'Resources', army: 'Army', def: 'Defense' };
+const TABS = { all: 'All', res: 'Resources', army: 'Army', def: 'Defense', boost: 'Boosts' };
 const groupOf = t => t === 'hall' ? 'all' : Object.keys(SHOP_TABS).find(k => SHOP_TABS[k].list.includes(t));
 const fits = c => Object.values(c).every(v => v <= capOf());
 // Why this one matters, and how much (higher = sooner).
@@ -22,6 +22,8 @@ function advice(e) {
   if (e.t === 'garage') return [58 + behind * 8, 'Raises the crew level cap'];
   if (e.t === 'bunk') return [56 + behind * 8, 'Room for more crew'];
   if (d.kind === 'def') return [50 + behind * 8, 'Also makes this turret stronger in Hold the Line'];
+  if (e.t === 'lodge') return [60 + behind * 8, 'Better hunting gear and new grounds'];
+  if (d.kind === 'boost') return [54 + behind * 8, d.boost.prod ? 'Resource buildings near it make more' : 'Turrets near it get stronger, and Hold the Line too'];
   if (e.t === 'fence') return [30 + behind * 5, 'Holds raiders up for longer'];
   return [48 + behind * 8, e.t === 'shed' ? 'Holds more of everything' : 'Better land bonuses'];
 }
@@ -30,18 +32,18 @@ function items() {
   for (const e of S.yard) {
     if (isDeco(e) || e.up || e.fresh || e.lv >= B[e.t].max) continue;
     const key = e.t + e.lv; if (seen.has(key)) { out.find(o => o.key === key).n++; continue; } seen.add(key);
-    const to = e.lv + 1, c = cost(e.t, to), bt = buildTime(e.t, to), lock = e.t !== 'hall' && to > h, [score, why] = advice(e), can = afford(c) && !lock && (free || !bt);
+    const to = e.lv + 1, c = cost(e.t, to), bt = buildTime(e.t, to) * (1 - fx().build), lock = e.t !== 'hall' && to > h, [score, why] = advice(e), can = afford(c) && !lock && (free || !bt);
     out.push({ key, g: groupOf(e.t), n: 1, score: score + (can ? 200 : lock ? -200 : 0), can, lock, why: lock ? `Needs Rage Hall ${to}` : why, img: buildingCard(e.t, to, 52), name: B[e.t].name, lv: `${e.lv} → ${to}`, c, bt, act: 'up:' + e.id });
   }
   for (const t of Object.values(SHOP_TABS).flatMap(s => s.list)) {
     const left = limitOf(t) - countOf(t); if (left < 1) continue;
-    const c = cost(t, 1), bt = buildTime(t, 1), can = afford(c) && (free || !bt);
+    const c = cost(t, 1), bt = buildTime(t, 1) * (1 - fx().build), can = afford(c) && (free || !bt);
     out.push({ key: 'new' + t, g: groupOf(t), n: left, score: (t === 'fence' ? 35 : 72) + (can ? 200 : 0), can, why: `You can build ${left} more`, img: buildingCard(t, 1, 52), name: B[t].name, lv: 'New', c, bt, act: 'new:' + t });
   }
   if (lvOf('garage') && !S.research) for (const u of UNIT_ORDER) {
     const to = unitLv(u) + 1; if (lvOf('lawn') < U[u].lawn || to > unitCap() || to > UNIT_MAX) continue;
     const c = researchCost(u, to), can = afford(c);
-    out.push({ key: 'u' + u, g: 'army', n: 1, score: 52 + Math.min(10, S.crew[u] || 0) + (can ? 200 : 0), can, why: `+${Math.round((unitMul(to) / unitMul(to - 1) - 1) * 100)}% health and damage`, img: unitCard(u, 48), name: U[u].name, lv: `${to - 1} → ${to}`, c, bt: researchTime(to), act: 'unit:' + u });
+    out.push({ key: 'u' + u, g: 'army', n: 1, score: 52 + Math.min(10, S.crew[u] || 0) + (can ? 200 : 0), can, why: `+${Math.round((unitMul(to) / unitMul(to - 1) - 1) * 100)}% health and damage`, img: unitCard(u, 48), name: U[u].name, lv: `${to - 1} → ${to}`, c, bt: researchSecs(to), act: 'unit:' + u });
   }
   // outposts you have already proven you can hold
   for (const k in S.world.owned) if (k !== HOME && canSkip(k)) {

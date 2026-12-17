@@ -262,8 +262,8 @@ function groupInfo(p) {
   const left = time((p.eta - Date.now()) / 1000), W = getWorld(), t = W.get(p.to);
   const target = cart ? 'Rolling between two of their forts.' : onMe ? (t.type === 'home' ? '<b>Heading for your Yard!</b>' : '<b>Heading for your land!</b> Strength there: ' + holdPower(p.to) + '. If it is stronger than they are, the hex holds.') : 'Heading for a duck camp. Anything it hits stays flattened for 10 minutes.';
   const body = `<p><b>Strength ${p.power}</b> · arrives in ${left}</p><p>${target}</p>
-    <p class="sub">${cart ? 'Ambush it to grab the supplies.' : 'Intercept it in the open field. Beat every one of them for 2 ducks.'} Reward: ${costHtml(groupReward(p), { planks: 1e9, bolts: 1e9, snacks: 1e9 })}</p>`;
-  openSheet(cart ? who + ' supply cart' : who, body, [...(onMe ? [{ label: `${icon('tower', 20)} Hold the Line`, cls: 'main', fn: () => { closeSheet(); go('td', { party: p.id, k: p.to }); } }] : []), { label: `${icon('raid', 20)} ${cart ? 'Ambush' : 'Intercept'}`, cls: onMe ? '' : 'main', fn: () => { closeSheet(); go('raid', { field: { id: p.id } }); } }]);
+    <p class="sub">${cart ? 'Ambush it with your bow or your crew to grab the supplies.' : 'Intercept it in the open field. Beat every one of them for 2 ducks.'} Reward: ${costHtml(groupReward(p), { planks: 1e9, bolts: 1e9, snacks: 1e9 })}</p>`;
+  openSheet(cart ? who + ' supply cart' : who, body, [...(onMe ? [{ label: `${icon('tower', 20)} Hold the Line`, cls: 'main', fn: () => { closeSheet(); go('td', { party: p.id, k: p.to }); } }] : []), { label: `${icon('raid', 20)} ${cart ? 'Send crew' : 'Intercept'}`, cls: onMe || cart ? '' : 'main', fn: () => { closeSheet(); go('raid', { field: { id: p.id } }); } }, ...(cart ? [{ label: `${icon('bow', 22)} Shoot it`, cls: 'main', fn: () => { closeSheet(); go('bow', { mode: 'cart', party: p.id }); } }] : [])]);
 }
 export function groupReward(p) { const v = p.loot || Math.round(25 * Math.pow(p.power, 1.2)); return { planks: v, bolts: Math.round(v * .8), snacks: v }; }
 

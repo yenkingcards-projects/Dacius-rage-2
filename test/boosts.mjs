@@ -1,0 +1,25 @@
+// Boosters and relics do what they say, in both sims. Run: node test/boosts.mjs
+import { B, boostsFor } from '../js/data.js';
+import { Battle, duckWaves } from '../js/battle.js';
+import { Siege } from '../js/siegesim.js';
+import { relicFx, rollRelic, relicDesc, RELICS, RELIC_ORDER, RELIC_MAX, relicSlots } from '../js/relics.js';
+import { GROUNDS, trip, odds, rating, GEAR_MAX } from '../js/hunts.js';
+import { rng } from '../js/rng.js';
+const ok = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1; } };
+const g = { t: 'gerald', lv: 5, x: 6, y: 6 }, far = { t: 'gerald', lv: 5, x: 20, y: 20 }, amp = { t: 'amp', lv: 10, x: 8, y: 6 }, dc = { t: 'data', lv: 4, x: 6, y: 9 }, hall = { t: 'hall', lv: 5, x: 11, y: 11 }, f = { t: 'fountain', lv: 5, x: 4, y: 6 };
+ok(Math.abs(boostsFor([amp, dc], g).dmg - .5) < 1e-9 && boostsFor([amp], far).dmg === 0, 'reach');
+ok(boostsFor([amp, { ...amp, lv: 2 }], g).dmg === boostsFor([amp], g).dmg, 'no stacking');
+const b = new Battle({ layout: [g, far, amp, dc, hall, f], mode: 'defend' }), t = b.bs[0];
+ok(Math.abs(t.def.dmg / t.base.dmg - 1.5) < 1e-9 && t.def.rate < t.base.rate, 'battle boost'); ok(b.bs[1].def.dmg === b.bs[1].base.dmg, 'far turret plain');
+b.hit(b.bs[2], 1e9); b.lists(); ok(t.def.dmg === t.base.dmg, 'boost ends when the Amp Stack falls');
+const def = (boost, gear) => { let s = 0; for (let seed = 1; seed < 9; seed++) { const x = new Battle({ layout: [g, { ...g, x: 14 }, { ...g, x: 6, y: 14 }, hall, ...(boost ? [amp, dc, f] : [])], mode: 'defend', waves: duckWaves(8, 30, seed), duckMul: 1.8, seed, limit: 120, gear }); x.finish(); s += x.kills; } return s; };
+const full = relicFx(Object.fromEntries(RELIC_ORDER.map(k => [k, 5])), ['fuzz', 'delay', 'wah', 'vinyl', 'pepper']);
+const r0 = def(), r1 = def(true), r2 = def(true, full); console.log(`ducks bonked: plain ${r0}, boosters ${r1}, boosters + relics ${r2}`); ok(r1 > r0 && r2 >= r1, 'boosters help');
+ok(Math.abs(full.dmg - .4) < 1e-9, 'set bonus counted'); ok(relicFx({}, ['fuzz']).dmg === 0, 'must own it');
+const s = new Siege({ level: 3, seed: 5, gear: full }), p = new Siege({ level: 3, seed: 5 }); s.build(0, 'gerald'); p.build(0, 'gerald');
+console.log(`siege turret damage a second: ${(p.pads[0].b.def.dmg / p.pads[0].b.def.rate).toFixed(0)} -> ${(s.pads[0].b.def.dmg / s.pads[0].b.def.rate).toFixed(0)}`); ok(s.pads[0].b.def.dmg > p.pads[0].b.def.dmg, 'siege gear');
+for (const id of RELIC_ORDER) { ok(!/NaN|undefined/.test(relicDesc(id, 5)), id); } ok(relicSlots(1) === 3 && relicSlots(10) === 7, 'slots');
+const r = rng(9), c = {}; for (let i = 0; i < 20000; i++) { const k = RELICS[rollRelic(r)].rar; c[k] = (c[k] || 0) + 1; } console.log('relic rarity per 20000', c);
+GROUNDS.forEach((G, i) => console.log(`${G.name}: fair hunter ${(odds(i, G.need) * 100).toFixed(0)}%, beginner ${(odds(i, 1) * 100).toFixed(0)}%, best gear ${(odds(i, rating(10, GEAR_MAX)) * 100).toFixed(0)}% · ${(G.pay * G.res.length / G.t * 60).toFixed(0)} resources a minute`));
+const tr = trip(5, 30, rng(3)); ok(tr.got.planks > 0, 'trip');
+console.log(process.exitCode ? 'problems' : 'all good');

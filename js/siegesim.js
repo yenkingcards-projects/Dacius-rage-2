@@ -70,12 +70,14 @@ export function makeWave(level, n, seed) {
 }
 
 export class Siege {
-  // o: { level, seed, hall, yard: { turret: level }, team: [{ id, lv }], lawn, garrison, levels, plan }
+  // o: { level, seed, hall, yard: { turret: level }, team: [{ id, lv, x }], lawn, garrison, levels, plan, gear }
+  // gear: relic sums plus your best Amp Stack and Data Center. x: a champion's own gear and relics.
   constructor(o) {
     Object.assign(this, { level: 1, seed: 1, hall: 1, yard: {}, levels: {}, lawn: 1, team: [{ id: 'dacius', lv: 1 }], plan: null, auto: false }, o);
+    this.gear = { dmg: 0, rate: 0, range: 0, burn: 0, chill: 0, crew: 0, coins: 0, flag: 0, ...this.gear };
     this.r = rng(this.seed + 7); this.road = makeRoad(this.seed); this.t = 0;
     this.pads = this.road.pads.map((p, i) => ({ ...p, i, b: null }));
-    this.coins = 160 + this.hall * 10 + this.level * 12; this.lives = this.maxLives = FLAG; this.wave = 0; this.waves = waveCount(this.level);
+    this.coins = 160 + this.hall * 10 + this.level * 12 + this.gear.coins; this.lives = this.maxLives = FLAG + this.gear.flag; this.wave = 0; this.waves = waveCount(this.level);
     this.queue = []; this.gap = 0; this.rest = 0; this.started = false;
     this.ducks = []; this.crew = []; this.fx = []; this.sounds = []; this.ev = []; this.kills = 0; this.lost = {}; this.over = false; this.win = false;
     this.mul = 1 + .085 * (this.level - 1) + .017 * Math.max(0, this.level - 5) ** 1.5; this.buff = 0;
@@ -91,14 +93,14 @@ export class Siege {
   champ(id) { return this.heroes.find(h => h.hid === id); }
   mkCrew(type, d, off, champ) {
     const hero = type === 'hero', u = hero ? { ...HERO_STATS, range: Math.max(1, HEROES[champ.id].range) } : U[type];
-    const m = hero ? (1 + .08 * (this.lawn - 1)) * heroMul(champ.lv) : (1 + .06 * (this.lawn - 1)) * unitMul(this.levels[type]) * 1.6; // dug in
+    const m = hero ? (1 + .08 * (this.lawn - 1)) * heroMul(champ.lv) * (champ.x || 1) : (1 + .06 * (this.lawn - 1)) * unitMul(this.levels[type]) * 1.6 * (1 + this.gear.crew); // dug in
     const [x, y, dx, dy] = at(this.road, d), px = x - dy * off, py = y + dx * off;
     return { type, side: 'crew', hero, hid: hero ? champ.id : '', lv: hero ? champ.lv : 1, x: px, y: py, hx: px, hy: py, hp: u.hp * m, max: u.hp * m, dmg: u.dmg * m, heal: (u.heal || 0) * m, rate: u.rate, range: u.range, splash: u.splash || 0, spd: u.spd, fly: !!u.fly, cd: 0, ox: this.r() - .5, walk: 0, hit: 0, dead: false, down: 0, shield: 0, pcd: 0, post: null, to: null, dealt: 0 };
   }
   // ---- turrets ----
   towerDef(b) {
     const D = B[b.t].def, T = TOWERS[b.t], up = 1 + .08 * ((this.yard[b.t] || 1) - 1), P = b.path, who = b.man && b.man.hid;
-    const d = { ...D, dmg: D.dmg(1) * T.dmg * (1 + .75 * (b.tl - 1)) * up * (1 + .2 * this.has('dmg')) * (1 + .45 * this.has('t_' + b.t)), range: D.range * T.range * (1 + .08 * (b.tl - 1)) * (1 + .12 * this.has('range')), rate: D.rate / (1 + .15 * this.has('fast')) };
+    const d = { ...D, dmg: D.dmg(1) * T.dmg * (1 + .75 * (b.tl - 1)) * up * (1 + .2 * this.has('dmg')) * (1 + .45 * this.has('t_' + b.t)) * (1 + this.gear.dmg), range: D.range * T.range * (1 + this.gear.range) * (1 + .08 * (b.tl - 1)) * (1 + .12 * this.has('range')), rate: D.rate / (1 + .15 * this.has('fast')) / (1 + this.gear.rate) };
     if (P === 'squad') d.rate /= 2; if (P === 'golden') d.dmg *= 1.5; if (P === 'puddle') d.splash = 1.7; if (P === 'arena') { d.range *= 1.4; d.splash *= 1.4; }
     if (P === 'finale') { d.splash *= 1.6; d.dmg *= 1.3; } if (P === 'ground') d.ground = 1;
     if (who === 'dacius') d.rate /= 1.6; if (who === 'wheresscuba') d.range *= 1.4; if (who === 'barnold') d.dmg *= 1.8;
@@ -216,11 +218,11 @@ export class Siege {
   }
   // What is in the next wave: { type: count }
   next() { const o = {}; if (this.wave < this.waves) for (const t of makeWave(this.level, this.wave, this.seed)) o[t] = (o[t] || 0) + 1; return o; }
-  get stars() { return !this.win ? 0 : this.lives >= FLAG ? 3 : this.lives >= FLAG * .5 ? 2 : 1; }
+  get stars() { return !this.win ? 0 : this.lives >= this.maxLives ? 3 : this.lives >= this.maxLives * .5 ? 2 : 1; }
   spawn(kind) {
     const gold = kind === 'gold', boss = kind === 'boss', type = gold ? 'waddler' : boss ? this.level >= 10 ? 'knight' : 'honker' : kind, hpm = this.mul * (gold ? 4 : boss ? type === 'knight' ? 5 : 8 : 1);
     const d = DUCKS[type], off = (this.r() - .5) * 1.1;
-    this.ducks.push({ type, side: 'duck', d: 0, off, x: 0, y: 0, boss, gold, hp: d.hp * hpm, max: d.hp * hpm, dmg: (boss ? 2 : 1) * d.dmg * (1 + .1 * (this.level - 1)), rate: d.rate, range: d.range, spd: d.spd * (boss ? .45 : gold ? .95 : .62), fly: !!d.fly, armor: d.armor || 0, cd: 0, slow: 0, glue: 0, mark: 0, weak: 0, stun: 0, honk: 7, tele: 0, foe: null, ox: this.r() - .5, walk: 0, hit: 0, dead: false });
+    this.ducks.push({ type, side: 'duck', d: 0, off, x: 0, y: 0, boss, gold, hp: d.hp * hpm, max: d.hp * hpm, dmg: (boss ? 2 : 1) * d.dmg * (1 + .1 * (this.level - 1)), rate: d.rate, range: d.range, spd: d.spd * (boss ? .45 : gold ? .95 : .62), fly: !!d.fly, armor: d.armor || 0, cd: 0, slow: 0, glue: 0, mark: 0, weak: 0, burn: 0, burnD: 0, stun: 0, honk: 7, tele: 0, foe: null, ox: this.r() - .5, walk: 0, hit: 0, dead: false });
     this.place(this.ducks[this.ducks.length - 1]); if (gold) this.ev.push({ k: 'gold' });
   }
   place(u) { const [x, y, dx, dy] = at(this.road, u.d); u.x = x - dy * u.off; u.y = y + dx * u.off; }
@@ -229,6 +231,7 @@ export class Siege {
   duck(u) {
     if (u.dead) { u.hit -= DT; return; }
     if (u.hit > 0) u.hit -= DT; if (u.cd > 0) u.cd -= DT; if (u.slow > 0) u.slow -= DT; if (u.glue > 0) u.glue -= DT; if (u.mark > 0) u.mark -= DT; if (u.weak > 0) u.weak -= DT;
+    if (u.burn > 0) { u.burn -= DT; u.hp -= u.burnD * DT; if (u.hp <= 0) { u.hp = .01; return this.hurt(u, 99); } }
     if (u.stun > 0) { u.stun -= DT; return; }
     if (u.boss) { // a big honk jams the turrets around it, unless a champion power stops it
       if (u.tele > 0) {
@@ -286,11 +289,14 @@ export class Siege {
     let hits = [f];
     if (D.splash) hits = this.ducks.filter(u => can(u) && Math.hypot(u.x - f.x, u.y - f.y) < D.splash);
     else if (b.path === 'prism') for (const u of this.ducks.filter(u => u !== f && can(u) && Math.hypot(u.x - f.x, u.y - f.y) < 4).slice(0, 2)) { hits.push(u); show(u); }
+    const ice = this.gear.chill && b.shots % 8 === 0 ? this.gear.chill : 0;
     const daze = b.man && b.man.hid === 'twobeard' && b.shots % 4 === 0;
     for (const u of hits) {
       const big = DUCKS[u.type].big;
       if (D.slow) { u.slow = D.slowT; if (b.path === 'glue') u.glue = D.slowT; }
       if (D.stun && !big) u.stun = Math.max(u.stun, D.stun * .6); if (daze && !u.boss) u.stun = Math.max(u.stun, .9);
+      if (ice) u.stun = Math.max(u.stun, u.boss ? ice * .3 : ice);
+      if (this.gear.burn) { u.burnD = Math.max(u.burn > 0 ? u.burnD : 0, D.dmg * this.gear.burn / 2); u.burn = 2; }
       if (b.path === 'bass' && !big) { u.d = Math.max(0, u.d - .7); this.place(u); }
       this.hurt(u, D.dmg * (big && b.path === 'big' ? 2.2 : 1), b);
     }

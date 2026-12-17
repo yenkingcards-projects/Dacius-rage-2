@@ -1,10 +1,10 @@
 // Hold the Line: the tower defense screen. Defend land you hold, either against a war party that is
 // marching on it or for practice: every win raises the outpost a level (more income, more room, harder next time).
 import { B, RES_KEYS, HEROES, HERO_ORDER, DUCKS, DUCK_ORDER, SKIP_NEED, POST_PAY, skipCost } from './data.js';
-import { S, persist, hallLv, lvOf, gain, getWorld, hasHero, heroLv, postLv, armyPower, nextSpeed, canSkip, skipPost, skipWins, afford } from './save.js';
-import { Siege, DT, TOWERS, TOWER_ORDER, MAXT, FLAG, TEAM, HONK_R, HONK_T, isBossLevel } from './siegesim.js';
+import { S, persist, hallLv, lvOf, gain, getWorld, hasHero, heroLv, postLv, armyPower, siegeGear, heroX, findRelic, nextSpeed, canSkip, skipPost, skipWins, afford } from './save.js';
+import { Siege, DT, TOWERS, TOWER_ORDER, MAXT, TEAM, HONK_R, HONK_T, isBossLevel } from './siegesim.js';
 import { BOONS, PATHS, POSTS } from './boons.js';
-import { levelUp } from './tactics.js';
+import { champXp } from './champs.js';
 import { V, T, drawGround, drawScene, fitYard, tileScreen, tileFill, footprint, shake, label, HW, HH } from './view.js';
 import { openSheet, closeSheet, toast, banner, showHud, floatText, flyTo, fmt, costHtml, $ } from './ui.js';
 import { icon, iconCanvas, drawUnit, heroCard, unitCard, duckCard, buildingCard } from './art.js';
@@ -12,6 +12,7 @@ import { sfx } from './audio.js';
 import { fx } from './raid.js';
 import { groupById, beat, RIVALS } from './npc.js';
 import { groupReward } from './map.js';
+import { relicRow } from './relicart.js';
 import { hash } from './rng.js';
 
 let go = null, ctx = null, sg = null, acc = 0, speed = 1, sel = null, barKey = '', done = false, paused = false, who = '', asked = false;
@@ -41,7 +42,7 @@ function prep() {
 }
 function begin() {
   const yard = {}; for (const t of TOWER_ORDER) yard[t] = Math.max(1, lvOf(t));
-  sg = new Siege({ level: ctx.level, seed: ctx.seed, hall: hallLv(), yard, team: crewOf().map(id => ({ id, lv: heroLv(id) })), auto: S.tdAuto, lawn: lvOf('lawn') || 1, garrison: { ...(S.garrison[ctx.k] || {}) }, levels: S.levels });
+  sg = new Siege({ level: ctx.level, seed: ctx.seed, hall: hallLv(), yard, team: crewOf().map(id => ({ id, lv: heroLv(id), x: heroX(id) })), gear: siegeGear(), auto: S.tdAuto, lawn: lvOf('lawn') || 1, garrison: { ...(S.garrison[ctx.k] || {}) }, levels: S.levels });
   who = sg.heroes[0].hid; asked = false;
   V.cam.z = Math.min(1.5, V.W / (23 * HW), (V.H - 285) / (46 * HH + 70)); V.cam.x = 0; V.cam.y = 23 * HH + 26; V.zmin = Math.min(V.zmin, V.cam.z);
   $('#btop').innerHTML = `<div class="loot"><b class="t">Rage Coins</b><div>${icon('gold', 20)}<b class="t" id="td-c"></b></div></div><div class="mid"><div class="pct t" id="td-w"></div><small class="t" id="td-n"></small></div><div class="tm"><small>Flag</small><b class="t" id="td-l"></b></div>`;
@@ -50,7 +51,7 @@ function begin() {
 const T_ = (id, v) => { const el = document.getElementById(id); if (el && el.textContent !== v) el.textContent = v; };
 const sel_ = () => sg.champ(who), plan = () => S.tdPlan[ctx.k];
 function hud() {
-  T_('td-c', String(sg.coins)); T_('td-l', `${sg.lives}/${FLAG}`); T_('td-w', sg.started ? `Wave ${sg.wave}/${sg.waves}` : 'Build!');
+  T_('td-c', String(sg.coins)); T_('td-l', `${sg.lives}/${sg.maxLives}`); T_('td-w', sg.started ? `Wave ${sg.wave}/${sg.waves}` : 'Build!');
   T_('td-n', !sg.started ? 'Tap a pad by the road' : sg.queue.length ? `${sg.queue.length} more coming` : sg.wave < sg.waves ? `Next in ${Math.ceil(sg.rest)}s` : 'Last wave!');
   // live bits of the bar are changed in place, so a redraw never eats a tap
   for (const h of sg.heroes) {
@@ -149,7 +150,7 @@ function update(dt) {
 }
 function results() {
   if (!sg) return;
-  const win = sg.win, L = ctx.level, gp = ctx.group, g = S.garrison[ctx.k]; let rw = null, gold = 0;
+  const win = sg.win, L = ctx.level, gp = ctx.group, g = S.garrison[ctx.k]; let rw = null, gold = 0, found = null;
   S.stats.ducks += sg.kills;
   const ups = sg.heroes.map(h => champXp(h.hid, win ? Math.min(60, 18 + L * 2) : 8));
   if (win && !gp) S.tdPlan[ctx.k] = sg.log;
@@ -158,24 +159,17 @@ function results() {
   if (gp && g) for (const [u, n] of bonked) g[u] = Math.max(0, (g[u] || 0) - n); // a real attack costs crew; practice doesn't
   if (win) {
     S.stats.sieges = (S.stats.sieges || 0) + 1; rw = gp ? groupReward(gp) : postReward(L); gold = sg.stars === 3 ? (gp ? 2 : 1) : 0;
-    if (gp) { beat(gp.id); S.stats.parties = (S.stats.parties || 0) + 1; } else if (S.world.owned[ctx.k]) { S.posts[ctx.k] = L; S.tdWins[L] = skipWins(L) + 1; if (isBossLevel(L)) gold += 3; }
+    if (gp) { beat(gp.id); S.stats.parties = (S.stats.parties || 0) + 1; } else if (S.world.owned[ctx.k]) { S.posts[ctx.k] = L; S.tdWins[L] = skipWins(L) + 1; if (isBossLevel(L)) { gold += 3; found = findRelic(Math.min(1, L / 30)); } }
     rw = gain(rw); S.gold += gold;
   }
   persist();
   const k = ctx.k, again = !gp;
   $('#bbar').className = 'hidden';
   openSheet(win ? 'The line held!' : 'They broke through', `<div class="bigstars">${[0, 1, 2].map(i => `<span class="${i < sg.stars ? 'on' : ''}">${icon('rduck', 54)}</span>`).join('')}</div>
-    <p class="c"><b>${sg.kills}</b> ducks bonked · flag ${sg.lives}/${FLAG}</p>${mvp}${win ? `<div class="lootrow">${RES_KEYS.map(r => `<span>${icon(r, 26)} ${fmt(rw[r] || 0)}</span>`).join('')}${gold ? `<span>${icon('gold', 26)} ${gold}</span>` : ''}</div>` : ''}
+    <p class="c"><b>${sg.kills}</b> ducks bonked · flag ${sg.lives}/${sg.maxLives}</p>${found ? relicRow(found) : ''}${mvp}${win ? `<div class="lootrow">${RES_KEYS.map(r => `<span>${icon(r, 26)} ${fmt(rw[r] || 0)}</span>`).join('')}${gold ? `<span>${icon('gold', 26)} ${gold}</span>` : ''}</div>` : ''}
     <p class="hl c">${win ? (gp ? 'The war party ran for it.' : `Outpost level ${L}: +${Math.round(L * POST_PAY * 100)}% income, a stronger wall and more garrison room.${skipWins(L) === SKIP_NEED ? `<br>You have proven level ${L}. Skip it on any other outpost!` : skipWins(L) < SKIP_NEED ? `<br><small>Level ${L} won on ${skipWins(L)} of ${SKIP_NEED} outposts. Then you can skip it elsewhere.</small>` : ''}`) : gp ? 'They are still marching. Try again before they arrive.' : 'Upgrade turrets in your Yard, or send reinforcements, then try again.'}</p>`,
     [{ label: 'World map', cls: again ? '' : 'main', fn: () => { closeSheet(); go('map'); } }, ...(again ? [{ label: win ? `Level ${L + 1}` : 'Try again', cls: 'main', fn: () => { closeSheet(); go('td', { k }); } }] : [])], { cls: 'results' + (win ? '' : ' lose') });
   if (win) sfx('cheer');
-}
-
-// Champions learn here too, not just in Showdowns.
-function champXp(id, n) {
-  const up = S.hlv[id] || (S.hlv[id] = { lv: 1, xp: 0, add: {} }), was = up.lv; up.xp += n;
-  while (up.xp >= 100) { up.xp -= 100; levelUp(id, up, Math.random); }
-  return { id, n, up: up.lv > was };
 }
 
 const list = [];

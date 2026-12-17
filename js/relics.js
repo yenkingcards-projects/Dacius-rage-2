@@ -1,0 +1,59 @@
+// Relics: lucky things you find out in the Sprawl. Display some and they change the whole game.
+// No DOM and no save here: just data and the sums. The menu and the drops are in quests.js.
+// fx: what one level adds. fam: wear three of a family and its set bonus switches on.
+//   dmg rate range   your turrets (Yard and Hold the Line)        burn   hits also burn for this share of the damage
+//   chill            every 8th shot freezes for this many seconds  prod planks bolts snacks   production
+//   cap              storage        build train research march     that much less time
+//   crew champ       health and damage      loot  raid and ambush loot
+//   coins flag       Hold the Line: extra Rage Coins, extra flag health      quiver  arrows in archery   hunt  hunting loot
+const pc = v => Math.round(v * 100) + '%';
+export const FAMS = {
+  music:  { name: 'The Band', col: '#e8402a', fx: { dmg: .15, rate: .1 }, desc: 'Turrets hit 15% harder and fire 10% faster' },
+  grill:  { name: 'Cookout', col: '#e8a830', fx: { prod: .2, crew: .05 }, desc: '20% more of everything made, crew 5% stronger' },
+  coffee: { name: 'Night Shift', col: '#8a5a32', fx: { build: .12, research: .12, train: .12 }, desc: 'Building, training and research 12% quicker' },
+  road:   { name: 'Road Trip', col: '#3a8ae0', fx: { loot: .2, hunt: .2 }, desc: '20% more loot from raids, ambushes and hunts' },
+};
+// rar 1 common, 2 rare, 3 epic
+export const RELICS = {
+  fuzz:    { name: 'Fuzz Pedal', fam: 'music', rar: 1, fx: { dmg: .05 }, desc: v => `Turrets deal ${pc(v.dmg)} more damage` },
+  delay:   { name: 'Delay Pedal', fam: 'music', rar: 1, fx: { rate: .04 }, desc: v => `Turrets fire ${pc(v.rate)} faster` },
+  wah:     { name: 'Wah Wah Pedal', fam: 'music', rar: 2, fx: { range: .04 }, desc: v => `Turrets reach ${pc(v.range)} farther` },
+  pick:    { name: 'Lucky Guitar Pick', fam: 'music', rar: 2, fx: { champ: .06 }, desc: v => `Champions get ${pc(v.champ)} more health and damage` },
+  vinyl:   { name: 'Cold Cuts Vinyl', fam: 'music', rar: 3, fx: { chill: .3 }, desc: v => `Every 8th turret shot freezes ducks for ${v.chill.toFixed(1)}s` },
+  tongs:   { name: 'Golden Tongs', fam: 'grill', rar: 1, fx: { snacks: .08 }, desc: v => `${pc(v.snacks)} more Snacks` },
+  skewer:  { name: 'Super Skewer', fam: 'grill', rar: 1, fx: { crew: .03 }, desc: v => `Crew get ${pc(v.crew)} more health and damage` },
+  chips:   { name: 'Hickory Chips', fam: 'grill', rar: 1, fx: { planks: .08 }, desc: v => `${pc(v.planks)} more Planks` },
+  pepper:  { name: 'Ghost Pepper Sauce', fam: 'grill', rar: 3, fx: { burn: .08 }, desc: v => `Turret hits burn for ${pc(v.burn)} extra damage` },
+  cooler:  { name: 'Bottomless Cooler', fam: 'grill', rar: 2, fx: { cap: .06 }, desc: v => `Storage holds ${pc(v.cap)} more` },
+  mug:     { name: 'Boss Mug', fam: 'coffee', rar: 1, fx: { train: .06 }, desc: v => `Crew train ${pc(v.train)} quicker` },
+  thermos: { name: 'Night Shift Thermos', fam: 'coffee', rar: 1, fx: { build: .05 }, desc: v => `Builds finish ${pc(v.build)} quicker` },
+  beans:   { name: 'Rocket Beans', fam: 'coffee', rar: 2, fx: { research: .07 }, desc: v => `Garage research is ${pc(v.research)} quicker` },
+  grinder: { name: 'Hand Grinder', fam: 'coffee', rar: 1, fx: { bolts: .08 }, desc: v => `${pc(v.bolts)} more Bolts` },
+  siphon:  { name: 'Perfect Pour', fam: 'coffee', rar: 3, fx: { coins: 25, flag: 1 }, desc: v => `Hold the Line: ${v.coins} more coins and ${v.flag} more flag health` },
+  keys:    { name: 'Silver Sedan Keys', fam: 'road', rar: 2, fx: { march: .08 }, desc: v => `Troops march ${pc(v.march)} quicker` },
+  dice:    { name: 'Fuzzy Dice', fam: 'road', rar: 1, fx: { loot: .05 }, desc: v => `${pc(v.loot)} more loot from raids and ambushes` },
+  freshy:  { name: 'Pine Air Freshener', fam: 'road', rar: 1, fx: { hunt: .08 }, desc: v => `${pc(v.hunt)} more loot from hunts` },
+  quiver:  { name: 'Roof Rack Quiver', fam: 'road', rar: 2, fx: { quiver: 1 }, desc: v => `${v.quiver} more arrow${v.quiver > 1 ? 's' : ''} in archery` },
+  hubcap:  { name: 'Golden Hubcap', fam: 'road', rar: 3, fx: { prod: .05, loot: .04 }, desc: v => `${pc(v.prod)} more of everything, ${pc(v.loot)} more loot` },
+};
+export const RELIC_ORDER = Object.keys(RELICS), RELIC_MAX = 5, SET = 3;
+export const RAR = { 1: ['Common', '#8a7a68'], 2: ['Rare', '#3a7ae0'], 3: ['Epic', '#9a4ad0'] };
+// How many you can display at once: 3, then one more at Hall 4, 6, 8 and 10.
+export const relicSlots = hall => 3 + Math.max(0, Math.floor((hall - 2) / 2));
+export const relicVals = (id, lv) => { const o = {}; for (const k in RELICS[id].fx) o[k] = RELICS[id].fx[k] * lv; return o; };
+export const relicDesc = (id, lv) => RELICS[id].desc(relicVals(id, Math.max(1, lv)));
+export const setOn = (on, fam) => on.filter(id => RELICS[id] && RELICS[id].fam === fam).length >= SET;
+// Everything the displayed relics add up to. Every key is always there, so callers never check.
+const NONE = { dmg: 0, rate: 0, range: 0, burn: 0, chill: 0, prod: 0, planks: 0, bolts: 0, snacks: 0, cap: 0, build: 0, train: 0, research: 0, march: 0, crew: 0, champ: 0, loot: 0, coins: 0, flag: 0, quiver: 0, hunt: 0 };
+export function relicFx(have = {}, on = []) {
+  const o = { ...NONE };
+  for (const id of on) if (RELICS[id] && have[id]) { const v = relicVals(id, have[id]); for (const k in v) o[k] += v[k]; }
+  for (const f in FAMS) if (setOn(on.filter(id => have[id]), f)) for (const k in FAMS[f].fx) o[k] += FAMS[f].fx[k];
+  return o;
+}
+// Pick a random relic. luck 0 to 1 tilts it toward the rare ones. Maxed relics come up less often.
+export function rollRelic(r, have = {}, luck = 0) {
+  const w = RELIC_ORDER.map(id => [0, 60 * (1 - .6 * luck), 26 + 14 * luck, 8 + 18 * luck][RELICS[id].rar] * ((have[id] || 0) >= RELIC_MAX ? .15 : 1));
+  let n = r() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < w.length; i++) if ((n -= w[i]) <= 0) return RELIC_ORDER[i];
+  return RELIC_ORDER[0];
+}

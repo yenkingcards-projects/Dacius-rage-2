@@ -1,7 +1,7 @@
 // Showdown: the turn-based screen. Tap one of yours, tap where to go, then Attack or Wait.
 // Boss lairs on the Sprawl are won here, and skirmishes (Champions menu) are for practice and levels.
 import { HERO_ORDER, UNIT_ORDER, LAIRS, RES_KEYS } from './data.js';
-import { S, persist, gain, hasHero, heroLv, unitLv, lvOf, getWorld, nextSpeed } from './save.js';
+import { S, persist, gain, heroX, fx as relics, findRelic, hasHero, heroLv, unitLv, lvOf, getWorld, nextSpeed } from './save.js';
 import { Tactics, heroUnit, crewUnit, levelUp, GROUND, KINDS, BW, BH, MAX_TEAM, STATS, STAT_NAME, BRACE, dist } from './tactics.js';
 import { V, toScreen, shake, label } from './view.js';
 import { openSheet, closeSheet, toast, banner, showHud, floatText, fmt, sheetOpen, $ } from './ui.js';
@@ -12,6 +12,7 @@ import { key, surround } from './world.js';
 import { campFor } from './map.js';
 import { lootTotal } from './camp.js';
 import { hash } from './rng.js';
+import { relicRow } from './relicart.js';
 
 const TS = 48;
 let go = null, ctx = null, tk = null, team = [], phase = 'me', sel = null, stops = [], from = null, aim = null, danger = null, look = null, q = [], wait = 0, barKey = '', done = false, anim = null, xpGot = {}, risky = new Set(), can = [];
@@ -52,6 +53,7 @@ function pick(v) {
 }
 function begin() {
   const units = team.map(t => t[0] === 'h' ? heroUnit(t.slice(2), S.hlv[t.slice(2)]) : crewUnit(t.slice(2), unitLv(t.slice(2)), lvOf('lawn') || 1));
+  for (const u of units) { const k = u.hero ? heroX(u.hid || u.hero) : 1 + relics().crew; if (k > 1) { const n = Math.round(u.max * (k - 1) * .5); u.hp += n; u.max += n; if (!u.heal) u.pow += Math.round(u.pow * (k - 1) * .25); } }
   tk = new Tactics({ seed: ctx.seed, level: ctx.level, boss: ctx.boss, team: units });
   // a lair you have surrounded is easier: your whole side is stronger
   const sr = ctx.tile ? surround(getWorld(), S.world.owned, ctx.tile.q, ctx.tile.r) : { k: 0 };
@@ -200,7 +202,7 @@ function results() {
   settle(); $('#bbar').className = 'hidden';
   if (win) {
     S.stats.shows = (S.stats.shows || 0) + 1; S.stats.ducks += tk.units.filter(u => u.side === 'duck' && u.dead).length;
-    if (t) { const k = key(t.q, t.r); S.world.owned[k] = Date.now(); claimed(k); S.stats.wins++; S.stats.raids++; S.stats.lairs = (S.stats.lairs || 0) + 1; S.stats.stars += stars; loot = gain(lootTotal(campFor(t))); gold = 5 + stars; extra = `<p class="hl c">Lair claimed!</p><p class="c">${t.name} waddles off in a huff. "This is not over!"</p>`; }
+    if (t) { const k = key(t.q, t.r); S.world.owned[k] = Date.now(); claimed(k); S.stats.wins++; S.stats.raids++; S.stats.lairs = (S.stats.lairs || 0) + 1; S.stats.stars += stars; loot = lootTotal(campFor(t)); for (const r in loot) loot[r] = Math.round(loot[r] * (1 + relics().loot)); loot = gain(loot); gold = 5 + stars; extra = `${relicRow(findRelic(.5))}<p class="hl c">Lair claimed!</p><p class="c">${t.name} waddles off in a huff. "This is not over!"</p>`; }
     else { const v = Math.round(80 * Math.pow(ctx.level, 1.2)); loot = gain({ planks: v, bolts: v, snacks: v }); gold = stars === 3 ? 1 : 0; S.skirm = Math.max(S.skirm, ctx.level + 1); }
     S.gold += gold;
   } else extra = '<p class="sub c">Forests and forts make you harder to hit. Let the ducks come to you, and check Danger before you move.</p>';

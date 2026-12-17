@@ -1,13 +1,14 @@
 // Your Yard: build, upgrade, move, collect, clear and train.
-import { GRID, B, U, UNIT_ORDER, SHOP_TABS, UNIT_MAX, cost, buildTime, researchCost, researchTime, unitMul, RES } from './data.js';
-import { S, persist, hallLv, lvOf, countOf, limitOf, roomOf, crewUsed, busy, builders, startUpgrade, rush, rushCost, collect, placeNew, bonus, clearDeco, isDeco, afford, unitLv, unitCap, startResearch, researchRush, rushResearch } from './save.js';
+import { GRID, B, U, UNIT_ORDER, SHOP_TABS, UNIT_MAX, cost, buildTime, researchCost, unitMul, RES, boostsFor, boostWorks, siegeAmp, siegeData } from './data.js';
+import { questMenu, questsDue } from './quests.js';
+import { S, persist, hallLv, lvOf, countOf, limitOf, roomOf, crewUsed, busy, builders, startUpgrade, rush, rushCost, collect, placeNew, prodX, fx, researchSecs, clearDeco, isDeco, afford, unitLv, unitCap, startResearch, researchRush, rushResearch } from './save.js';
 import { PRESETS, applyPreset, saveSlot, loadSlot } from './layouts.js';
 import { storyMenu, storyDue, replay } from './story.js';
 import { friendsMenu, friendsPick } from './friends.js';
 import { ducksMenu, ducksPick, dailyDue, missionsMenu, missionsDue } from './ducks.js';
 import { champsMenu, champsPick, champReady } from './champs.js';
 import { makeVillage, stepVillage, villagers, drawVillager, drawNight, tapVillager } from './village.js';
-import { V, T, HW, drawGround, drawScene, fitYard, tileScreen, toWorld, bar, label, pickAt, pickAll } from './view.js';
+import { V, T, HW, tileFill, drawGround, drawScene, fitYard, tileScreen, toWorld, bar, label, pickAt, pickAll } from './view.js';
 import { openSheet, closeSheet, toast, floatText, flyTo, costHtml, fmt, time, $, banner } from './ui.js';
 import { icon, iconCanvas, buildingCard, unitCard, buildingSprite, drawUnit } from './art.js';
 import { sfx } from './audio.js';
@@ -60,7 +61,8 @@ export function corner() {
   patchBar($('#bar'), `<button class="rb raid t" data-y="map">${icon('world', 50)}World</button>
     <button class="rb duck t ${due ? 'alert' : ''}" data-y="duck">${icon('duck', 24)}${due ? 'Ducks!' : S.tut >= 99 ? time((S.nextRaid - Date.now()) / 1000) : 'Calm'}</button>
     <button class="rb crew t" data-y="crew">${icon('squad', 32)}Crew${dot(S.queue.length)}</button>
-    <button class="rb shop t" data-y="build">${icon('shop', 46)}Shop</button>` + side.map(([a, ic, name, d, cls], i) => `<button class="rb s ${a} t ${cls}" style="--i:${i}" data-y="${a}">${icon(ic, 26)}${name}${d}</button>`).join(''));
+    <button class="rb shop t" data-y="build">${icon('shop', 46)}Shop</button>
+    <button class="rb quest t" data-y="quest">${icon('bow', 34)}Quests${dot(S.tut >= 99 ? questsDue() : 0)}</button>` + side.map(([a, ic, name, d, cls], i) => `<button class="rb s ${a} t ${cls}" style="--i:${i}" data-y="${a}">${icon(ic, 26)}${name}${d}</button>`).join(''));
   $('#bar').classList.toggle('hidden', !!place || !!selId || !!edit);
 }
 export function onBar(a) {
@@ -77,6 +79,7 @@ export function onBar(a) {
       { label: `${icon('speed', 18)} Skip to the end`, fn: () => { closeSheet(); go('defend', { skip: 1 }); } }, { label: `${icon('shield', 18)} Watch`, cls: 'main', fn: () => { closeSheet(); go('defend'); } }]);
   }
   if (a === 'menu') return go('menu');
+  if (a === 'quest') return S.tut < 99 ? toast('Finish Queen L\'s tips first.') : questMenu(null, go);
   if (a === 'missions') { pickFn = v => v.startsWith('dk:') && ducksPick(v.slice(3)); return missionsMenu(); }
   if (a === 'champs') { pickFn = v => v.startsWith('c:') && champsPick(v.slice(2)); return champsMenu(go); }
   if (a === 'ups') return upgradesMenu({ after: () => { corner(); selbar(); }, place: startPlace });
@@ -106,6 +109,7 @@ export function selbar() {
     if (e.t === 'lawn' && !e.fresh) out.push(btn('train', icon('squad', 28), 'Train'));
     if (e.t === 'maptable' && !e.fresh) out.push(btn('raid', icon('world', 28), 'World'));
     if (e.t === 'garage' && !e.fresh) out.push(btn('garage', icon('gear', 26), S.research ? time((S.research.end - Date.now()) / 1000) : 'Gadgets', S.research ? '' : 'up'));
+    if (e.t === 'lodge' && !e.fresh) out.push(btn('hunt', icon('hunt', 28), 'Hunts', 'up'));
     out.push(btn('move', icon('move', 26), 'Move'));
   }
   // Only rebuild the buttons when the set of buttons changes. This runs twice a second, and replacing
@@ -129,6 +133,7 @@ export function onSel(a) {
   if (a === 'collect') return doCollect(e);
   if (a === 'train') return crewMenu();
   if (a === 'garage') return garageMenu();
+  if (a === 'hunt') return questMenu('hunt', go);
   if (a === 'raid') { tutNote('map'); return go('map'); }
   if (a === 'move') { const t = e.t, id = e.id; selId = null; return startPlace(t, id); }
   if (a === 'clear') {
@@ -159,7 +164,7 @@ function shop() {
   const h = hallLv(), list = SHOP_TABS[tab].list, glow = tut().glow;
   const tabs = Object.entries(SHOP_TABS).map(([k, v]) => `<button data-a="p:tab:${k}" class="${tab === k ? 'on' : ''}">${v.name}</button>`).join('');
   const cards = list.map(t => {
-    const n = countOf(t), lim = limitOf(t), c = cost(t, 1), next = (B[t].limit || []).findIndex(v => v > n), bt = buildTime(t, 1);
+    const n = countOf(t), lim = limitOf(t), c = cost(t, 1), next = (B[t].limit || []).findIndex(v => v > n), bt = buildTime(t, 1) * (1 - fx().build);
     const why = n >= lim ? (next >= 0 ? `Needs Rage Hall ${next + 1}` : 'All built') : '';
     return `<button class="bcard ${why ? 'off' : ''} ${glow === 'p:' + t ? 'tutglow' : ''}" data-a="p:${t}"><span class="cnt">${n}/${lim}</span>
       <img src="${buildingCard(t)}" width="64" height="64" alt=""><b>${B[t].name}</b>
@@ -272,8 +277,15 @@ function tap(wx, wy, px, py) {
 // ---- sheets ----
 function stats(e, lv) {
   const d = B[e.t], out = [['Health', fmt(d.hp(lv))]];
-  if (d.kind === 'prod') out.push(['Makes', `${(d.rate(lv) * 60 * (1 + bonus().prod)).toFixed(0)} ${RES[d.res].name} a minute`], ['Holds', fmt(d.buf(lv))]);
-  if (d.def) out.push(['Damage', `${(d.def.dmg(lv) / d.def.rate).toFixed(0)} a second`], ['Range', `${d.def.range} tiles${d.def.air ? '' : ', ground only'}`]);
+  if (d.kind === 'prod') out.push(['Makes', `${(d.rate(lv) * 60 * prodX(e)).toFixed(0)} ${RES[d.res].name} a minute`], ['Holds', fmt(d.buf(lv))]);
+  if (d.def) { const k = boostsFor(S.yard, e), f = fx(); out.push(['Damage', `${(d.def.dmg(lv) / d.def.rate * (1 + k.dmg) * (1 + k.rate) * (1 + f.dmg) * (1 + f.rate)).toFixed(0)} a second`], ['Range', `${(d.def.range * (1 + f.range)).toFixed(1).replace('.0', '')} tiles${d.def.air ? '' : ', ground only'}`]); }
+  if (d.boost) {
+    const P = v => `+${Math.round(v * 1000) / 10}%`, n = S.yard.filter(b => boostWorks(e.t, b.t) && Math.hypot(b.x + 1 - e.x - d.size / 2, b.y + 1 - e.y - d.size / 2) <= d.reach + B[b.t].size / 2).length;
+    if (d.boost.prod) out.push(['Resources made in reach', P(d.boost.prod(lv))], ['Repairs during duck raids', `${(d.mend(lv) * 100).toFixed(1)}% a second`]);
+    if (d.boost.dmg) out.push(['Turret damage in reach', P(d.boost.dmg(lv))], ['Hold the Line damage', P(siegeAmp(lv))]);
+    if (d.boost.rate) out.push(['Turret speed in reach', P(d.boost.rate(lv))], ['Hold the Line turret speed', P(siegeData(lv))], ['Garage research', `${4 * lv}% quicker`]);
+    out.push([d.boost.prod ? 'Resource buildings in reach' : 'Turrets in reach', n]);
+  }
   if (d.cap) out.push(['Stores', '+' + fmt(d.cap(lv)) + ' of each']);
   if (d.room) out.push(['Crew room', '+' + d.room(lv)]);
   if (e.t === 'hall') out.push(['Stores', fmt(800 + 700 * lv) + ' of each']);
@@ -297,7 +309,7 @@ function upgradeSheet(e) {
   if (nx > d.max) return toast('Already max level.');
   if (e.t !== 'hall' && nx > hallLv()) return openSheet('Upgrade ' + d.name, `<p>Upgrade your Rage Hall to level ${nx} first. The Hall's level caps everything else.</p>`, [{ label: 'Show me the Hall', fn: () => { closeSheet(); const h = S.yard.find(x => x.t === 'hall'); selId = h.id; selbar(); } }]);
   if (e.up) return info(e);
-  const c = cost(e.t, nx), bt = buildTime(e.t, nx);
+  const c = cost(e.t, nx), bt = buildTime(e.t, nx) * (1 - fx().build);
   const body = `<div class="row"><img src="${buildingCard(e.t, nx)}" width="72" height="72" alt=""><div><b>Level ${e.lv} → ${nx}</b><br><small>${e.t === 'hall' ? 'Unlocks more buildings and higher levels for everything.' : d.desc}</small></div></div>${statRows(e, e.lv, nx)}
     <p class="c">${costHtml(c)} ${bt ? `· ${icon('clock')} ${time(bt)}` : ''}</p>${busy() >= builders() && bt ? '<p class="sub c">All builders are busy. A Builder Hut in the Golden Duck shop adds one.</p>' : ''}`;
   openSheet('Upgrade ' + d.name, body, [{ label: 'Upgrade', cls: 'main', off: !afford(c) || (busy() >= builders() && bt > 0), fn: () => {
@@ -318,7 +330,7 @@ function garageMenu() {
     const pips = Array.from({ length: UNIT_MAX }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('');
     return `<button class="ucard ${why ? 'off' : ''}" data-a="p:${k}"><img src="${unitCard(k, 48)}" width="48" height="48" alt="">
       <div><b>${U[k].name}</b><div class="pips">${pips}</div><small>${maxed ? 'Fully upgraded.' : `Level ${to}: +${Math.round((unitMul(to) - 1) * 100)}% health and damage`}</small></div>
-      <div class="r">${why ? `<small>${why}</small>` : costHtml(c) + `<br><small>${icon('clock', 12)} ${time(researchTime(to))}</small>`}</div></button>`;
+      <div class="r">${why ? `<small>${why}</small>` : costHtml(c) + `<br><small>${icon('clock', 12)} ${time(researchSecs(to))}</small>`}</div></button>`;
   }).join('');
   const now = r ? `<div class="ucard"><img src="${unitCard(r.u, 48)}" width="48" height="48" alt=""><div><b>${U[r.u].name} → level ${r.to}</b>
       <div class="meter"><i style="width:${Math.min(100, (1 - (r.end - Date.now()) / 1000 / r.total) * 100)}%"></i></div><small>${time((r.end - Date.now()) / 1000)} left</small></div></div>` : '';
@@ -386,9 +398,11 @@ function draw() {
     for (let i = 1; i < GRID; i++) { const [a, b] = tileScreen(i, 1), [c, d] = tileScreen(i, GRID - 1), [e1, f1] = tileScreen(1, i), [g1, h1] = tileScreen(GRID - 1, i); g.moveTo(a, b); g.lineTo(c, d); g.moveTo(e1, f1); g.lineTo(g1, h1); }
     g.stroke();
   }
-  if (cur && B[cur.t].def && !place) {
-    // range ring for a selected defense
-    const s = B[cur.t].size, r = B[cur.t].def.range, [cx, cy] = tileScreen(cur.x + s / 2, cur.y + s / 2);
+  const rg = place && B[place.t].reach ? place : edit && edit.grab && B[edit.grab.e.t].reach ? edit.grab.e : place ? null : cur;
+  if (rg && (B[rg.t].def || B[rg.t].reach)) {
+    // range ring for a selected defense, or the reach of a booster with everything it helps lit up
+    const d = B[rg.t], s = d.size, r = d.reach || d.def.range * (1 + fx().range), [cx, cy] = tileScreen(rg.x + s / 2, rg.y + s / 2);
+    if (d.reach) for (const b of S.yard) { const o = B[b.t].size / 2; if (b.id !== rg.id && boostWorks(rg.t, b.t) && Math.hypot(b.x + o - rg.x - s / 2, b.y + o - rg.y - s / 2) <= r + o) tileFill([[b.x, b.y], [b.x + 1, b.y], [b.x, b.y + 1], [b.x + 1, b.y + 1]], 'rgba(255,226,122,.55)'); }
     g.fillStyle = 'rgba(255,255,255,.08)'; g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 2;
     g.beginPath(); g.ellipse(cx, cy, r * HW * 1.414 * z, r * HW * .707 * z, 0, 0, 7); g.fill(); g.stroke();
   }

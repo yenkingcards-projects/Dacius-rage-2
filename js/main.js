@@ -9,6 +9,7 @@ import { sprawl, mapBar } from './map.js';
 import { raid } from './raid.js';
 import { siege } from './siege.js';
 import { showdown } from './showdown.js';
+import { bow } from './bow.js';
 import { unlock, sfx, setSound } from './audio.js';
 import { intro, tutFrame, skipTut } from './tut.js';
 import './npc.js';
@@ -16,7 +17,7 @@ import { storyMenu } from './story.js';
 import { snapshot, welcomeBack, dailyDue, applyCosmetics } from './ducks.js';
 import { wipe } from './ui.js';
 
-const scenes = { yard, map: sprawl, raid, td: siege, tac: showdown };
+const scenes = { yard, map: sprawl, raid, td: siege, tac: showdown, bow };
 let cur = null, curName = '';
 
 function go(name, opts) {
@@ -34,7 +35,7 @@ function menu() {
     <div class="stat"><span>Raids</span><b>${st.raids}</b></div><div class="stat"><span>Land claimed</span><b>${st.wins}</b></div>
     <div class="stat"><span>Raid ducks earned</span><b>${st.stars}</b></div><div class="stat"><span>Duck raids held off</span><b>${st.defends}</b></div>
     <div class="stat"><span>Ducks bonked</span><b>${st.ducks}</b></div><div class="stat"><span>Rocks and trees cleared</span><b>${st.cleared || 0}</b></div>
-    <p><b>How to play</b><br>Collect from your Lumber Yard, Scrap Shop and BBQ Pit. Spend it on buildings and upgrades in the Shop. Train crew, then open the World map.<br><b>Raid</b> camps next to your land. Two ducks claims the hex. Press on the grass to drop crew, and tap a building to send them at it.<br><b>Hold the Line</b> on land you own: build turrets along the road and stop the waves.<br><b>Showdown</b> with duck bosses turn by turn. Win to level up your champions.</p>`, [
+    <p><b>How to play</b><br>Collect from your Lumber Yard, Scrap Shop and BBQ Pit. Spend it on buildings and upgrades in the Shop. Train crew, then open the World map.<br><b>Raid</b> camps next to your land. Two ducks claims the hex. Press on the grass to drop crew, and tap a building to send them at it.<br><b>Hold the Line</b> on land you own: build turrets along the road and stop the waves.<br><b>Quests</b>: ambush carts with your plunger bow, send champions hunting, and display relics for bonuses.<br><b>Showdown</b> with duck bosses turn by turn. Win to level up your champions.</p>`, [
     { label: S.sound ? 'Sound: on' : 'Sound: off', fn: () => { S.sound = !S.sound; setSound(S.sound); persist(); menu(); } },
     { label: S.haptics !== false ? 'Vibration: on' : 'Vibration: off', fn: () => { S.haptics = S.haptics === false; persist(); menu(); } },
     ...(S.tut < 99 ? [{ label: 'Skip Queen L\'s tips', fn: () => { skipTut(); closeSheet(); corner(); } }] : [{ label: 'Story', fn: () => { closeSheet(); storyMenu(); } }]),
@@ -95,7 +96,7 @@ function loadScreen(done) {
   const el = $('#load'); if (!el) return done();
   const bar = $('#loadbar'), tip = $('#loadtip'), btn = $('#loadgo');
   const TIPS = ['Warming up the Rage Hall…', 'Counting ducks…', 'Inflating water balloons…', 'Polishing trash cans…', 'Waking up Queen L…'];
-  const jobs = [...Object.keys(B).map(t => () => buildingSprite(t, 1)), ...UNIT_ORDER.map(k => () => unitCard(k, 48)), ...HERO_ORDER.map(h => () => heroCard(h, 48))];
+  const jobs = [...Object.keys(B).map(t => () => buildingSprite(t, 1)), ...[...new Set(S.yard.map(e => e.t + ':' + e.lv))].map(k => () => buildingSprite(k.split(':')[0], +k.split(':')[1])), ...UNIT_ORDER.map(k => () => unitCard(k, 48)), ...HERO_ORDER.map(h => () => heroCard(h, 48))];
   let i = 0;
   const step = () => {
     const end = performance.now() + 8;

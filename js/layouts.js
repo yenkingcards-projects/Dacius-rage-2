@@ -68,7 +68,7 @@ export function applyPreset(kind) {
   const own = S.yard.filter(e => !isDeco(e));
   const by = k => own.filter(e => B[e.t].kind === k);
   const hall = own.find(e => e.t === 'hall');
-  const defs = by('def'), prod = by('prod'), store = by('store'), army = by('army'), fences = by('wall');
+  const defs = by('def'), prod = by('prod'), store = by('store'), army = [...by('boost'), ...by('army')], fences = by('wall');
   const wish = [];
   const ring = (list, r, a0 = 0) => list.forEach((e, i) => { const s = B[e.t].size, a = a0 + i / list.length * Math.PI * 2; wish.push({ e, x: C + Math.cos(a) * r - s / 2, y: C + Math.sin(a) * r - s / 2 }); });
   if (hall) wish.push({ e: hall, x: C - 2, y: C - 2 });
@@ -77,7 +77,8 @@ export function applyPreset(kind) {
     // tidy rows, each type side by side. Rows touch within a district; a lane runs between districts.
     const of = t => own.filter(e => e.t === t), row = (list, x, y, step) => list.forEach((e, i) => wish.push({ e, x: x + i * step, y }));
     row(of('lumber'), 1, 1, 2); row(of('bbq'), 1, 4, 2); row(of('scrap'), 1, 7, 2); row(store, 1, 11, 2);
-    row(of('bunk'), 13, 1, 3); row(of('lawn'), 13, 5, 3); row(of('garage'), 19, 5, 3); row(of('maptable'), 17, 10, 2);
+    row(of('bunk'), 13, 1, 3); row(of('lawn'), 13, 5, 3); row(of('garage'), 19, 5, 3); row(of('maptable'), 17, 10, 2); row(of('lodge'), 20, 10, 2);
+    row(of('fountain'), 8, 6, 2); row([...of('amp'), ...of('data')], 15, 14, 3);
     const g = of('gerald'), c = of('clap'), l = of('laser'), p = of('paint'), f = of('flak');
     row(g, 12 - g.length, 16, 2); row([...c, ...l], 12 - c.length - l.length, 18, 2); row([...p, ...f], 12 - p.length - f.length, 20, 2);
     // fences: round the Hall first, then along the front of the turrets

@@ -4,7 +4,7 @@ Plain HTML + Canvas 2D + ES modules. No build step, no npm in the game. GitHub P
 
 ## Run
 - `python3 -m http.server 8642`, open `/?debug` for `window.__dr2` (S, go).
-- `node test/sim.mjs` runs headless battle sims (needs Node 18+). `test/siege.mjs` and `test/tactics.mjs` do the same for the other two modes; rerun them after changing numbers.
+- `node test/sim.mjs` runs headless battle sims (needs Node 18+). `test/siege.mjs` and `test/tactics.mjs` do the same for the other two modes; rerun them after changing numbers. `test/economy.mjs` (costs fit storage), `test/boosts.mjs` (boosters, relics, hunts) and `test/archery.mjs` too.
 
 ## File map
 - `index.html`, `css/style.css`, `manifest.webmanifest`
@@ -22,6 +22,10 @@ Plain HTML + Canvas 2D + ES modules. No build step, no npm in the game. GitHub P
 - `js/champs.js` champion research and levels. `js/village.js` villagers, day and night.
 - `js/ducks.js` Missions, Daily, Duck shop. `js/npc.js` rival crews, war parties, garrison fights.
 - `js/train.js` training sheet (Lawn and outpost barracks). `js/plans.js` battle plans (squads of 10). `js/upgrades.js` upgrade manager.
+- `js/relics.js` relic data, sets, `relicFx` (adds up what is on display). `js/relicart.js` their pictures and rows.
+- `js/hunts.js` hunting grounds, odds and gear (no DOM). Timers and bags are `huntTick`/`emptyBag` in `save.js`.
+- `js/archery.js` (rules, no DOM, seeded) and `js/bow.js` (screen): archery. Scene `bow`, opts `{mode: 'cart'}`, `{mode: 'cart', party}` or `{mode: 'range'}`.
+- `js/quests.js` the Quests menu (Archery, Hunts, Relics).
 - `js/yard.js`, `js/map.js`, `js/raid.js` the other scenes. `js/main.js` boot, loop, menu.
 
 ## Rules
@@ -40,3 +44,7 @@ Plain HTML + Canvas 2D + ES modules. No build step, no npm in the game. GitHub P
 - Siege champions: up to 3 (`TEAM`), each with their own power cooldown. They hold the road or man a turret (`post`). ALL IN fires every power for free. Any power near a boss that is winding up its honk stops it.
 - Siege saves: `tdTeam` (last team), `tdPlan[hex]` (winning build order, replayed by "Same build"), `tdAuto`.
 - `#bbar` is redrawn only when its `key` changes; live numbers are set in place by `hud()` so a redraw never eats a tap.
+- Boosters (`fountain`, `amp`, `data`): reach and strength are `boostsFor` in `data.js`. `Battle.tune()` works turret numbers out again whenever something falls, so a fallen booster stops helping.
+- All bonuses go through `fx()` in `save.js` (relics on display plus sets). A battle gets its bonuses passed in as `gear`/`heroX`; never read `S` inside a sim.
+- Adding a relic: an entry in `RELICS` with an effect key `relicFx` knows, and a picture in `relicart.js`.
+- Every module in `js/` needs a `modulepreload` line in `index.html`.

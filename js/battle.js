@@ -5,7 +5,7 @@
 // Speed notes: units live in a grid of 1-tile buckets rebuilt each step, so "who is near me" only
 // looks at nearby cells; building lists are cached until something falls; paths are Dijkstra
 // fields on typed arrays, cached per target until a building falls; nothing is allocated per step.
-import { GRID, B, U, DUCKS, HEROES, HERO_STATS, RAID_TIME, POWER_CD, unitMul, heroMul } from './data.js';
+import { GRID, B, U, DUCKS, HEROES, HERO_STATS, RAID_TIME, POWER_CD, unitMul, heroMul, boostsFor } from './data.js';
 import { rng } from './rng.js';
 
 const N = GRID, NN = N * N;
@@ -21,7 +21,7 @@ const isRes = b => b.kind === 'prod' || b.kind === 'store' || b.kind === 'core';
 
 export class Battle {
   // o: { layout, army: { type: n }, hero, lawn, levels: { type: lv }, mode: 'raid'|'defend'|'field', seed,
-  //      waves, guards, duckMul, limit }
+  //      waves, guards, duckMul, limit, gear: relic sums for the defending Yard, heroX: champion gear and relics }
   constructor(o) {
     this.r = rng(o.seed || 1);
     this.mode = o.mode || 'raid';
@@ -29,8 +29,12 @@ export class Battle {
     this.bs = (o.layout || []).filter(e => B[e.t].kind !== 'deco').map((e, i) => {
       const d = B[e.t], hp = Math.round(d.hp(e.lv));
       return { i, t: e.t, lv: e.lv, x: e.x, y: e.y, s: d.size, hp, max: hp, kind: d.kind,
-        def: d.def && !(e.t === 'hall' && this.mode !== 'defend') ? { ...d.def, dmg: d.def.dmg(e.lv) } : null, cd: 0, stun: 0, off: 0, loot: e.loot || null, dead: false, aim: null, flash: 0 };
+        def: d.def && !(e.t === 'hall' && this.mode !== 'defend') ? { ...d.def, dmg: d.def.dmg(e.lv) } : null, cd: 0, shots: 0, mend: 0, stun: 0, off: 0, loot: e.loot || null, dead: false, aim: null, flash: 0 };
     });
+    this.gear = this.mode === 'defend' ? o.gear || null : null; this.heroX = o.heroX || 1;
+    this.boosters = this.bs.filter(b => b.kind === 'boost').length;
+    for (const b of this.bs) if (b.def) b.base = { ...b.def };
+    this.tune();
     this.grid = new Int16Array(NN).fill(-1);
     for (const b of this.bs) for (let j = 0; j < b.s; j++) for (let i = 0; i < b.s; i++) this.grid[(b.y + j) * N + b.x + i] = b.i;
     this.counted = this.bs.filter(b => b.kind !== 'wall');
@@ -59,6 +63,17 @@ export class Battle {
     for (const g of o.guards || []) { const u = this.mk(g.type, g.x, g.y, 'duck'); u.post = [g.x, g.y]; u.aggro = 4.2; this.add(u); this.ducksTotal++; }
   }
 
+  // Turret numbers with boosters and relics worked in. Runs again when something falls, so knocking over an
+  // Amp Stack weakens the turrets around it.
+  tune() {
+    const G = this.gear;
+    if (!this.boosters && !G) return;
+    for (const b of this.bs) {
+      if (b.dead || b.kind === 'wall') continue;
+      const k = boostsFor(this.bs, b); b.mend = this.mode === 'defend' ? k.mend : 0;
+      if (b.base) { b.def.dmg = b.base.dmg * (1 + k.dmg) * (1 + (G ? G.dmg : 0)); b.def.rate = b.base.rate / (1 + k.rate) / (1 + (G ? G.rate : 0)); b.def.range = b.base.range * (1 + (G ? G.range : 0)); b.def.burn = G ? G.burn : 0; b.def.chill = G ? G.chill : 0; }
+    }
+  }
   add(u) { if (this.mode === 'field') { u.hunt = true; u.aggro = 99; } this.units.push(u); this.alive[u.side]++; }
 
   canDeploy(x, y) {
@@ -84,12 +99,12 @@ export class Battle {
   mk(type, x, y, side) {
     const r = this.r;
     let d, m = 1;
-    if (type === 'hero') { const h = HEROES[this.heroId]; d = { ...HERO_STATS, range: h.range }; m = (1 + .08 * (this.lawn - 1)) * heroMul(this.heroLv) * this.crewMul; }
+    if (type === 'hero') { const h = HEROES[this.heroId]; d = { ...HERO_STATS, range: h.range }; m = (1 + .08 * (this.lawn - 1)) * heroMul(this.heroLv) * this.crewMul * this.heroX; }
     else if (side === 'crew') { d = U[type]; m = (1 + .06 * (this.lawn - 1)) * unitMul(this.levels[type]) * this.crewMul; }
     else { d = DUCKS[type]; m = this.duckMul; }
     return { type, side, x, y, hp: d.hp * m, max: d.hp * m, dmg: d.dmg * m, heal: (d.heal || 0) * m, rate: d.rate, range: d.range, spd: d.spd,
       fly: !!d.fly, wall: d.wall || 1, pref: d.pref || null, boom: d.boom || 0, splash: d.splash || 0, resX: d.resX || 1, armor: d.armor || 0,
-      cd: 0, tgt: null, foe: null, slow: 0, stun: 0, shield: 0, post: null, aggro: 0, hunt: false,
+      cd: 0, tgt: null, foe: null, slow: 0, stun: 0, burn: 0, burnD: 0, shield: 0, post: null, aggro: 0, hunt: false,
       ox: (r() - .5) * .5, oy: (r() - .5) * .5, dead: false, hero: type === 'hero', face: 1, walk: 0, hit: 0, look: 0 };
   }
 
@@ -134,7 +149,7 @@ export class Battle {
     }
     if (this.listVer !== this.ver) this.lists();
     this.bucket();
-    for (let i = 0; i < this.bs.length; i++) { const b = this.bs[i]; if (b.flash > 0) b.flash -= DT; if (b.def && !b.dead) this.upDef(b); }
+    for (let i = 0; i < this.bs.length; i++) { const b = this.bs[i]; if (b.flash > 0) b.flash -= DT; if (b.mend && !b.dead && b.hp < b.max) b.hp = Math.min(b.max, b.hp + b.max * b.mend * DT); if (b.def && !b.dead) this.upDef(b); }
     const us = this.units;
     for (let i = 0; i < us.length; i++) { if (us[i].dead) us[i].hit -= DT; else this.upUnit(us[i]); }
     this.spread();
@@ -148,6 +163,7 @@ export class Battle {
 
   // Cached building lists; rebuilt only after something falls.
   lists() {
+    if (this.ver && this.boosters) this.tune();
     this.listVer = this.ver;
     this.live.length = 0; this.liveDef.length = 0; this.liveRes.length = 0; this.walls.length = 0;
     for (const b of this.bs) {
@@ -290,6 +306,7 @@ export class Battle {
     if (u.shield > 0) u.shield -= DT;
     if (u.slow > 0) u.slow -= DT;
     if (u.cd > 0) u.cd -= DT;
+    if (u.burn > 0) { u.burn -= DT; u.hp -= u.burnD * DT; if (u.hp <= 0) { u.hp = .01; return this.hurt(u, 99, null); } }
     if (u.stun > 0) { u.stun -= DT; return; }
     const crew = u.side === 'crew', foeSide = crew ? 'duck' : 'crew';
     const spd = u.spd * (u.slow > 0 ? .5 : 1) * (crew && this.buff > 0 ? 1.5 : 1) * DT;
@@ -434,10 +451,10 @@ export class Battle {
     const best = this.nearest(cx, cy, reach, side, D.air, D.ground);
     if (!best) return;
     b.aim = Math.atan2(best.y - cy, best.x - cx);
-    b.cd = D.rate;
+    b.cd = D.rate; const ice = D.chill && ++b.shots % 8 === 0 ? D.chill : 0;
     this.fx.push({ k: D.shot, x1: cx, y1: cy, b, x2: best.x, y2: best.y, ttl: D.shot === 'bullet' ? .06 : D.shot === 'rocket' ? .5 : .25, max: D.shot === 'bullet' ? .06 : D.shot === 'rocket' ? .5 : .25, r: D.splash || 0 });
-    if (D.splash) this.around(best.x, best.y, D.splash, side, u => this.hurt(u, D.dmg, D), D.air, D.ground);
-    else this.hurt(best, D.dmg, D);
+    if (D.splash) this.around(best.x, best.y, D.splash, side, u => { this.hurt(u, D.dmg, D); if (ice) u.stun = Math.max(u.stun, ice); }, D.air, D.ground);
+    else { this.hurt(best, D.dmg, D); if (ice) best.stun = Math.max(best.stun, ice); }
     if (D.shot !== 'bullet' || this.r() < .2) this.sounds.push(D.shot);
   }
 
@@ -446,6 +463,7 @@ export class Battle {
     u.hp -= d * (u.shield > 0 ? .3 : 1) * (1 - u.armor); u.hit = .12;
     if (D && D.stun) u.stun = Math.max(u.stun, D.stun);
     if (D && D.slow) u.slow = Math.max(u.slow, D.slowT);
+    if (D && D.burn) { u.burnD = Math.max(u.burn > 0 ? u.burnD : 0, d * D.burn / 2); u.burn = 2; }
     if (u.hp <= 0) {
       u.dead = true; u.hit = .4; this.alive[u.side]--;
       if (u.side === 'duck') this.kills++;
