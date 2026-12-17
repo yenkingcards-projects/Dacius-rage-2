@@ -6,12 +6,15 @@
 //   cap              storage        build train research march     that much less time
 //   crew champ       health and damage      loot  raid and ambush loot
 //   coins flag       Hold the Line: extra Rage Coins, extra flag health      quiver  arrows in archery   hunt  hunting loot
+//   snow pop ring    Hold the Line: every 6th shot is a snowball, bonked ducks pop, ALL IN fills faster
+// holiday: only comes from that event's pass and merchant, never from a random find. It works all year.
 const pc = v => Math.round(v * 100) + '%';
 export const FAMS = {
   music:  { name: 'The Band', col: '#e8402a', fx: { dmg: .15, rate: .1 }, desc: 'Turrets hit 15% harder and fire 10% faster' },
   grill:  { name: 'Cookout', col: '#e8a830', fx: { prod: .2, crew: .05 }, desc: '20% more of everything made, crew 5% stronger' },
   coffee: { name: 'Night Shift', col: '#8a5a32', fx: { build: .12, research: .12, train: .12 }, desc: 'Building, training and research 12% quicker' },
   road:   { name: 'Road Trip', col: '#3a8ae0', fx: { loot: .2, hunt: .2 }, desc: '20% more loot from raids, ambushes and hunts' },
+  north:  { name: 'The North Pole', col: '#2c9a4a', holiday: 'christmas', fx: { dmg: .1, champ: .1 }, desc: 'Turrets hit 10% harder, champions 10% stronger' },
 };
 // rar 1 common, 2 rare, 3 epic
 export const RELICS = {
@@ -35,6 +38,11 @@ export const RELICS = {
   freshy:  { name: 'Pine Air Freshener', fam: 'road', rar: 1, fx: { hunt: .08 }, desc: v => `${pc(v.hunt)} more loot from hunts` },
   quiver:  { name: 'Roof Rack Quiver', fam: 'road', rar: 2, fx: { quiver: 1 }, desc: v => `${v.quiver} more arrow${v.quiver > 1 ? 's' : ''} in archery` },
   hubcap:  { name: 'Golden Hubcap', fam: 'road', rar: 3, fx: { prod: .05, loot: .04 }, desc: v => `${pc(v.prod)} more of everything, ${pc(v.loot)} more loot` },
+  gingerfists: { name: 'Gingerbread Fists', fam: 'north', holiday: 'christmas', rar: 1, fx: { crew: .03, snacks: .04 }, desc: v => `Crew get ${pc(v.crew)} more health and damage, ${pc(v.snacks)} more Snacks` },
+  snowcannon:  { name: 'Snowball Cannon', fam: 'north', holiday: 'christmas', rar: 2, fx: { snow: .4 }, desc: v => `Hold the Line: every 6th turret shot is a snowball that hits ${pc(v.snow)} harder and slows` },
+  ornaments:   { name: 'Exploding Ornaments', fam: 'north', holiday: 'christmas', rar: 2, fx: { pop: .04 }, desc: v => `Hold the Line: bonked ducks pop and hurt ducks close by for ${pc(v.pop)} of their health` },
+  jinglebell:  { name: 'Big Jingle Bell', fam: 'north', holiday: 'christmas', rar: 2, fx: { ring: .07 }, desc: v => `Hold the Line: ALL IN fills ${pc(v.ring)} faster` },
+  candycane:   { name: 'Candy Cane Blade', fam: 'north', holiday: 'christmas', rar: 3, fx: { champ: .05, loot: .03 }, desc: v => `Champions get ${pc(v.champ)} more health and damage, ${pc(v.loot)} more loot` },
 };
 export const RELIC_ORDER = Object.keys(RELICS), RELIC_MAX = 5, SET = 3;
 export const RAR = { 1: ['Common', '#8a7a68'], 2: ['Rare', '#3a7ae0'], 3: ['Epic', '#9a4ad0'] };
@@ -44,7 +52,7 @@ export const relicVals = (id, lv) => { const o = {}; for (const k in RELICS[id].
 export const relicDesc = (id, lv) => RELICS[id].desc(relicVals(id, Math.max(1, lv)));
 export const setOn = (on, fam) => on.filter(id => RELICS[id] && RELICS[id].fam === fam).length >= SET;
 // Everything the displayed relics add up to. Every key is always there, so callers never check.
-const NONE = { dmg: 0, rate: 0, range: 0, burn: 0, chill: 0, prod: 0, planks: 0, bolts: 0, snacks: 0, cap: 0, build: 0, train: 0, research: 0, march: 0, crew: 0, champ: 0, loot: 0, coins: 0, flag: 0, quiver: 0, hunt: 0 };
+const NONE = { dmg: 0, rate: 0, range: 0, burn: 0, chill: 0, prod: 0, planks: 0, bolts: 0, snacks: 0, cap: 0, build: 0, train: 0, research: 0, march: 0, crew: 0, champ: 0, loot: 0, coins: 0, flag: 0, quiver: 0, hunt: 0, snow: 0, pop: 0, ring: 0 };
 export function relicFx(have = {}, on = []) {
   const o = { ...NONE };
   for (const id of on) if (RELICS[id] && have[id]) { const v = relicVals(id, have[id]); for (const k in v) o[k] += v[k]; }
@@ -53,7 +61,7 @@ export function relicFx(have = {}, on = []) {
 }
 // Pick a random relic. luck 0 to 1 tilts it toward the rare ones. Maxed relics come up less often.
 export function rollRelic(r, have = {}, luck = 0) {
-  const w = RELIC_ORDER.map(id => [0, 60 * (1 - .6 * luck), 26 + 14 * luck, 8 + 18 * luck][RELICS[id].rar] * ((have[id] || 0) >= RELIC_MAX ? .15 : 1));
-  let n = r() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < w.length; i++) if ((n -= w[i]) <= 0) return RELIC_ORDER[i];
+  const w = RELIC_ORDER.map(id => RELICS[id].holiday ? 0 : [0, 60 * (1 - .6 * luck), 26 + 14 * luck, 8 + 18 * luck][RELICS[id].rar] * ((have[id] || 0) >= RELIC_MAX ? .15 : 1));
+  let n = r() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < w.length; i++) if (w[i] && (n -= w[i]) <= 0) return RELIC_ORDER[i];
   return RELIC_ORDER[0];
 }

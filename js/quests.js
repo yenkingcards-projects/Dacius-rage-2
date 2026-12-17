@@ -1,6 +1,7 @@
 // The Quests menu: archery, hunts and your relics. The rules live in archery.js, hunts.js and relics.js.
 import { HEROES, HERO_ORDER, RES, RES_KEYS, B } from './data.js';
 import { S, persist, hallLv, lvOf, hasHero, heroLv, gearLv, huntRating, setHunt, stopHunt, emptyBag, slots, fx, capOf } from './save.js';
+import { activeHoliday } from './holidays.js';
 import { RELICS, RELIC_ORDER, FAMS, RAR, RELIC_MAX, SET, relicDesc, setOn } from './relics.js';
 import { GROUNDS, BAG, GEAR_NAMES, gearCost, odds } from './hunts.js';
 import { roundOf } from './archery.js';
@@ -72,7 +73,7 @@ function relicBody() {
   const shelf = Array.from({ length: 7 }, (_, i) => { const id = on[i]; return i >= n ? `<span class="rel lock">${icon('lock', 24)}<small>Hall ${4 + (i - 3) * 2}</small></span>` : id ? `<button class="rel" style="${relicFrame(id)}" data-a="p:look:${id}">${relicImg(id, 44)}</button>` : '<span class="rel empty"></span>'; }).join('');
   const r = RELICS[sel], lv = S.relics[sel] || 0, isOn = on.includes(sel);
   const card = `<div class="ucard">${lv ? `<span class="rel" style="${relicFrame(sel)}">${relicImg(sel, 60)}</span>` : `<span class="rel dark">${relicImg(sel, 60)}</span>`}<div><b>${r.name}</b> <small style="color:${RAR[r.rar][1]}">${RAR[r.rar][0]}</small><br>${lv ? pips(lv, RELIC_MAX) + '<br>' : ''}<small>${lv ? relicDesc(sel, lv) : 'Not found yet. ' + relicDesc(sel, 1)}${lv && lv < RELIC_MAX ? `<br>Find another for level ${lv + 1}: ${relicDesc(sel, lv + 1)}` : ''}</small></div>${lv ? `<div class="r"><button class="mini ${isOn ? '' : 'main'}" data-a="p:wear:${sel}">${isOn ? 'Take down' : 'Display'}</button></div>` : ''}</div>`;
-  const fams = Object.entries(FAMS).map(([k, f]) => { const c = on.filter(id => RELICS[id].fam === k).length, ok = setOn(on, k);
+  const fams = Object.entries(FAMS).filter(([k, f]) => !f.holiday || f.holiday === activeHoliday() || RELIC_ORDER.some(id => RELICS[id].fam === k && S.relics[id])).map(([k, f]) => { const c = on.filter(id => RELICS[id].fam === k).length, ok = setOn(on, k);
     return `<div class="fam"><div class="fh"><b style="color:${f.col}">${f.name}</b> <small class="${ok ? 'on' : ''}">${Math.min(SET, c)}/${SET} displayed: ${f.desc}</small></div><div class="rgrid">${RELIC_ORDER.filter(id => RELICS[id].fam === k).map(id => `<button class="rel ${S.relics[id] ? '' : 'dark'} ${on.includes(id) ? 'worn' : ''} ${sel === id ? 'sel' : ''}" style="${relicFrame(id)}" data-a="p:look:${id}" aria-label="${RELICS[id].name}">${relicImg(id, 42)}${S.relics[id] ? `<em>${S.relics[id]}</em>` : ''}${S.relicNew[id] ? '<span class="tdot"></span>' : ''}</button>`).join('')}</div></div>`; }).join('');
   return `<p><b>On display</b> <small class="sub">${on.length} of ${n} spots. Only displayed relics work.</small></p><div class="shelf">${shelf}</div>${card}${fams}<p class="sub c">Find relics on hunts, in archery, at boss-level sieges, in boss lairs and after holding off duck raids.</p>`;
 }

@@ -1,6 +1,8 @@
 // The archery screen: first-person plunger bow. Rules are in archery.js.
 // Press and hold to lean out and draw, drag to aim, let go to shoot. Scene `bow`,
 // opts { mode: 'cart' }, { mode: 'cart', party: id } (a supply cart from the map) or { mode: 'range' }.
+import { cheer } from './holidays.js';
+import { cheerRow } from './merchant.js';
 import { RES_KEYS } from './data.js';
 import { S, persist, gain, fx as relics, findRelic } from './save.js';
 import { Archery, DT, SIGHT, EYE, HEARTS, SHOTS, roundOf } from './archery.js';
@@ -121,7 +123,7 @@ function results() {
   const table = cart ? '' : `<div class="list">${[...a.rivals, { name: S.name || 'You', score: a.score, me: 1 }].sort((x, y) => y.score - x.score || (y.me || 0) - (x.me || 0)).map((r, i) => `<div class="ucard ${r.me ? 'claim' : ''}"><b class="sqn">${i + 1}</b><div>${r.me ? 'You' : r.name}</div><div class="r"><b>${r.score}</b></div></div>`).join('')}</div>`;
   const rows = [...(rw ? RES_KEYS.map(r => `<span>${icon(r, 26)} ${fmt(rw[r] || 0)}</span>`) : []), ...(gold ? [`<span>${icon('gold', 26)} ${gold}</span>`] : [])].join('');
   $('#bbar').className = 'hidden';
-  openSheet(win ? cart ? 'Cart captured!' : 'You won the round!' : cart ? 'They rolled away' : 'So close', `<div class="bigstars">${[0, 1, 2].map(i => `<span class="${i < st ? 'on' : ''}">${icon('rduck', 54)}</span>`).join('')}</div>${cart ? `<p class="c">You knocked off <b>${Math.round(a.pct * 100)}%</b> of the loot with ${a.shots} arrows.</p>` : table}${rows ? `<div class="lootrow">${rows}</div>` : ''}${rel ? relicRow(rel) : ''}<p class="sub c">${note}${full ? ' Some loot did not fit in your storage.' : ''}</p>`,
+  openSheet(win ? cart ? 'Cart captured!' : 'You won the round!' : cart ? 'They rolled away' : 'So close', `<div class="bigstars">${[0, 1, 2].map(i => `<span class="${i < st ? 'on' : ''}">${icon('rduck', 54)}</span>`).join('')}</div>${cart ? `<p class="c">You knocked off <b>${Math.round(a.pct * 100)}%</b> of the loot with ${a.shots} arrows.</p>` : table}${rows ? `<div class="lootrow">${rows}</div>` : ''}${cheerRow(cheer('bow', win, { tried: a.shots > 4 }))}${rel ? relicRow(rel) : ''}<p class="sub c">${note}${full ? ' Some loot did not fit in your storage.' : ''}</p>`,
     [{ label: ctx.group ? 'World map' : 'Back to Yard', cls: cart ? 'main' : '', fn: leave }, ...(cart ? [] : [{ label: up ? `Round ${A.range}` : 'Try again', cls: 'main', fn: () => { closeSheet(); go('bow', { mode: 'range' }); } }])], { cls: 'results' + (win ? '' : ' lose') });
   if (win) sfx('cheer');
 }

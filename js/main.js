@@ -16,6 +16,9 @@ import './npc.js';
 import { storyMenu } from './story.js';
 import { snapshot, welcomeBack, dailyDue, applyCosmetics } from './ducks.js';
 import { wipe } from './ui.js';
+import { snowfall } from './holidayart.js';
+import { syncHoliday } from './merchant.js';
+import { HOL } from './art.js';
 
 const scenes = { yard, map: sprawl, raid, td: siege, tac: showdown, bow };
 let cur = null, curName = '';
@@ -53,7 +56,7 @@ function boot() {
   $('#placebar').addEventListener('click', e => { const b = e.target.closest('[data-pl]'); if (b) { unlock(); onPlace(b.dataset.pl); } });
   $('#bbar').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (b) { unlock(); if (cur.onBar) cur.onBar(b.dataset.b); } });
   addEventListener('pointerdown', unlock, { once: true });
-  applyCosmetics();
+  applyCosmetics(); syncHoliday();
   const before = snapshot(), notes = tick();
   go('yard');
   refreshHud();
@@ -71,11 +74,11 @@ function boot() {
     stepShake(dt);
     if (cur.update) cur.update(dt);
     const g = V.g; g.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
-    cur.draw();
+    cur.draw(); if (HOL.on || cur.snow) snowfall(g, V.W, V.H, V.t);
     if (DEBUG) { fpsN++; if ((fpsT += dt) >= .5) { fps = Math.round(fpsN / fpsT); fpsN = 0; fpsT = 0; } g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(V.W - 70, 4, 66, 20); g.fillStyle = fps >= 55 ? '#7aff8a' : fps >= 40 ? '#ffd04a' : '#ff6a4a'; g.font = 'bold 12px system-ui'; g.fillText(fps + ' fps', V.W - 62, 18); }
     if ((fast += dt) > .1) { fast = 0; tutFrame(curName); }
     if ((slow += dt) > .5) {
-      slow = 0;
+      slow = 0; syncHoliday();
       if (S.tut < 99) S.nextRaid = Math.max(S.nextRaid, Date.now() + 5 * 60e3);
       const due = S.nextRaid <= Date.now();
       for (const n of tick()) { toast(n); sfx('build'); }

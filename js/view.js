@@ -3,7 +3,7 @@
 // Game code keeps working in "world px" (tile * T); toScreen/toWorld do the projection.
 // The Sprawl map uses the same camera but flat (V.iso = false).
 import { GRID, B } from './data.js';
-import { buildingSprite, drawLive, drawFence, rubble, scaffold, HWI, HHI } from './art.js';
+import { buildingSprite, drawLive, drawFence, rubble, scaffold, HWI, HHI, HOL } from './art.js';
 
 export const T = 32;               // world px per tile (game logic units)
 export const HW = HWI, HH = HHI;   // half tile width / height on screen at zoom 1
@@ -137,8 +137,9 @@ function makeGround(theme) {
   const ox = n * HW, oy = 40; // tile (-M, -M) top corner at (ox, oy)
   const P = (i, j) => [ox + (i - j) * HW, oy + (i + j) * HH];
   const dia = (i, j, w, h, col) => { const [a, b] = P(i, j), [c2, d] = P(i + w, j), [e, f] = P(i + w, j + h), [k, l] = P(i, j + h); g.fillStyle = col; g.beginPath(); g.moveTo(a, b); g.lineTo(c2, d); g.lineTo(e, f); g.lineTo(k, l); g.closePath(); g.fill(); };
-  const out = theme === 'duck' ? ['#4f7a35', '#527e37'] : ['#477a32', '#4a7e34'];
-  const inn = theme === 'duck' ? ['#8fb85a', '#88b255'] : ['#7cbd4f', '#76b74b'];
+  const lair = theme === 'lair', snow = lair || HOL.on; // an event with snow covers every lawn; the lair is ice at night
+  const out = lair ? ['#4a6488', '#465f82'] : snow ? ['#c2d2e0', '#b9cadb'] : theme === 'duck' ? ['#4f7a35', '#527e37'] : ['#477a32', '#4a7e34'];
+  const inn = lair ? ['#8fb0d0', '#86a7c9'] : snow ? ['#dfe9f2', '#d5e2ee'] : theme === 'duck' ? ['#8fb85a', '#88b255'] : ['#7cbd4f', '#76b74b'];
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const ti = i - M, tj = j - M, inside = ti >= 0 && tj >= 0 && ti < GRID && tj < GRID;
     const ch = ((ti >> 1) + (tj >> 1)) & 1;
@@ -148,8 +149,8 @@ function makeGround(theme) {
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const h = hsh(i, j), ti = i - M, tj = j - M, inside = ti >= 0 && tj >= 0 && ti < GRID && tj < GRID;
     const [x, y] = P(i + .5, j + .5);
-    if (h % 5 === 0) { g.fillStyle = inside ? 'rgba(255,255,220,.13)' : 'rgba(150,200,90,.18)'; g.beginPath(); g.ellipse(x + (h % 17) - 8, y + (h % 7) - 3, 6, 2.5, 0, 0, 7); g.fill(); }
-    if (!inside && h % 19 === 0) { g.fillStyle = ['#f4e36a', '#ffffff', '#ff9ab8'][h % 3]; g.beginPath(); g.arc(x + (h % 13) - 6, y, 2.2, 0, 7); g.fill(); }
+    if (h % 5 === 0) { g.fillStyle = snow ? `rgba(255,255,255,${lair ? .16 : .5})` : inside ? 'rgba(255,255,220,.13)' : 'rgba(150,200,90,.18)'; g.beginPath(); g.ellipse(x + (h % 17) - 8, y + (h % 7) - 3, 6, 2.5, 0, 0, 7); g.fill(); }
+    if (!inside && !snow && h % 19 === 0) { g.fillStyle = ['#f4e36a', '#ffffff', '#ff9ab8'][h % 3]; g.beginPath(); g.arc(x + (h % 13) - 6, y, 2.2, 0, 7); g.fill(); }
   }
   // the Yard's edge: a raised curb
   const [a, b] = P(M, M), [c2, d] = P(M + GRID, M), [e, f] = P(M + GRID, M + GRID), [k, l] = P(M, M + GRID);
@@ -161,12 +162,12 @@ function makeGround(theme) {
     const ti = i - M, tj = j - M, h = hsh(i + 7, j + 3);
     const dOut = Math.max(-ti - 1, -tj - 1, ti - GRID, tj - GRID); // tiles outside the yard
     const near = (ti >= GRID || tj >= GRID) ? 3 : 2;
-    if (dOut < near) continue;
+    if (dOut < near || HOL.on && ti >= GRID && ti < GRID + 7 && tj > 11 && tj < GRID) continue; // room for the holiday cart
     if (h % 100 < 34 + dOut * 6) trees.push([i + .5 + ((h >> 8) % 10 - 5) / 20, j + .5 + ((h >> 12) % 10 - 5) / 20, h]);
   }
   trees.sort((p, q) => (p[0] + p[1]) - (q[0] + q[1]));
   for (const [i, j, h] of trees) {
-    const [x, y] = P(i, j), s = .8 + (h % 7) / 14, pine = theme === 'duck' ? h % 3 === 0 : h % 4 === 0;
+    const [x, y] = P(i, j), s = .8 + (h % 7) / 14, pine = snow ? h % 4 !== 0 : theme === 'duck' ? h % 3 === 0 : h % 4 === 0;
     g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(x + 6, y + 2, 22 * s, 9 * s, 0, 0, 7); g.fill();
     g.fillStyle = '#5a3a22'; g.fillRect(x - 3 * s, y - 16 * s, 6 * s, 16 * s);
     if (pine) {
@@ -174,12 +175,14 @@ function makeGround(theme) {
         const yy = y - 14 * s - k2 * 14 * s, w = (22 - k2 * 5) * s;
         g.fillStyle = '#1f4a2a'; g.beginPath(); g.moveTo(x - w - 1, yy + 1); g.lineTo(x, yy - 24 * s); g.lineTo(x + w + 1, yy + 1); g.closePath(); g.fill();
         g.fillStyle = k2 === 2 ? '#3f8a48' : '#33763c'; g.beginPath(); g.moveTo(x - w, yy); g.lineTo(x, yy - 22 * s); g.lineTo(x + w, yy); g.closePath(); g.fill();
+        if (snow) { g.fillStyle = lair ? '#c8dcf0' : '#f6faff'; g.beginPath(); g.moveTo(x - w * .55, yy - 9 * s); g.lineTo(x, yy - 23 * s); g.lineTo(x + w * .55, yy - 9 * s); g.lineTo(x + w * .2, yy - 11 * s); g.lineTo(x, yy - 7 * s); g.lineTo(x - w * .25, yy - 11 * s); g.closePath(); g.fill(); }
       }
     } else {
       const blob = (bx, by, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(bx, by, r, 0, 7); g.fill(); };
       blob(x, y - 30 * s, 22 * s, '#1f4a22'); blob(x - 10 * s, y - 24 * s, 15 * s, '#1f4a22'); blob(x + 11 * s, y - 25 * s, 15 * s, '#1f4a22');
       blob(x, y - 31 * s, 20 * s, '#3d8a36'); blob(x - 10 * s, y - 25 * s, 13 * s, '#357d30'); blob(x + 11 * s, y - 26 * s, 13 * s, '#357d30');
       blob(x - 6 * s, y - 38 * s, 9 * s, '#5aab4a'); blob(x + 4 * s, y - 34 * s, 5 * s, '#6cbd58');
+      if (snow) { g.fillStyle = lair ? '#c8dcf0' : '#f6faff'; g.beginPath(); g.ellipse(x, y - 42 * s, 15 * s, 8 * s, 0, 0, 7); g.fill(); blob(x - 13 * s, y - 33 * s, 6 * s, g.fillStyle); blob(x + 14 * s, y - 34 * s, 6 * s, g.fillStyle); }
     }
   }
   c.ox = ox * GS; c.oy = oy * GS;
@@ -187,8 +190,8 @@ function makeGround(theme) {
 }
 export function drawGround(theme = 'home') {
   const g = V.g;
-  if (!ground || groundKey !== theme) { ground = makeGround(theme); groundKey = theme; }
-  g.fillStyle = '#2c5020'; g.fillRect(0, 0, V.W, V.H);
+  const key = theme + (HOL.on ? '*' : ''); if (!ground || groundKey !== key) { ground = makeGround(theme); groundKey = key; }
+  g.fillStyle = theme === 'lair' ? '#34496a' : HOL.on ? '#9db2c6' : '#2c5020'; g.fillRect(0, 0, V.W, V.H);
   const [x, y] = tileScreen(-M, -M), z = V.cam.z / GS;
   g.imageSmoothingEnabled = true;
   g.drawImage(ground, x - ground.ox * z, y - ground.oy * z, ground.width * z, ground.height * z);

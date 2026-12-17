@@ -1,8 +1,8 @@
 // Hold the Line: the tower defense screen. Defend land you hold, either against a war party that is
 // marching on it or for practice: every win raises the outpost a level (more income, more room, harder next time).
 import { B, RES_KEYS, HEROES, HERO_ORDER, DUCKS, DUCK_ORDER, SKIP_NEED, POST_PAY, skipCost } from './data.js';
-import { S, persist, hallLv, lvOf, gain, getWorld, hasHero, heroLv, postLv, armyPower, siegeGear, heroX, findRelic, nextSpeed, canSkip, skipPost, skipWins, afford } from './save.js';
-import { Siege, DT, TOWERS, TOWER_ORDER, MAXT, TEAM, HONK_R, HONK_T, isBossLevel } from './siegesim.js';
+import { S, persist, hallLv, lvOf, gain, getWorld, hasHero, heroLv, postLv, armyPower, siegeGear, heroX, findRelic, addRelic, nextSpeed, canSkip, skipPost, skipWins, afford } from './save.js';
+import { Siege, DT, TOWERS, TOWER_ORDER, MAXT, TEAM, HONK_R, HONK_T, isBossLevel, LAIR, LAIR_ORDER } from './siegesim.js';
 import { BOONS, PATHS, POSTS } from './boons.js';
 import { champXp } from './champs.js';
 import { V, T, drawGround, drawScene, fitYard, tileScreen, tileFill, footprint, shake, label, HW, HH } from './view.js';
@@ -14,40 +14,63 @@ import { groupById, beat, RIVALS } from './npc.js';
 import { groupReward } from './map.js';
 import { relicRow } from './relicart.js';
 import { hash } from './rng.js';
+import { HOLIDAYS, ROOMS, activeHoliday, cheer, checkRun, startRoom, endRoom, lairLv, progress } from './holidays.js';
+import { cheerRow, candles, merchantMenu } from './merchant.js';
 
 let go = null, ctx = null, sg = null, acc = 0, speed = 1, sel = null, barKey = '', done = false, paused = false, who = '', asked = false;
-export const siege = { get sg() { return sg; }, enter, exit, draw, update, tap, onBar, pick: id => { if (sg || !HEROES[id]) return; if (!hasHero(id)) return toast('Research this champion first.'); const t = crewOf(), i = t.indexOf(id); if (i >= 0) { if (t.length > 1) t.splice(i, 1); } else { if (t.length >= TEAM) t.shift(); t.push(id); } S.tdTeam = t; prep(); } };
+export const siege = { get sg() { return sg; }, enter, exit, draw, update, tap, onBar, pick: id => { if (sg || !HEROES[id]) return; if (!hasHero(id)) return toast('Research this champion first.'); const t = crewOf(), i = t.indexOf(id); if (i >= 0) { if (t.length > 1) t.splice(i, 1); } else { if (t.length >= TEAM) t.shift(); t.push(id); } S.tdTeam = t; prep(); }, get snow() { return !!(ctx && ctx.lair); } };
 
 // Your siege team: who you picked last time, or your best champions.
 const crewOf = () => { const t = S.tdTeam.filter(hasHero).slice(0, TEAM); return t.length ? t : HERO_ORDER.filter(hasHero).sort((a, b) => heroLv(b) - heroLv(a)).slice(0, TEAM); };
 const postReward = L => { const v = Math.round(90 * Math.pow(L, 1.35) * (isBossLevel(L) ? 2 : 1)); return { planks: v, bolts: Math.round(v * .8), snacks: v }; };
 function enter(nav, o) {
   go = nav; ctx = { ...o }; sg = null; acc = 0; speed = S.speed || 1; sel = null; barKey = ''; done = false; paused = false;
+  if (o.lair) {
+    if (activeHoliday() !== o.lair) { toast('The portal has closed for this year.'); return go('yard'); }
+    ctx.room = checkRun(o.lair).room; ctx.level = lairLv(o.lair, ctx.room); ctx.seed = hash(ctx.room + 11, progress(o.lair).wins + 3); ctx.group = null;
+    return open();
+  }
   ctx.tile = getWorld().get(o.k); ctx.group = o.party ? groupById(o.party) : null;
   if (o.party && !ctx.group) { toast('They already got where they were going.'); return go('map'); }
   ctx.level = ctx.group ? Math.max(1, Math.round(ctx.group.power / 8) - 1) : postLv(o.k) + 1;
   ctx.seed = hash(ctx.tile.seed, 5); // every hex has its own road
+  open();
+}
+function open() {
   fitYard(false); $('#bar').classList.add('hidden'); $('#selbar').classList.add('hidden'); showHud(false);
   prep();
 }
 function exit() { sg = null; $('#bbar').className = 'hidden'; $('#btop').classList.add('hidden'); showHud(true); }
+// A lair room: who is waiting, your tries, your team.
+function lairPrep() {
+  const id = ctx.lair, H = HOLIDAYS[id], r = checkRun(id), key = LAIR_ORDER[ctx.room], X = LAIR[key], team = crewOf(), mine = Object.keys(r.boons).map(k => BOONS.find(b => b.id === k)).filter(Boolean);
+  let left = false; const back = () => { if (!left) { left = true; closeSheet(); home(); } };
+  openSheet(`${H.lair} · room ${ctx.room + 1} of ${ROOMS}`, `<div class="lairx"><img src="${duckCard(X.type, 110, key)}" width="110" height="110" alt=""><div><b>${X.name}</b><br><small>${X.tip}</small><br>${candles(r.lit)}</div></div>
+    ${mine.length ? `<p class="c"><small>Boons with you</small><br>${mine.map(b => boonPic(b, 28)).join(' ')}</p>` : ''}<p><b>Champions</b> · ${team.length} of ${Math.min(TEAM, S.heroes.length)}</p><div class="grid heroes">${champCards(team)}</div>`,
+    [{ label: 'Back', fn: back }, { label: `${icon('tower', 24)} Fight!`, cls: 'main big', fn: () => { left = true; closeSheet(); startRoom(id); begin(); } }], { wide: true, onClose: back });
+}
+const home = () => { go('yard'); merchantMenu(go, 'lair'); };
+const champCards = team => HERO_ORDER.filter(hasHero).map(id => `<button class="hcard ${team.includes(id) ? 'on' : ''}" data-a="p:${id}"><img src="${heroCard(id, 56)}" width="56" height="56" alt=""><b>${HEROES[id].name}</b><small>Lv ${heroLv(id)}<br>${POSTS[id]}</small></button>`).join('');
+const boonPic = (b, s) => b.hero ? `<img src="${heroCard(b.hero, 60)}" width="${s}" height="${s}" alt="">` : b.tower ? `<img src="${buildingCard(b.tower, 3, 60)}" width="${s}" height="${s}" alt="">` : icon(b.icon, s);
 function prep() {
+  if (ctx.lair) return lairPrep();
   const team = crewOf(), g = S.garrison[ctx.k] || {}, gp = ctx.group, who = gp ? (gp.kind === 'duck' ? 'Duck war party' : RIVALS[gp.kind].name) : 'Duck waves';
   const crew = Object.keys(g).filter(u => g[u]).map(u => `<span><img src="${unitCard(u, 36)}" width="36" height="36" alt=""><em>${g[u]}</em></span>`).join('');
-  const cards = HERO_ORDER.filter(hasHero).map(id => `<button class="hcard ${team.includes(id) ? 'on' : ''}" data-a="p:${id}"><img src="${heroCard(id, 56)}" width="56" height="56" alt=""><b>${HEROES[id].name}</b><small>Lv ${heroLv(id)}<br>${POSTS[id]}</small></button>`).join('');
+  const cards = champCards(team);
   let left = false; const back = () => { if (!left) { left = true; closeSheet(); go('map'); } };
   openSheet(`Hold the Line · level ${ctx.level}`, `<p><b>${who}</b> ${gp ? `of strength ${gp.power}` : 'want this land back'}. Build turrets beside the road and don't let them reach your flag.</p>
     <p><b>Garrison</b> · strength ${armyPower(g)}</p><div class="queue">${crew || '<small>Nobody here yet. Reinforcements block the road for you.</small>'}</div><p><b>Champions</b> · ${team.length} of ${Math.min(TEAM, S.heroes.length)} · on a turret they give:${S.heroes.length < TEAM ? ' <small>Research more to bring three</small>' : ''}</p><div class="grid heroes">${cards}</div>${gp ? '' : `${isBossLevel(ctx.level) ? '<p class="hl c">Boss level! A huge duck leads the last wave. Double rewards.</p>' : ''}<p class="sub c">Win to raise this outpost to level ${ctx.level}. ${canSkip(ctx.k) ? `Or skip it for ${costHtml(skipCost(ctx.level))}` : `Level ${ctx.level} won on ${skipWins(ctx.level)} of the ${SKIP_NEED} outposts you need to unlock skipping.`}</p>`}`,
     [{ label: 'Back', fn: back }, ...(!gp && canSkip(ctx.k) ? [{ label: 'Skip level', off: !afford(skipCost(ctx.level)), fn: () => { if (!skipPost(ctx.k)) return toast('Not enough resources.'); persist(); sfx('star'); toast(`Outpost level ${ctx.level}: +${Math.round(ctx.level * POST_PAY * 100)}% income.`); ctx.level++; prep(); } }] : []), { label: `${icon('tower', 24)} Defend!`, cls: 'main big', fn: () => { left = true; closeSheet(); begin(); } }], { wide: true, onClose: back });
 }
 function begin() {
-  const yard = {}; for (const t of TOWER_ORDER) yard[t] = Math.max(1, lvOf(t));
-  sg = new Siege({ level: ctx.level, seed: ctx.seed, hall: hallLv(), yard, team: crewOf().map(id => ({ id, lv: heroLv(id), x: heroX(id) })), gear: siegeGear(), auto: S.tdAuto, lawn: lvOf('lawn') || 1, garrison: { ...(S.garrison[ctx.k] || {}) }, levels: S.levels });
+  const run = ctx.lair ? checkRunNow() : null, yard = {}; for (const t of TOWER_ORDER) yard[t] = Math.max(1, lvOf(t));
+  sg = new Siege({ level: ctx.level, seed: ctx.seed, hall: hallLv(), yard, team: crewOf().map(id => ({ id, lv: heroLv(id), x: heroX(id) })), gear: siegeGear(), auto: S.tdAuto, lawn: lvOf('lawn') || 1, garrison: { ...(S.garrison[ctx.k] || {}) }, levels: S.levels, holiday: activeHoliday(), ...(run ? { room: ctx.room, boons: run.boons, lives: run.lives } : {}) });
   who = sg.heroes[0].hid; asked = false;
   V.cam.z = Math.min(1.5, V.W / (23 * HW), (V.H - 285) / (46 * HH + 70)); V.cam.x = 0; V.cam.y = 23 * HH + 26; V.zmin = Math.min(V.zmin, V.cam.z);
   $('#btop').innerHTML = `<div class="loot"><b class="t">Rage Coins</b><div>${icon('gold', 20)}<b class="t" id="td-c"></b></div></div><div class="mid"><div class="pct t" id="td-w"></div><small class="t" id="td-n"></small></div><div class="tm"><small>Flag</small><b class="t" id="td-l"></b></div>`;
   $('#btop').classList.remove('hidden'); hud(); bar();
 }
+const checkRunNow = () => progress(ctx.lair).run;
 const T_ = (id, v) => { const el = document.getElementById(id); if (el && el.textContent !== v) el.textContent = v; };
 const sel_ = () => sg.champ(who), plan = () => S.tdPlan[ctx.k];
 function hud() {
@@ -78,8 +101,8 @@ function bar() {
   } else {
     const can = !sg.queue.length && sg.wave < sg.waves, full = sg.rage >= sg.rageMax;
     key = ['main', can, speed, sg.started, sg.wave, who, sg.auto, full, !!sg.plan, ...sg.heroes.map(h => [h.dead, h.pcd <= 0, h.post !== null || h.to !== null])].join();
-    const nx = sg.next(), kinds = Object.keys(nx).sort((a, b) => (b === 'boss') - (a === 'boss') || DUCK_ORDER.indexOf(a) - DUCK_ORDER.indexOf(b)), fly = kinds.some(t => t !== 'boss' && DUCKS[t].fly);
-    h = (kinds.length ? `<div class="panel nextw"><small><b>Next</b></small>${kinds.map(t => `<span><img src="${duckCard(t === 'boss' ? 'honker' : t, 24)}" width="24" height="24" alt="" style="vertical-align:middle"> <b>${t === 'boss' ? 'BOSS' : nx[t]}</b></span>`).join('')}${fly ? '<small class="fly"><b>Flyers!</b></small>' : ''}</div>` : '') + `<div class="chs">${sg.heroes.map(champBtn).join('')}</div>
+    const nx = sg.next(), isB = t => t === 'boss' || t.startsWith('x:'), kinds = Object.keys(nx).sort((a, b) => isB(b) - isB(a) || DUCK_ORDER.indexOf(a) - DUCK_ORDER.indexOf(b)), fly = kinds.some(t => !isB(t) && DUCKS[t].fly);
+    h = (kinds.length ? `<div class="panel nextw"><small><b>Next</b></small>${kinds.map(t => `<span><img src="${t.startsWith('x:') ? duckCard(LAIR[t.slice(2)].type, 24, t.slice(2)) : duckCard(t === 'boss' ? 'honker' : t, 24)}" width="24" height="24" alt="" style="vertical-align:middle"> <b>${isB(t) ? 'BOSS' : nx[t]}</b></span>`).join('')}${fly ? '<small class="fly"><b>Flyers!</b></small>' : ''}</div>` : '') + `<div class="chs">${sg.heroes.map(champBtn).join('')}</div>
       <button data-b="call" class="wide go lo t ${can ? '' : 'off'}"><b id="td-early"></b></button>
       ${!sg.started && plan() ? `<button data-b="same" class="lo t ${sg.plan ? 'here' : ''}"><small>Same build</small><b>${sg.plan ? 'On' : 'Off'}</b></button>` : `<button data-b="all" class="lo all t ${full ? 'ready' : ''}"><i id="td-rage"></i><b>ALL IN</b></button>`}
       <button data-b="auto" class="lo t ${sg.auto ? 'here' : ''}"><small>Auto</small><b>${sg.auto ? 'On' : 'Off'}</b></button><button data-b="speed" class="lo nr t"><b>x${speed}</b></button><button data-b="end" class="lo nr end t"><small>Leave</small></button>`;
@@ -101,7 +124,7 @@ function onBar(a) {
   else if (a === 'x') sel = null;
   else if (a === 'up' || a.startsWith('up:')) { if (!sg.upgrade(sel, a.slice(3))) toast('Not enough Rage Coins.'); }
   else if (a === 'sell') { sg.sell(sel); sel = null; }
-  else if (a === 'end') { paused = true; return openSheet('Leave the fight?', `<p>${ctx.group ? 'The war party keeps marching.' : 'This outpost stays at its level.'}</p>`, [{ label: 'Keep fighting', cls: 'main', fn: closeSheet }, { label: 'Start again', fn: () => { paused = false; closeSheet(); go('td', { k: ctx.k, ...(ctx.group ? { party: ctx.party } : {}) }); } }, { label: 'Leave', cls: 'danger', fn: () => { paused = false; closeSheet(); go('map'); } }], { onClose: () => { paused = false; } }); }
+  else if (a === 'end') { paused = true; return openSheet('Leave the fight?', `<p>${ctx.lair ? 'This try is used up, but you keep your room.' : ctx.group ? 'The war party keeps marching.' : 'This outpost stays at its level.'}</p>`, [{ label: 'Keep fighting', cls: 'main', fn: closeSheet }, { label: 'Start again', fn: () => { paused = false; closeSheet(); if (ctx.lair) { endRoom(ctx.lair, false, sg); return go('td', { lair: ctx.lair }); } go('td', { k: ctx.k, ...(ctx.group ? { party: ctx.party } : {}) }); } }, { label: 'Leave', cls: 'danger', fn: () => { paused = false; closeSheet(); if (ctx.lair) { endRoom(ctx.lair, false, sg); return home(); } go('map'); } }], { onClose: () => { paused = false; } }); }
   else if (a.startsWith('b:')) { const t = a.slice(2); if (sg.hall < TOWERS[t].hall) return toast(`Unlocks at Rage Hall ${TOWERS[t].hall}.`); if (sg.build(sel, t)) { sel = null; if (!S.tdTip) { S.tdTip = 1; toast('Tap a turret to post a champion on it.'); } } else toast('Not enough Rage Coins. Bonk more ducks!'); }
   sfx('tap'); bar(); hud();
 }
@@ -109,8 +132,7 @@ function onBar(a) {
 const RAR = ['', 'Common', 'Rare', 'Epic'];
 function boons() {
   asked = true; sel = null;
-  const pic = b => b.hero ? `<img src="${heroCard(b.hero, 60)}" width="60" height="60" alt="">` : b.tower ? `<img src="${buildingCard(b.tower, 3, 60)}" width="60" height="60" alt="">` : icon(b.icon, 60);
-  openSheet('Pick one', `<div class="boons">${sg.offer.map(id => BOONS.find(b => b.id === id)).map(b => `<button class="boon r${b.rar}" data-a="p:${b.id}"><em>${RAR[b.rar]}</em>${pic(b)}<b>${b.name}</b><small>${b.desc}</small></button>`).join('')}</div>`,
+  openSheet('Pick one', `<div class="boons">${sg.offer.map(id => BOONS.find(b => b.id === id)).map(b => `<button class="boon r${b.rar}" data-a="p:${b.id}"><em>${RAR[b.rar]}</em>${boonPic(b, 60)}<b>${b.name}</b><small>${b.desc}</small></button>`).join('')}</div>`,
     sg.rerolls ? [{ label: 'Deal again (1 left)', fn: () => { sg.reroll(); boons(); } }] : [], { cls: 'results', key: 'boon' + sg.wave + sg.rerolls, pick: id => { if (!sg || !sg.pick(id)) return; closeSheet(); asked = false; sfx('star'); barKey = ''; bar(); } });
 }
 function tap(wx, wy) {
@@ -134,12 +156,13 @@ function update(dt) {
     if (e.k === 'wave') banner(e.n === sg.waves ? 'Last wave!' : `Wave ${e.n}`);
     else if (e.k === 'allin') banner('ALL IN!');
     else if (e.k === 'gold') { toast(`${icon('gold', 18)} A Golden Duck! Tap it before it gets away.`); sfx('cheer'); }
-    else if (e.k === 'tele' && sg.warned !== (sg.warned = 1)) toast('The boss is about to HONK! Use a champion power next to it.', 'warn');
+    else if (e.k === 'tele' && sg.warned !== (sg.warned = 1)) toast(e.txt ? `${LAIR[LAIR_ORDER[ctx.room]].name} is up to something! Use a champion power next to him.` : 'The boss is about to HONK! Use a champion power next to it.', 'warn');
     else { const [x, y] = tileScreen(e.x, e.y, 24);
-      if (e.k === 'tele') floatText(x, y - 40, 'HONK coming!', '#ff8a6a');
+      if (e.k === 'tele') floatText(x, y - 40, e.txt || 'HONK coming!', '#ff8a6a');
+      else if (e.k === 'say') floatText(x, y - 24, e.txt, e.c);
       else if (e.k === 'coin') { floatText(x, y, '+' + e.n, '#ffe27a'); if (e.gold) { flyTo(x, y, 'gold', '#td-c', 9); sfx('coins'); } }
-      else if (e.k === 'honk') { shake(8); floatText(x, y, 'Turrets jammed!', '#d0a0ff'); }
-      else if (e.k === 'stop') { shake(10); banner('Honk stopped!<br><small style="font-size:18px">Double damage</small>'); }
+      else if (e.k === 'honk') { shake(8); floatText(x, y, e.txt || 'Turrets jammed!', '#d0a0ff'); }
+      else if (e.k === 'stop') { shake(10); banner(`${ctx.lair ? 'Stopped him!' : 'Honk stopped!'}<br><small style="font-size:18px">Double damage</small>`); }
       else if (e.k === 'post') floatText(x, y - 20, POSTS[e.id], '#9adfff');
       else if (e.k === 'down') floatText(x, y, HEROES[e.id].name + ' needs a minute', '#ffb0a0');
       else { shake(7); floatText(x, y, 'Flag hit!', '#ff8a6a'); } }
@@ -148,8 +171,21 @@ function update(dt) {
   if ((slow += dt) > .12) { slow = 0; hud(); bar(); }
   if (sg.over && !done) { done = true; setTimeout(results, 900); }
 }
+// A lair room is over: on to the next, try again, or out of candles.
+function lairResults() {
+  const id = ctx.lair, H = HOLIDAYS[id], win = sg.win, X = LAIR[LAIR_ORDER[ctx.room]], first = !progress(id).wins; let gold = 0, rel = null;
+  S.stats.ducks += sg.kills; for (const h of sg.heroes) champXp(h.hid, win ? Math.min(60, 20 + ctx.level * 2) : 8);
+  const e = endRoom(id, win, sg), rw = win ? gain(postReward(ctx.level)) : null;
+  if (e.clear) { gold = first ? 10 : 4; S.gold += gold; const l = H.shop.filter(i => i.relic).map(i => i.relic); rel = addRelic(l.sort((a, b) => (S.relics[a] || 0) - (S.relics[b] || 0))[0]); } // the one you need most
+  const paid = cheer('lair', win, { tried: sg.wave > 2, clear: e.clear }); persist();
+  $('#bbar').className = 'hidden';
+  openSheet(e.clear ? `${H.lair} cleared!` : win ? `${X.name} is bonked!` : e.over ? 'The candles are out' : 'They broke through', `<div class="lairx"><img src="${duckCard(X.type, 96, LAIR_ORDER[ctx.room])}" width="96" height="96" alt="" class="${win ? 'ko' : ''}"><div>${e.clear ? '<b>All five rooms!</b><br><small>The lair fills up again, a little harder than before.</small>' : win ? `<b>Room ${ctx.room + 2}: ${LAIR[LAIR_ORDER[ctx.room + 1]].name}</b><br><small>is waiting. Your flag got 4 back.</small>` : e.over ? '<b>Back to room 1.</b><br><small>The candles are lit again. Upgrade turrets or bring relics, then have another go.</small>' : `<b>${e.lit} ${e.lit === 1 ? 'try' : 'tries'} left</b><br><small>${X.tip}</small>`}${e.clear || e.over ? '' : '<br>' + candles(e.lit)}</div></div>
+    ${rw ? `<div class="lootrow">${RES_KEYS.map(r => `<span>${icon(r, 26)} ${fmt(rw[r] || 0)}</span>`).join('')}${gold ? `<span>${icon('gold', 26)} ${gold}</span>` : ''}</div>` : ''}${cheerRow(paid)}${rel ? relicRow(rel) : ''}`,
+    [{ label: 'Back to Yard', cls: e.clear ? 'main' : '', fn: () => { closeSheet(); home(); } }, ...(e.clear ? [] : [{ label: win ? 'Next room' : 'Try again', cls: 'main', fn: () => { closeSheet(); go('td', { lair: id }); } }])], { cls: 'results' + (win ? '' : ' lose') });
+  if (win) sfx('cheer');
+}
 function results() {
-  if (!sg) return;
+  if (!sg) return; if (ctx.lair) return lairResults();
   const win = sg.win, L = ctx.level, gp = ctx.group, g = S.garrison[ctx.k]; let rw = null, gold = 0, found = null;
   S.stats.ducks += sg.kills;
   const ups = sg.heroes.map(h => champXp(h.hid, win ? Math.min(60, 18 + L * 2) : 8));
@@ -166,7 +202,7 @@ function results() {
   const k = ctx.k, again = !gp;
   $('#bbar').className = 'hidden';
   openSheet(win ? 'The line held!' : 'They broke through', `<div class="bigstars">${[0, 1, 2].map(i => `<span class="${i < sg.stars ? 'on' : ''}">${icon('rduck', 54)}</span>`).join('')}</div>
-    <p class="c"><b>${sg.kills}</b> ducks bonked · flag ${sg.lives}/${sg.maxLives}</p>${found ? relicRow(found) : ''}${mvp}${win ? `<div class="lootrow">${RES_KEYS.map(r => `<span>${icon(r, 26)} ${fmt(rw[r] || 0)}</span>`).join('')}${gold ? `<span>${icon('gold', 26)} ${gold}</span>` : ''}</div>` : ''}
+    <p class="c"><b>${sg.kills}</b> ducks bonked · flag ${sg.lives}/${sg.maxLives}</p>${found ? relicRow(found) : ''}${mvp}${win ? `<div class="lootrow">${RES_KEYS.map(r => `<span>${icon(r, 26)} ${fmt(rw[r] || 0)}</span>`).join('')}${gold ? `<span>${icon('gold', 26)} ${gold}</span>` : ''}</div>` : ''}${cheerRow(cheer('siege', win, { tried: sg.wave > 2 }))}
     <p class="hl c">${win ? (gp ? 'The war party ran for it.' : `Outpost level ${L}: +${Math.round(L * POST_PAY * 100)}% income, a stronger wall and more garrison room.${skipWins(L) === SKIP_NEED ? `<br>You have proven level ${L}. Skip it on any other outpost!` : skipWins(L) < SKIP_NEED ? `<br><small>Level ${L} won on ${skipWins(L)} of ${SKIP_NEED} outposts. Then you can skip it elsewhere.</small>` : ''}`) : gp ? 'They are still marching. Try again before they arrive.' : 'Upgrade turrets in your Yard, or send reinforcements, then try again.'}</p>`,
     [{ label: 'World map', cls: again ? '' : 'main', fn: () => { closeSheet(); go('map'); } }, ...(again ? [{ label: win ? `Level ${L + 1}` : 'Try again', cls: 'main', fn: () => { closeSheet(); go('td', { k }); } }] : [])], { cls: 'results' + (win ? '' : ' lose') });
   if (win) sfx('cheer');
@@ -174,9 +210,9 @@ function results() {
 
 const list = [];
 function draw() {
-  drawGround('duck'); if (!sg) return;
+  drawGround(ctx && ctx.lair ? 'lair' : 'duck'); if (!sg) return;
   const g = V.g, z = V.cam.z;
-  tileFill(sg.road.tiles, '#c9a06a'); 
+  tileFill(sg.road.tiles, ctx.lair ? '#c4d8ec' : '#c9a06a'); 
   // arrows on the road until the first wave, so you can see which way they come
   const { pts } = sg.road;
   g.strokeStyle = 'rgba(255,240,200,.45)'; g.lineWidth = 4 * z; g.setLineDash([12 * z, 14 * z]); g.lineDashOffset = -V.t * 26 * z; g.beginPath(); pts.forEach(([x, y], i) => { const [a, b] = tileScreen(x, y); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke(); g.setLineDash([]);

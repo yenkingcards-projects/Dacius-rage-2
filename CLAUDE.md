@@ -22,6 +22,11 @@ Plain HTML + Canvas 2D + ES modules. No build step, no npm in the game. GitHub P
 - `js/champs.js` champion research and levels. `js/village.js` villagers, day and night.
 - `js/ducks.js` Missions, Daily, Duck shop. `js/npc.js` rival crews, war parties, garrison fights.
 - `js/train.js` training sheet (Lawn and outpost barracks). `js/plans.js` battle plans (squads of 10). `js/upgrades.js` upgrade manager.
+- Holiday events (Christmas is "Merry Duckmas", 10 to 31 December, every year, by the date on the device). Force with `?debug&holiday=christmas`, hide with `?debug&holiday=off`:
+  - `js/holidays.js` data and rules: dates, reward pass (20 tiers), shop stock, merchant lines, Cheer pay per fight (`cheer(kind, win)`), candles and lair progress. Saved in `S.hol[id]`; suits in `S.cos`.
+  - `js/holidayboons.js` the event's siege boons (hooks listed at the top). Lair bosses are `LAIR` in `siegesim.js`; a room is a siege with `room` set (scene `td`, opts `{lair: 'christmas'}`).
+  - `js/holidayart.js` all pictures: icons, suits, boss and duck looks, cart, portal, snow. It fills `HOL` in `art.js`, so `art.js` never imports it. `js/merchant.js` Zhür's menu and the Cheer line on result screens.
+  - **New holiday:** an entry in `HOLIDAYS`, boons and relics tagged `holiday: id`, its icons, and suits in `SUITS` + `HOL.suits`. The lair and the merchant still assume one lair and one look; give them a lookup by id when a second event needs its own.
 - `js/relics.js` relic data, sets, `relicFx` (adds up what is on display). `js/relicart.js` their pictures and rows.
 - `js/hunts.js` hunting grounds, odds and gear (no DOM). Timers and bags are `huntTick`/`emptyBag` in `save.js`.
 - `js/archery.js` (rules, no DOM, seeded) and `js/bow.js` (screen): archery. Scene `bow`, opts `{mode: 'cart'}`, `{mode: 'cart', party}` or `{mode: 'range'}`.

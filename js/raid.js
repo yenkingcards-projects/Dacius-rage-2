@@ -1,4 +1,6 @@
 // The battle screen: raids on duck camps, and duck raids on your Yard.
+import { cheer } from './holidays.js';
+import { cheerRow } from './merchant.js';
 import { B, U, UNIT_ORDER, HEROES, HERO_ORDER, CHAMPS, POWER_CD, GRID, RES_KEYS, RES } from './data.js';
 import { S, persist, lvOf, hallLv, gain, bonus, isDeco, hasHero, heroLv, heroX, fx as relics, findRelic, getWorld, nextSpeed } from './save.js';
 import { planSheet, planName, squadsFor, squadSize, faces } from './plans.js';
@@ -6,7 +8,7 @@ import { Battle, DT, duckWaves, partyWaves, campGuards } from './battle.js';
 import { beat, claimed, groupById, RIVALS } from './npc.js';
 import { V, T, drawGround, drawScene, fitYard, focusOn, tileScreen, tileFill, shake, bar, pickAt, HW } from './view.js';
 import { openSheet, closeSheet, toast, fmt, $, flyTo, banner, showHud, floatText } from './ui.js';
-import { icon, drawUnit, heroCard, unitCard, buildingSprite, HEAD_H } from './art.js';
+import { icon, drawUnit, heroCard, unitCard, buildingSprite, HEAD_H, HOL } from './art.js';
 import { sfx } from './audio.js';
 import { campFor, groupReward } from './map.js';
 import { lootTotal } from './camp.js';
@@ -310,10 +312,11 @@ function results() {
     S.nextRaid = Date.now() + (6 + Math.random() * 4) * 60e3;
   }
   persist(); onResult && onResult({ mode: bt.mode, win, stars, tile: ctx.tile, group: ctx.group });
+  const paid = ctx.friendly ? null : cheer(raidMode ? 'raid' : 'defend', win, { tried: raidMode ? bt.pct > .15 : bt.kills > 2 });
   const title = field ? (win ? 'Victory!' : 'They got past') : raidMode ? (win ? 'Victory!' : 'Raid over') : (win ? 'Ducks driven off!' : 'The ducks got in');
   const lootRow = `<div class="lootrow">${RES_KEYS.map(k => `<span>${icon(k, 26)} <b data-n="${gotLoot[k] || 0}">0</b></span>`).join('')}${gold ? `<span>${icon('gold', 26)} <b data-n="${gold}">0</b></span>` : ''}</div>`;
   const body = `<div class="bigstars">${[0, 1, 2].map(i => `<span class="${i < stars ? 'on' : ''}">${icon('rduck', 54)}</span>`).join('')}</div>
-    <p class="pctbig"><b>${Math.round(bt.pct * 100)}%</b> ${field ? 'of them bonked' : raidMode ? 'knocked down' : 'of your Yard knocked over'}</p>${lootRow}${extra}`;
+    <p class="pctbig"><b>${Math.round(bt.pct * 100)}%</b> ${field ? 'of them bonked' : raidMode ? 'knocked down' : 'of your Yard knocked over'}</p>${lootRow}${cheerRow(paid)}${extra}`;
   openSheet(title, body, [
     ...(raidMode && !tutOn() && !ctx.friendly ? [{ label: 'The Sprawl', cls: 'main', fn: () => { closeSheet(); go('map'); } }] : []),
     { label: 'Back to Yard', cls: raidMode && !tutOn() ? '' : 'main', fn: () => { closeSheet(); go('yard'); } },
@@ -396,7 +399,7 @@ export function fx(g, f, z) {
     const [x, y] = P(f.x, f.y, 20 + p * 14); g.fillStyle = '#7aff8a'; g.fillRect(x - 1.5 * z, y - 5 * z, 3 * z, 10 * z); g.fillRect(x - 5 * z, y - 1.5 * z, 10 * z, 3 * z);
   } else if (f.k === 'ring') {
     ring(f.x, f.y, f.r * p, f.c, 5);
-  }
+  } else if (HOL.fx) HOL.fx(g, f, z, P, V.W);
   g.globalAlpha = 1;
 }
 

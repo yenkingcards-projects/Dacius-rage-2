@@ -1,6 +1,7 @@
 // Hold the Line data: what a champion does when posted on a turret, the two final upgrades of each turret,
 // and the boons you pick from between waves. No DOM.
 import { HEROES } from './data.js';
+import { HOLIDAY_BOONS } from './holidayboons.js';
 
 // Post a champion on a turret and it gets this. What each one means is in Siege.tower().
 export const POSTS = {
@@ -43,4 +44,5 @@ export const BOONS = [
   { id: 'x_barnold', rar: 3, max: 1, hero: 'barnold', name: 'Double Sweep', desc: 'LASER SWEEP reaches twice as far' },
   { id: 'x_thrillhouse', rar: 3, max: 1, hero: 'thrillhouse', name: 'Pal Party', desc: 'PALS brings 8 tougher pals' },
   { id: 'x_bbear', rar: 3, max: 1, hero: 'bbear', name: 'Butterfly Storm', desc: 'BUTTERFLIES wakes champions and mends the flag' },
+  ...HOLIDAY_BOONS, // only dealt in a siege with that holiday
 ].map(b => b.hero && !HEROES[b.hero] ? null : b).filter(Boolean);

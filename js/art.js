@@ -4,6 +4,9 @@
 import { B, HEROES, DUCKS } from './data.js';
 // The Rage Hall's flag colour (a Golden Duck shop cosmetic).
 export const HALL_FLAG = { c: '#e8402a' };
+// Holiday looks, filled in by holidayart.js. suit: what champions wear (null = their own clothes). on: an event is running.
+export const HOL = { suit: null, on: false, suits: {}, ducks: {}, fx: null };
+const duckLook = u => HOL.ducks[u.xb || (u.toy ? 'toy' : u.snow ? 'snow' : HOL.on ? 'hat' : '')];
 
 export const HWI = 32, HHI = 16;   // half a tile's width and height on screen at zoom 1
 const RS = 2;                      // sprite resolution (canvas px per screen px)
@@ -584,7 +587,7 @@ const USC = 2, uCache = new Map();
 const BIG = { bruiser: 1.35, gearbot: .95, tank: 1.45, kite: 1.1 };
 function unitBig(u) { return u.hero ? 1.4 : u.side === 'duck' ? (DUCKS[u.type].big ? 1.35 : 1) : (BIG[u.type] || 1); }
 function unitSprite(u, heroId, frame, big) {
-  const key = (u.hero ? 'h' + heroId : u.side[0] + u.type) + (u.pal ? 'p' : '') + frame;
+  const key = (u.hero ? 'h' + heroId + (HOL.suit || '') : u.side[0] + u.type + (u.side === 'duck' ? (u.xb || '') + (u.toy ? 't' : u.snow ? 's' : '') + (HOL.on ? '!' : '') : '')) + (u.pal ? 'p' : '') + frame;
   let c = uCache.get(key);
   if (c) return c;
   const w = Math.ceil(56 * big), h = Math.ceil(64 * big);
@@ -709,28 +712,31 @@ function crew(g, u, k, fl, t, step) {
   if (u.pal) { g.fillStyle = '#3ae07a'; g.fillRect(-5 * k, -29 * k, 10 * k, 2 * k); }
 }
 function hero(g, h, k, fl, step, t) {
+  const suit = HOL.suits[HOL.suit], body = suit ? suit.tint[0] : h.color;
   // cape
   g.beginPath(); g.moveTo(-6 * k, -16 * k); g.quadraticCurveTo(-10 * k + Math.sin(t * 6) * k, -6 * k, -9 * k, -2 * k); g.lineTo(2 * k, -4 * k); g.lineTo(3 * k, -16 * k); g.closePath();
   g.fillStyle = shade(h.color, -.25); g.fill(); g.strokeStyle = INK; g.lineWidth = 1.3 * k; g.stroke();
   if (h.wings) for (const s of [-1, 1]) ell(g, s * 7 * k, -18 * k, 6 * k, 8 * k, '#ff8a1a', INK, 1.2 * k, s * .6);
   legs(g, k, step, '#2a2a3a');
-  torso(g, k, fl ? '#fff' : h.color, 13, 12);
-  g.fillStyle = h.trim; g.fillRect(-6.5 * k, -12 * k, 13 * k, 2 * k);
+  torso(g, k, fl ? '#fff' : body, 13, 12);
+  g.fillStyle = suit ? suit.tint[1] : h.trim; g.fillRect(-6.5 * k, -12 * k, 13 * k, 2 * k);
   face(g, k, -24, fl ? '#fff' : '#eba57c', 6.5);
   g.fillStyle = h.hair; g.beginPath(); g.ellipse(-1 * k, -29 * k, 7 * k, 3.4 * k, 0, Math.PI, 0); g.fill();
   if (h.beard) { g.beginPath(); g.ellipse(1 * k, -19 * k, 5.5 * k, 3.5 * k, 0, 0, Math.PI); g.fill(); }
+  if (suit) return suit.wear(g, k);
   star(g, 0, -38 * k, 3 * k, '#ffd04a');
 }
 function duck(g, u, k, fl, t, step) {
-  const d = DUCKS[u.type], c = fl ? '#ffffff' : d.color;
+  const d = DUCKS[u.type], L = duckLook(u), col = L && L.c || d.color, c = fl ? '#ffffff' : col;
   if (!u.fly) { const a = Math.sin(step) * 2 * k; g.fillStyle = '#ff8a1a'; g.fillRect(-4 * k + a, -3 * k, 4 * k, 3 * k); g.fillRect(1 * k - a, -3 * k, 4 * k, 3 * k); }
-  else { const w = Math.sin(t * 18 + u.ox * 9); ell(g, -2 * k, -16 * k - w * 5 * k, 9 * k, 3.5 * k, shade(d.color, -.15), INK, 1.2 * k, -.4 - w * .3); }
+  else { const w = Math.sin(t * 18 + u.ox * 9); ell(g, -2 * k, -16 * k - w * 5 * k, 9 * k, 3.5 * k, shade(col, -.15), INK, 1.2 * k, -.4 - w * .3); }
   ell(g, 0, -10 * k, 9 * k, 7 * k, c, INK, 1.5 * k);
-  ell(g, -3 * k, -10 * k, 5 * k, 3.5 * k, shade(d.color, -.12), null);
-  circ(g, 5 * k, -20 * k, 5.6 * k, u.type === 'drake' && !fl ? '#2a7a4a' : c, INK, 1.5 * k);
+  ell(g, -3 * k, -10 * k, 5 * k, 3.5 * k, shade(col, -.12), null);
+  circ(g, 5 * k, -20 * k, 5.6 * k, u.type === 'drake' && !fl && !(L && L.c) ? '#2a7a4a' : c, INK, 1.5 * k);
   ell(g, 11 * k, -19 * k, 4.2 * k, 2 * k, '#ff8a1a', INK, 1.2 * k);
   circ(g, 6.5 * k, -21.5 * k, 1.2 * k, INK, null);
   stick(g, 3.5 * k, -24.5 * k, 8.5 * k, -23 * k, 1.4 * k, INK);
+  if (L && L.c) return L.wear(g, k);
   if (u.type === 'gunner') { stick(g, 2 * k, -9 * k, 13 * k, -9 * k, 3 * k, INK); stick(g, 2 * k, -9 * k, 13 * k, -9 * k, 1.6 * k, '#7a8898'); }
   if (u.type === 'honker') { g.fillStyle = '#c8302a'; g.fillRect(1 * k, -27 * k, 8 * k, 2 * k); }
   if (u.type === 'tosser') { g.beginPath(); g.ellipse(-8 * k, -16 * k, 5 * k, 3.4 * k, -.4, 0, 7); g.fillStyle = '#d8a058'; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.2 * k; g.stroke(); g.fillStyle = '#f2d8a0'; g.fillRect(-10 * k, -17.5 * k, 4 * k, 1.2 * k); }
@@ -739,13 +745,13 @@ function duck(g, u, k, fl, t, step) {
     g.fillStyle = '#e8402a'; g.fillRect(3 * k, -30 * k, 3 * k, 4 * k);
     g.beginPath(); g.moveTo(-12 * k, -16 * k); g.lineTo(-4 * k, -16 * k); g.lineTo(-4 * k, -7 * k); g.lineTo(-8 * k, -3 * k); g.lineTo(-12 * k, -7 * k); g.closePath(); g.fillStyle = '#c4ccd6'; g.fill(); g.stroke();
     g.fillStyle = '#e3b23a'; g.fillRect(-9 * k, -14 * k, 2 * k, 8 * k);
-  }
+  } else if (L && u.type !== 'honker') L.wear(g, k);
 }
 
 // ---- menu pictures ----
 function snap(draw, w, h) { const c = mk(w * 2, h * 2), g = c.getContext('2d'); g.scale(2, 2); draw(g); return c.toDataURL(); }
 export function heroCard(id, size = 48) {
-  const k = 'hero:' + id + size;
+  const k = 'hero:' + id + size + (HOL.suit || '');
   if (!cache.has(k)) cache.set(k, snap(g => { g.translate(size / 2, size - 3); hero(g, HEROES[id], size / 50, false, 0, .3); }, size, size));
   return cache.get(k);
 }
@@ -754,9 +760,9 @@ export function unitCard(type, size = 40) {
   if (!cache.has(k)) cache.set(k, snap(g => { g.translate(size / 2, size - 3 - (type === 'monarch' ? 0 : 0)); crew(g, { type, ox: 0 }, size / ({ bruiser: 46, tank: 46, kite: 48 }[type] || 38), false, .3, 0); }, size, size));
   return cache.get(k);
 }
-export function duckCard(type, size = 40) {
-  const k = 'duck:' + type + size;
-  if (!cache.has(k)) cache.set(k, snap(g => { g.translate(size / 2 - 3, size - 4); duck(g, { type, ox: 0 }, size / 32, false, .3, 0); }, size, size));
+export function duckCard(type, size = 40, xb = '') {
+  const k = 'duck:' + type + size + xb + (HOL.on ? '!' : '');
+  if (!cache.has(k)) cache.set(k, snap(g => { g.translate(size / 2 - 3, size - 4); duck(g, { type, xb, ox: 0 }, size / (xb ? 43 : HOL.on ? 36 : 32), false, .3, 0); }, size, size));
   return cache.get(k);
 }
 export function buildingCard(t, lv = 1, size = 64) {
@@ -819,7 +825,7 @@ const blade = (g, f) => { // one crossed sword; f flips it
   hp(g, [[X(84), 8], [X(88), 12], [X(84), 26], [X(40), 68], [X(28), 56], [X(70), 12]], '#e4ecf4'); g.lineWidth = 3; g.strokeStyle = '#9aa8b8'; g.beginPath(); g.moveTo(X(78), 18); g.lineTo(X(38), 58); g.stroke();
   hl(g, [[X(20), 52], [X(44), 76]], '#f2c03a', 6); hl(g, [[X(28), 68], [X(14), 82]], '#a0582a', 8);
 };
-const HI_DRAW = {
+export const HI_DRAW = {
   raid: g => { blade(g, 1); blade(g); },
   world: g => { // a folded map with a pin in it
     hp(g, [[8, 26], [34, 16], [34, 76], [8, 86]], '#f4e6bc'); hp(g, [[34, 16], [62, 26], [62, 86], [34, 76]], '#dcc890'); hp(g, [[62, 26], [88, 16], [88, 76], [62, 86]], '#f4e6bc');

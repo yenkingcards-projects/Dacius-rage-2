@@ -5,6 +5,8 @@ import { openSheet, closeSheet, toast, banner, burst, flyTo, $, haptic, fmt, tim
 import { icon, HALL_FLAG } from './art.js';
 import { sfx } from './audio.js';
 import { storyMenu, chapter } from './story.js';
+import { SUITS } from './holidays.js';
+import { wearSuit } from './merchant.js';
 
 const storyClaim = () => S.tut >= 99 && !!chapter() && chapter().done();
 
@@ -118,6 +120,7 @@ function claimTrophy(id, btn) {
 // ---- the Golden Duck shop ----
 const HUT = [0, 0, 60, 150];
 const FLAGS = { red: ['Classic red', '#e8402a', 0], gold: ['Solid gold', '#f2c03a', 25], purple: ['Royal purple', '#8a4ad0', 15], blue: ['Ocean blue', '#2a8ae8', 15], green: ['Lawn green', '#3ab048', 15] };
+const wearing = id => id.startsWith('suit:') && S.cos.suit === id.slice(5);
 export function applyCosmetics() { HALL_FLAG.c = (FLAGS[(S.cos || {}).flag] || FLAGS.red)[1]; }
 const trainLeft = () => S.queue.length ? Math.max(0, (S.queue[S.queue.length - 1].end - Date.now()) / 1000) : 0;
 const trainCost = () => Math.max(1, Math.ceil(trainLeft() / 180));
@@ -134,16 +137,18 @@ function shopItems() {
     const own = (S.cos.owned || ['red']).includes(k), on = S.cos.flag === k;
     items.push({ id: 'flag:' + k, ico: 'flag', col: FLAGS[k][1], name: `Hall flag: ${name}`, desc: on ? 'Flying on your Rage Hall now.' : own ? 'Yours. Tap to fly it.' : 'A new flag for your Rage Hall.', cost: own ? 0 : c, off: on ? 'On' : '', own });
   }
+  for (const k of S.cos.suits || []) items.push({ id: 'suit:' + k, ico: k, name: SUITS[k].name, desc: S.cos.suit === k ? 'Every champion is wearing it.' : SUITS[k].desc, cost: 0, own: true });
   return items;
 }
 function shopBody() {
   return `<p class="sub c">You have <b>${S.gold}</b> ${icon('gold')}. Earn more from the daily streak, missions, story, raids and clearing rocks.</p><div class="list">` + shopItems().map(it => {
-    const poor = it.cost > S.gold, btn = it.off ? `<small>${it.off}</small>` : it.own ? `<button class="mini" data-a="p:dk:buy:${it.id}">Use</button>` : `<button class="mini gold ${poor ? 'off' : ''}" data-a="p:dk:buy:${it.id}">${it.cost} ${icon('gold')}</button>`;
+    const poor = it.cost > S.gold, btn = it.off ? `<small>${it.off}</small>` : it.own ? `<button class="mini" data-a="p:dk:buy:${it.id}">${wearing(it.id) ? 'Take off' : it.id.startsWith('suit:') ? 'Wear' : 'Use'}</button>` : `<button class="mini gold ${poor ? 'off' : ''}" data-a="p:dk:buy:${it.id}">${it.cost} ${icon('gold')}</button>`;
     return `<div class="ucard"><span class="sico" ${it.col ? `style="--fc:${it.col}"` : ''}>${it.col ? '<i class="fl"></i>' : icon(it.ico || 'hammer', 30)}</span><div><b>${it.name}</b><br><small>${it.desc}</small></div><div class="r">${btn}</div></div>`;
   }).join('') + '</div>';
 }
 function buy(id, btn) {
   const it = shopItems().find(x => x.id === id); if (!it || it.off) return;
+  if (it.own && id.startsWith('suit:')) { wearSuit(wearing(id) ? null : id.slice(5)); sfx('build'); return ducksMenu('shop'); }
   if (it.own) { S.cos.flag = id.split(':')[1]; applyCosmetics(); persist(); sfx('build'); return ducksMenu('shop'); }
   if (S.gold < it.cost) return toast(`You need ${it.cost - S.gold} more Golden Ducks.`);
   // spending asks once before it happens

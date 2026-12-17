@@ -5,7 +5,14 @@ Build your Yard, train a crew, raid duck camps, and conquer the hex world map (t
 
 Play: https://dacius-rage-2.vercel.app/
 
-## What's new in v0.7: relics, hunts and archery
+## What's new in v0.8: Merry Duckmas (10 to 31 December, every year)
+- Snow on every lawn, ducks in little hats, and Zhür, Agent of the North, with a cart beside your Yard.
+- Every fight pays Cheer and Candy Canes. Cheer fills a 20-step reward pass; Candy Canes buy things at the cart, with one item at half price each day.
+- A Santa Suit and an Elf Outfit for all champions, and five North Pole relics. You keep them all year.
+- 20 holiday boons in Hold the Line.
+- The Christmas Lair: five siege rooms in a row with a boss in each. Your boons and flag come with you, and you have three candles.
+
+## What's in v0.7: relics, hunts and archery
 - **Level 10:** every building (and crew research) now goes up to level 10, each with its own look.
 - **Boost buildings:** the **Soda Fountain** mends what's near it, the **Amp Stack** makes nearby turrets hit harder, and the **Data Center** makes them fire faster and speeds up research. Tap one to see its reach. Knock one over in a raid and its boost stops. Your best Amp Stack and Data Center also help in Hold the Line.
 - **Relics:** 20 to find, in 4 sets (The Band, Cookout, Night Shift, Road Trip). Find copies to level them up to 5. Show them off in up to 7 spots; 3 from one set gives a bonus. They come from lairs, every 5th Hold the Line level, hunts and archery.

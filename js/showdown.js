@@ -1,5 +1,7 @@
 // Showdown: the turn-based screen. Tap one of yours, tap where to go, then Attack or Wait.
 // Boss lairs on the Sprawl are won here, and skirmishes (Champions menu) are for practice and levels.
+import { cheer } from './holidays.js';
+import { cheerRow } from './merchant.js';
 import { HERO_ORDER, UNIT_ORDER, LAIRS, RES_KEYS } from './data.js';
 import { S, persist, gain, heroX, fx as relics, findRelic, hasHero, heroLv, unitLv, lvOf, getWorld, nextSpeed } from './save.js';
 import { Tactics, heroUnit, crewUnit, levelUp, GROUND, KINDS, BW, BH, MAX_TEAM, STATS, STAT_NAME, BRACE, dist } from './tactics.js';
@@ -208,7 +210,7 @@ function results() {
   } else extra = '<p class="sub c">Forests and forts make you harder to hit. Let the ducks come to you, and check Danger before you move.</p>';
   persist();
   const xp = Object.entries(xpGot).map(([id, n]) => `<span><img src="${heroCard(id, 36)}" width="36" height="36" alt=""><em>Lv ${heroLv(id)}</em></span>`).join('');
-  openSheet(win ? 'Showdown won!' : 'Beaten back', `<div class="bigstars">${[0, 1, 2].map(i => `<span class="${i < stars ? 'on' : ''}">${icon('rduck', 54)}</span>`).join('')}</div>${win ? `<div class="lootrow">${RES_KEYS.map(r => `<span>${icon(r, 26)} ${fmt(loot[r] || 0)}</span>`).join('')}${gold ? `<span>${icon('gold', 26)} ${gold}</span>` : ''}</div>` : ''}${extra}
+  openSheet(win ? 'Showdown won!' : 'Beaten back', `<div class="bigstars">${[0, 1, 2].map(i => `<span class="${i < stars ? 'on' : ''}">${icon('rduck', 54)}</span>`).join('')}</div>${win ? `<div class="lootrow">${RES_KEYS.map(r => `<span>${icon(r, 26)} ${fmt(loot[r] || 0)}</span>`).join('')}${gold ? `<span>${icon('gold', 26)} ${gold}</span>` : ''}</div>` : ''}${cheerRow(cheer('show', win, { tried: tk.turn > 3 }))}${extra}
     <div class="queue" style="justify-content:center">${xp}</div><p class="sub c">${lost.length ? 'Bonked: ' + lost.join(', ') + '.' : 'Everyone made it home.'}</p>`,
     [{ label: t ? 'World map' : 'Back to Yard', cls: t ? 'main' : '', fn: () => { closeSheet(); leave(); } }, ...(t && win ? [] : [{ label: win ? `Skirmish ${ctx.level + 1}` : 'Try again', cls: 'main', fn: () => { closeSheet(); go('tac', t ? { tile: t } : { skirm: win ? ctx.level + 1 : ctx.level }); } }])], { cls: 'results' + (win ? '' : ' lose') });
   if (win) sfx('cheer');

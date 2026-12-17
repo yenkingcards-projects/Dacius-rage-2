@@ -10,19 +10,21 @@ import { champsMenu, champsPick, champReady } from './champs.js';
 import { makeVillage, stepVillage, villagers, drawVillager, drawNight, tapVillager } from './village.js';
 import { V, T, HW, tileFill, drawGround, drawScene, fitYard, tileScreen, toWorld, bar, label, pickAt, pickAll } from './view.js';
 import { openSheet, closeSheet, toast, floatText, flyTo, costHtml, fmt, time, $, banner } from './ui.js';
-import { icon, iconCanvas, buildingCard, unitCard, buildingSprite, drawUnit } from './art.js';
+import { icon, iconCanvas, buildingCard, unitCard, buildingSprite, drawUnit, HOL } from './art.js';
 import { sfx } from './audio.js';
 import { tut, tutNote } from './tut.js';
 import { trainMenu } from './train.js';
 import { planSheet } from './plans.js';
 import { upgradesMenu, upgradesReady } from './upgrades.js';
+import { merchantMenu, holidayButton, lateGifts } from './merchant.js';
+import { drawCart, drawPortal } from './holidayart.js';
 
 let place = null; // { t, x, y, id (when moving), grab }
 let selId = null, go = null, tab = 'res', pops = new Map(), edit = null;
 export const yard = { enter, exit, draw, update, tap, down, move, up, refresh };
 
 function enter(nav) {
-  go = nav; place = null; selId = null; edit = null; fitYard(); corner(); selbar(); makeWalkers();
+  go = nav; place = null; selId = null; edit = null; fitYard(); corner(); selbar(); makeWalkers(); if (S.tut >= 99) lateGifts();
 }
 function exit() { if (edit) cancelEdit(); place = null; selId = null; $('#placebar').classList.add('hidden'); $('#selbar').classList.add('hidden'); }
 function refresh() { corner(); selbar(); }
@@ -53,7 +55,7 @@ function patchBar(box, html) {
 }
 export function corner() {
   const due = Date.now() >= S.nextRaid && S.tut >= 99;
-  const dot = v => v ? `<span class="n">${v}</span>` : '', done = S.tut >= 99 ? missionsDue() : 0;
+  const dot = v => v ? `<span class="n">${v}</span>` : '', done = S.tut >= 99 ? missionsDue() : 0, hol = S.tut >= 99 ? holidayButton() : null;
   // the column on the left, top to bottom: [action, icon, name, badge, extra class]
   const ups = S.tut >= 99 && busy() < builders() ? upgradesReady() : 0;
   const side = [['ups', 'up', 'Upgrade', dot(ups), ''], ['missions', 'list', 'Missions', dot(done), done ? 'ready' : ''], ['champs', 'champ', 'Heroes', dot(champReady() ? '!' : ''), ''], ['story', 'book', 'Story', dot(S.tut >= 99 && storyDue() ? '!' : ''), ''],
@@ -62,7 +64,7 @@ export function corner() {
     <button class="rb duck t ${due ? 'alert' : ''}" data-y="duck">${icon('duck', 24)}${due ? 'Ducks!' : S.tut >= 99 ? time((S.nextRaid - Date.now()) / 1000) : 'Calm'}</button>
     <button class="rb crew t" data-y="crew">${icon('squad', 32)}Crew${dot(S.queue.length)}</button>
     <button class="rb shop t" data-y="build">${icon('shop', 46)}Shop</button>
-    <button class="rb quest t" data-y="quest">${icon('bow', 34)}Quests${dot(S.tut >= 99 ? questsDue() : 0)}</button>` + side.map(([a, ic, name, d, cls], i) => `<button class="rb s ${a} t ${cls}" style="--i:${i}" data-y="${a}">${icon(ic, 26)}${name}${d}</button>`).join(''));
+    <button class="rb quest t" data-y="quest">${icon('bow', 34)}Quests${dot(S.tut >= 99 ? questsDue() : 0)}</button>` + (hol ? `<button class="rb hol t ${hol[2] ? 'ready' : ''}" data-y="holiday">${icon(hol[0], 36)}${hol[1]}${dot(hol[2])}</button>` : '') + side.map(([a, ic, name, d, cls], i) => `<button class="rb s ${a} t ${cls}" style="--i:${i}" data-y="${a}">${icon(ic, 26)}${name}${d}</button>`).join(''));
   $('#bar').classList.toggle('hidden', !!place || !!selId || !!edit);
 }
 export function onBar(a) {
@@ -79,6 +81,7 @@ export function onBar(a) {
       { label: `${icon('speed', 18)} Skip to the end`, fn: () => { closeSheet(); go('defend', { skip: 1 }); } }, { label: `${icon('shield', 18)} Watch`, cls: 'main', fn: () => { closeSheet(); go('defend'); } }]);
   }
   if (a === 'menu') return go('menu');
+  if (a === 'holiday') return merchantMenu(go);
   if (a === 'quest') return S.tut < 99 ? toast('Finish Queen L\'s tips first.') : questMenu(null, go);
   if (a === 'missions') { pickFn = v => v.startsWith('dk:') && ducksPick(v.slice(3)); return missionsMenu(); }
   if (a === 'champs') { pickFn = v => v.startsWith('c:') && champsPick(v.slice(2)); return champsMenu(go); }
@@ -259,7 +262,7 @@ function tap(wx, wy, px, py) {
     place.x = Math.max(1, Math.min(GRID - 1 - s, Math.floor(wx / T) - Math.floor(s / 2))); place.y = Math.max(1, Math.min(GRID - 1 - s, Math.floor(wy / T) - Math.floor(s / 2)));
     return;
   }
-  if (px !== undefined && tapVillager(px, py)) return;
+  if (px !== undefined && (tapVillager(px, py) || tapStall(px, py))) return;
   let e;
   if (px === undefined) e = S.yard.find(e => { const s = B[e.t].size, x = wx / T, y = wy / T; return x >= e.x && y >= e.y && x < e.x + s && y < e.y + s; });
   else {
@@ -380,6 +383,13 @@ function update(dt) {
   stepVillage(dt);
 }
 
+// The holiday cart and the portal to its lair stand just outside the lawn, so they never need a free tile.
+const CART = [28, 21], PORTAL = [28, 15.6], stall = () => HOL.on && S.tut >= 99;
+function tapStall(px, py) {
+  if (!stall()) return false; const z = V.cam.z, near = ([x, y], w, h) => { const [a, b] = tileScreen(x, y); return Math.abs(px - a) < w * z && py < b + 14 * z && py > b - h * z; };
+  const t = near(CART, 88, 125) ? 'shop' : near(PORTAL, 52, 110) ? 'lair' : null; if (t === null) return false; sfx('tap'); merchantMenu(go, t); return true;
+}
+
 // ---- drawing ----
 function draw() {
   drawGround();
@@ -407,6 +417,7 @@ function draw() {
     g.beginPath(); g.ellipse(cx, cy, r * HW * 1.414 * z, r * HW * .707 * z, 0, 0, 7); g.fill(); g.stroke();
   }
   drawScene(list, villagers(), w => { const [x, y] = tileScreen(w.x, w.y); if (w.job) drawVillager(g, w, x, y, z); else drawUnit(g, w, x, y, z, null, V.t); });
+  if (stall()) { const [cx, cy] = tileScreen(...CART), [px, py] = tileScreen(...PORTAL); drawPortal(g, px, py, z, V.t); drawCart(g, cx, cy, z, V.t); }
   drawNight(g, list, z);
   for (const b of list) overlay(b, b.sx, b.sy, z);
 }
