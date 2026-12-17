@@ -5,7 +5,7 @@ import { key, unkey, canRaid, visible, ownedNb, surround, hexDist, TERRAIN, NB }
 import { npc, RIVALS, rivalOf, flatUntil, where, patrols } from './npc.js';
 import { hash } from './rng.js';
 import { makeCamp, lootTotal } from './camp.js';
-import { V, toScreen } from './view.js';
+import { V, toScreen, edgeTint } from './view.js';
 import { openSheet, closeSheet, costHtml, toast, $, time } from './ui.js';
 import { icon, iconCanvas, unitCard } from './art.js';
 import { sfx } from './audio.js';
@@ -108,7 +108,7 @@ function drawMarch(g, m, now, s, z) {
 
 function draw() {
   const g = V.g, z = V.cam.z, W = getWorld(), owned = S.world.owned;
-  g.fillStyle = '#16202a'; g.fillRect(0, 0, V.W, V.H);
+  g.fillStyle = '#16202a'; g.fillRect(0, 0, V.W, V.H); edgeTint('#16202a');
   const s = HS * z;
   g.font = `bold ${Math.max(9, 13 * z)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
   const SEEN = seenSet(W, owned), now = Date.now(), n = npc();

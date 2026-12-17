@@ -11,15 +11,24 @@ export const V = { cv: null, g: null, W: 0, H: 0, dpr: 1, cam: { x: 0, y: 0, z: 
 
 export function initView(cv) {
   V.cv = cv; V.g = cv.getContext('2d');
-  const resize = () => {
-    V.dpr = Math.min(2, window.devicePixelRatio || 1);
-    V.W = innerWidth; V.H = innerHeight;
-    cv.width = V.W * V.dpr; cv.height = V.H * V.dpr;
-    cv.style.width = V.W + 'px'; cv.style.height = V.H + 'px';
+  // iPhone (Safari and home screen) reports a short innerHeight at launch and after rotating, which left
+  // a band under the status bar. The canvas is sized by CSS to the whole screen, and we measure what it
+  // actually covers, on every hint the browser gives plus a light poll.
+  const measure = () => {
+    const r = cv.getBoundingClientRect(), vv = window.visualViewport;
+    const W = Math.round(Math.max(r.width, innerWidth, vv ? vv.width : 0)), H = Math.round(Math.max(r.height, innerHeight, vv ? vv.height : 0));
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (W === V.W && H === V.H && dpr === V.dpr) return;
+    V.dpr = dpr; V.W = W; V.H = H;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
     if (V.scene && V.scene.resize) V.scene.resize();
     clampCam();
   };
-  addEventListener('resize', resize); resize();
+  const soon = () => { measure(); for (const t of [60, 250, 700, 1500]) setTimeout(measure, t); };
+  addEventListener('resize', soon); addEventListener('orientationchange', soon); addEventListener('pageshow', soon);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) soon(); });
+  if (window.visualViewport) visualViewport.addEventListener('resize', soon);
+  soon(); setInterval(measure, 2000);
   const pts = new Map();
   let drag = null, pinch = null, claimed = false;
   cv.addEventListener('pointerdown', e => {
@@ -188,10 +197,17 @@ function makeGround(theme) {
   c.ox = ox * GS; c.oy = oy * GS;
   return c;
 }
+// Keep the page behind the canvas (status bar, overscroll, home bar) the same colour as the ground.
+let tint = '';
+export function edgeTint(c) {
+  if (c === tint || typeof document === 'undefined') return; tint = c;
+  document.documentElement.style.background = c; document.body.style.background = c;
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', c);
+}
 export function drawGround(theme = 'home') {
   const g = V.g;
   const key = theme + (HOL.on ? '*' : ''); if (!ground || groundKey !== key) { ground = makeGround(theme); groundKey = key; }
-  g.fillStyle = theme === 'lair' ? '#34496a' : HOL.on ? '#9db2c6' : '#2c5020'; g.fillRect(0, 0, V.W, V.H);
+  g.fillStyle = theme === 'lair' ? '#34496a' : HOL.on ? '#9db2c6' : '#2c5020'; g.fillRect(0, 0, V.W, V.H); edgeTint(g.fillStyle);
   const [x, y] = tileScreen(-M, -M), z = V.cam.z / GS;
   g.imageSmoothingEnabled = true;
   g.drawImage(ground, x - ground.ox * z, y - ground.oy * z, ground.width * z, ground.height * z);

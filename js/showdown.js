@@ -5,7 +5,7 @@ import { cheerRow } from './merchant.js';
 import { HERO_ORDER, UNIT_ORDER, LAIRS, RES_KEYS } from './data.js';
 import { S, persist, gain, heroX, fx as relics, findRelic, hasHero, heroLv, unitLv, lvOf, getWorld, nextSpeed } from './save.js';
 import { Tactics, heroUnit, crewUnit, levelUp, GROUND, KINDS, BW, BH, MAX_TEAM, STATS, STAT_NAME, BRACE, dist } from './tactics.js';
-import { V, toScreen, shake, label } from './view.js';
+import { V, toScreen, shake, label, edgeTint } from './view.js';
 import { openSheet, closeSheet, toast, banner, showHud, floatText, fmt, sheetOpen, $ } from './ui.js';
 import { icon, iconCanvas, drawUnit, heroCard, unitCard, duckCard, star } from './art.js';
 import { sfx } from './audio.js';
@@ -219,7 +219,7 @@ function results() {
 // ---- drawing ----
 const COL = { '.': ['#8cc860', '#84c058'], F: ['#6aa84a', '#64a245'], M: ['#b0a070', '#a89868'], T: ['#b8b0a2', '#b0a89a'], W: ['#3f8fd0', '#3a88c8'], '#': ['#84c058', '#8cc860'] };
 function draw() {
-  const g = V.g, z = V.cam.z, s = TS * z; g.fillStyle = '#233a1c'; g.fillRect(0, 0, V.W, V.H); if (!tk) return;
+  const g = V.g, z = V.cam.z, s = TS * z; g.fillStyle = '#233a1c'; g.fillRect(0, 0, V.W, V.H); edgeTint('#233a1c'); if (!tk) return;
   const [ox, oy] = toScreen(0, 0), X = x => ox + x * s, Y = y => oy + y * s, R = (c, x, y, a, b, w, h) => { g.fillStyle = c; g.fillRect(X(x) + a * s, Y(y) + b * s, w * s, h * s); };
   g.fillStyle = '#1b0d06'; g.fillRect(ox - 4, oy - 4, BW * s + 8, BH * s + 8);
   for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
