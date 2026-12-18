@@ -27,7 +27,7 @@ function fresh() {
     story: { ch: 0, seen: {} }, npc: null, name: '', friends: [], clan: null, daily: { n: 0, last: '', shield: 1, best: 0 }, builders: BUILDERS, trophies: {}, cos: { flag: 'red' }, haptics: true,
     heroes: ['dacius'], champ: null, hlv: {}, garrison: {}, marches: [], posts: {}, barr: {}, forts: {}, tdWins: {}, tdTeam: [], tdPlan: {}, tdAuto: false, tdTip: 0, plans: [{ sq: [] }, { sq: [] }, { sq: [] }], planOn: -1, buyN: 1, speed: 1, skirm: 1, intro: false, relics: {}, relicOn: [], relicNew: {}, hunts: {}, hgear: {}, hcoin: {}, huntN: 0, arch: { cart: 1, range: 1, next: 0, best: 0 }, hol: {}, tut: 0, decoDone: 1, sound: true, last: now,
     // pb: possum buildings you took. hole: when the black hole opened (0: not yet). maps: the map you are not on.
-    pb: {}, hole: 0, mapOn: 'home', maps: {}, voidChamp: null, parked: null, lvWins: {}, spill: {}, spillAt: 0, eatAt: 0, mix: {},
+    pb: {}, hole: 0, mapOn: 'home', maps: {}, voidChamp: null, parked: null, lvWins: {}, spill: {}, rally: null, spillAt: 0, eatAt: 0, mix: {},
     // reports: what happened out on the map, newest first. takes/collectAt: when Collect all is ready.
     reports: [], repN: 0, repSeen: 0, takes: 0, collectAt: 0,
   };
@@ -43,8 +43,8 @@ export const inVoid = () => (S.world.R || WORLD_R) > WORLD_R;
 // Your Void champion's perk, only past the black hole.
 export const perk = () => (inVoid() && PERKS[S.voidChamp]) || {};
 // Two maps share one save: whatever is on a map is swapped in and out as a set. The Yard and crew at home are shared.
-export const MAP_KEYS = ['world', 'garrison', 'marches', 'posts', 'barr', 'forts', 'npc', 'pb', 'spill'];
-const BLANK = { garrison: {}, marches: [], posts: {}, barr: {}, forts: {}, npc: null, pb: {}, spill: {} };
+export const MAP_KEYS = ['world', 'garrison', 'marches', 'posts', 'barr', 'forts', 'npc', 'pb', 'spill', 'rally'];
+const BLANK = { garrison: {}, marches: [], posts: {}, barr: {}, forts: {}, npc: null, pb: {}, spill: {}, rally: null };
 export function swapMap(id, make) {
   if ((S.mapOn || 'home') === id) return false;
   const cur = {}; for (const k of MAP_KEYS) cur[k] = S[k];
@@ -323,7 +323,7 @@ export const trainStep = (u, k = null) => U[u].time * (1 - fx().train) / (k ? BA
 // ---- overflow: land over its room sends the extra to your nearest land with space, a little every minute,
 // so a full spill takes about an hour ----
 export const SPILL_MINS = 60;
-export const overBy = k => Math.max(0, armyRoom(S.garrison[k]) - garrisonCap(k));
+export const overBy = k => isRally(k) ? 0 : Math.max(0, armyRoom(S.garrison[k]) - garrisonCap(k));
 // Your land nearest to k (walking over land you hold) that still has room.
 function roomNear(k) {
   const own = S.world.owned, seen = new Set([k]); let ring = [k];
@@ -336,10 +336,26 @@ function roomNear(k) {
   }
   return null;
 }
+// ---- rally point: one hex of yours (per map) with no room limit, so a big army stays in one place ----
+export const isRally = k => !!k && k !== HOME && S.rally === k;
+export const setRally = k => { S.rally = k && k !== HOME && S.world.owned[k] ? k : null; return S.rally; };
+// Every crew member that is free (in the Yard or on your land, not already heading somewhere) marches to k.
+// Land in keep is left alone, so a hex with a war party on the way keeps its guards.
+export function rallyAll(k, keep = []) {
+  if (!setRally(k)) return 0;
+  let n = 0;
+  for (const from of [HOME, ...Object.keys(S.garrison)]) {
+    if (from === k || keep.includes(from)) continue;
+    const a = armyAt(from), u = {}; for (const x in a) if (a[x] > 0) u[x] = a[x];
+    const r = armyRoom(u); if (r && sendMarch(from, k, u)) n += r;
+  }
+  return n;
+}
 function spillTick(now) {
   if (!S.spill) S.spill = {};
   if (now < (S.spillAt || 0)) return;
   S.spillAt = now + 60e3;
+  if (S.rally && !S.world.owned[S.rally]) S.rally = null;
   for (const k in S.spill) if (!overBy(k)) delete S.spill[k];
   for (const k in S.garrison) {
     const over = overBy(k); if (!over) continue;

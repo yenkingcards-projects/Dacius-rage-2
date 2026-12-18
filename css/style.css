@@ -268,7 +268,7 @@ button.mini.off { filter: grayscale(.8); opacity: .6; }
 /* ---- v0.5: training sizes, plans, upgrades ---- */
 .sheet { -webkit-touch-callout: none; } .sheet img { -webkit-user-drag: none; }
 .buyn { color: #2a8a20; font-size: 16px; } .sqn { flex: 0 0 26px; font-size: 22px; text-align: center; } .sqb { gap: 4px; } .sqb .mini { padding: 8px 9px; }
-.ucard.row2 { margin-top: 6px; } button.mini:disabled { opacity: .3; }
+.ucard.row2 { margin-top: 6px; } .ucard.rallyon { box-shadow: inset 0 0 0 2px #ffd04a; } button.mini:disabled { opacity: .3; }
 .rb.s.ups { background: linear-gradient(#6ac050, #2a7a20); }
 #bbar .sq { background: linear-gradient(#58b04a, #2a7028); } #bbar .sq.used { display: none; } #bbar .skip { width: 62px; background: radial-gradient(circle at 40% 30%, #fff0a0, #f2a83a); color: var(--ink); animation: pulse 1s infinite; } #bbar .skip small { font-weight: 900; text-shadow: none; }
 #bbar button.pad { width: 56px; height: 90px; } #bbar button.x2 { width: 36px; margin-left: auto; background: linear-gradient(#5a4232, #3b2a1e); }

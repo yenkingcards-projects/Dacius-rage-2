@@ -1,6 +1,6 @@
 // The Sprawl: the hex world map. Tap a hex to see it; raid hexes next to your land.
 import { TILE, RES, WORLD_R, U, UNIT_ORDER, BARR, FORT, SKIP_NEED, POST_PAY, skipCost, HEROES, HERO_ORDER, PERKS, POSSUM_B, AUTO_NEED } from './data.js';
-import { S, getWorld, bonus, persist, armyRoom, armyPower, garrisonCap, marchingTo, sendMarch, postLv, barrLv, holdPower, HOME, armyAt, marchTime, roomLeft, afford, canSkip, skipWins, skipPost, buildBarracks, queueAt, fortsAt, fortSlots, inVoid, attacksOn, hasHero, perk } from './save.js';
+import { S, getWorld, bonus, persist, armyRoom, armyPower, garrisonCap, marchingTo, sendMarch, postLv, barrLv, holdPower, HOME, armyAt, marchTime, roomLeft, afford, canSkip, skipWins, skipPost, buildBarracks, queueAt, fortsAt, fortSlots, inVoid, attacksOn, hasHero, perk, isRally, setRally, rallyAll } from './save.js';
 import { key, unkey, canRaid, visible, ownedNb, surround, hexDist, TERRAIN, NB, seenKeys } from './world.js';
 import { npc, RIVALS, flatUntil, where, patrols, possumAt } from './npc.js';
 import { lootTotal } from './camp.js';
@@ -87,6 +87,12 @@ function badges(g, k, s) {
   if (x < -s || y < -s || x > V.W + s || y > V.H + s) return;
   if (p) { const w = s * .86, h = s * .36, by = y + s * .34; g.fillStyle = '#0e1a30'; g.fillRect(x - w / 2 - 2, by - 2, w + 4, h + 4); g.fillStyle = '#e8f4ff'; g.fillRect(x - w / 2, by, w, h); g.imageSmoothingEnabled = true; g.drawImage(iconCanvas('reinf'), x - w / 2 + 1, by - s * .06, h * 1.3, h * 1.3); g.fillStyle = '#12306a'; g.font = `900 ${h * .85}px system-ui, sans-serif`; g.fillText(p, x + h * .5, by + h * .54); }
   if (bl) { g.imageSmoothingEnabled = true; g.globalAlpha = barrLv(k) ? 1 : .5; g.drawImage(iconCanvas('barr'), x + s * .3, y - s * .28, s * .48, s * .48); g.globalAlpha = 1; }
+  if (isRally(k)) { // a gold flag that waves, and a slow gold ring round the hex
+    const px = x + s * .08, top = y - s * 1.05, w = Math.sin(V.t * 5) * s * .05;
+    g.strokeStyle = `rgba(255,208,74,${.45 + .3 * Math.sin(V.t * 3)})`; g.lineWidth = Math.max(2, s * .07); hexPath(g, x, y, s * .9); g.stroke();
+    g.fillStyle = '#0e1a30'; g.fillRect(px - 2, top - 1, 4, s * .8); g.fillStyle = '#e8e0c8'; g.fillRect(px - 1, top, 2, s * .78);
+    g.beginPath(); g.moveTo(px + 1, top); g.quadraticCurveTo(px + s * .25, top + s * .05 + w, px + s * .5, top + s * .12 + w); g.lineTo(px + 1, top + s * .32); g.closePath(); g.fillStyle = '#ffd04a'; g.fill(); g.strokeStyle = '#0e1a30'; g.lineWidth = 1.5; g.stroke();
+  }
   if (fortsAt(k).length) { g.imageSmoothingEnabled = true; g.drawImage(iconCanvas('shield'), x - s * .78, y - s * .3, s * .46, s * .46); }
   if (pl > 5) { g.font = `900 ${s * .3}px system-ui, sans-serif`; g.fillStyle = '#0e1a30'; g.fillRect(x - s * .5, y - s * .84, s * .62, s * .32); g.fillStyle = '#ffd04a'; g.fillText('Lv' + pl, x - s * .19, y - s * .67); }
   else for (let i = 0; i < pl; i++) { g.fillStyle = '#0e1a30'; g.fillRect(x - s * .5 + i * s * .2 - 1, y - s * .72 - 1, s * .15 + 2, s * .15 + 2); g.fillStyle = '#ffd04a'; g.fillRect(x - s * .5 + i * s * .2, y - s * .72, s * .15, s * .15); }
@@ -305,13 +311,17 @@ function landSheet(t, name) {
   const b = S.barr[k], bl = barrLv(k), bn = bl + 1, q = queueAt(k), bc = bl < BARR.max ? BARR.cost(bn) : null, low = bc && pl < BARR.need[bn - 1];
   const barr = `<div class="ucard row2">${icon('barr', 40)}<div><b>${bl ? `Barracks level ${bl}` : 'Barracks'}</b><br><small>${b && b.up ? `${bl ? 'Upgrading' : 'Building'}: ${time((b.up.end - Date.now()) / 1000)} left` : q.length ? `${q.length} in training, done in ${time((q[q.length - 1].end - Date.now()) / 1000)}` : bl ? 'Train crew right here, no marching.' : `Train crew right here, with ${BARR.room} more room.`}${low && bl ? ` Level ${bn} needs outpost level ${BARR.need[bn - 1]}.` : ''}</small>${bc && !(b && b.up) && !low ? `<br>${costHtml(bc)}` : ''}</div>
     <div class="r">${bl ? '<button class="mini main" data-a="p:train">Train</button>' : ''}${bc && !(b && b.up) && !low ? `${bl ? '<p></p>' : ''}<button class="mini ${afford(bc) ? bl ? '' : 'main' : 'off'}" data-a="p:barr">${bl ? 'Upgrade' : 'Build'}</button>` : ''}</div></div>`;
+  const keep = npc().parties.map(p => p.to), free = sources(k).filter(f => !keep.includes(f)).reduce((n, f) => n + armyRoom(armyAt(f)), 0), rl = isRally(k);
+  const rally = `<div class="ucard row2 ${rl ? 'rallyon' : ''}">${icon('flag', 40)}<div><b>Rally point</b> <small>${rl ? 'On' : 'Off'}</small><br><small>${rl ? 'No room limit here, so your army stays together in one place.' : 'Turn on to mass one big army here. It lifts the room limit, so nothing spreads out.'}</small>${free ? `<br><small>${free} crew free to move here.</small>` : ''}</div><div class="r"><button class="mini ${free ? 'main' : 'off'}" data-a="p:rallyall">Move all here</button><p></p><button class="mini" data-a="p:rally">${rl ? 'Turn off' : 'Turn on'}</button></div></div>`;
   const fs = fortsAt(k), slots = fortSlots(k);
   const fort = `<div class="ucard row2 ${slots ? '' : 'dim'}">${icon('shield', 40)}<div><b>Defenses</b>${slots ? ` <small>${fs.length}/${slots} turrets</small>` : ''}<br><small>${!slots ? `Reach outpost level ${FORT.need} to build turrets that stay here for good.` : fs.length ? 'They start every fight here and add to its strength.' : 'Build turrets that stay here for good. They start every fight for you.'}</small></div>${slots ? `<div class="r"><button class="mini ${fs.length < slots ? 'main' : ''}" data-a="p:fort">${fs.length ? 'Open' : 'Build'}</button></div>` : ''}</div>`;
-  openSheet(`${name} <small>yours</small>`, `<div class="stat"><span>Strength</span><b>${holdPower(k)}</b></div><div class="stat"><span>Garrison</span><b>${used}/${garrisonCap(k)}</b></div>
+  openSheet(`${name} <small>yours</small>`, `<div class="stat"><span>Strength</span><b>${holdPower(k)}</b></div><div class="stat"><span>Garrison</span><b>${rl ? `${used} <small>no limit</small>` : `${used}/${garrisonCap(k)}`}</b></div>
     ${crew ? `<div class="queue">${crew}</div>` : '<p class="sub">Nobody is guarding this land.</p>'}${coming ? '<p class="sub">Reinforcements on the way.</p>' : ''}
-    ${foe.length ? `<p class="hl">A war party of strength ${foe[0].power} arrives in ${time((foe[0].eta - Date.now()) / 1000)}!</p>` : ''}${skip}${fort}${barr}${nb.strong || t.land === 'hill' ? `<p class="sub">${nb.strong ? 'A Stronghold next door helps keep it safe.' : land.desc}</p>` : ''}`,
+    ${foe.length ? `<p class="hl">A war party of strength ${foe[0].power} arrives in ${time((foe[0].eta - Date.now()) / 1000)}!</p>` : ''}${rally}${skip}${fort}${barr}${nb.strong || t.land === 'hill' ? `<p class="sub">${nb.strong ? 'A Stronghold next door helps keep it safe.' : land.desc}</p>` : ''}`,
     [{ label: `${icon('tower', 22)} Hold the Line`, cls: foe.length ? 'main' : '', fn: () => { closeSheet(); go('td', foe.length ? { party: foe[0].id, k } : { k }); } }, { label: `${icon('reinf', 22)} Send troops here`, cls: foe.length ? '' : 'main', off: !sources(k).length, fn: () => troops(bestSource(k), k, {}) }, ...(used ? [{ label: 'Send from here', fn: () => startSend(k) }] : [])],
     { key: 'land' + k, pick: v => {
+      if (v === 'rallyall') { if (!free) return toast('No free crew to move.'); const n = rallyAll(k, keep); persist(); sfx('rally'); closeSheet(); return toast(n ? `Rally! ${n} crew marching to ${name}.` : 'No free crew to move.'); }
+      if (v === 'rally') { setRally(rl ? null : k); persist(); toast(rl ? `Rally point off. Anything over the room limit spreads out over the next hour.` : `Rally point set at ${name}. No room limit here.`); return again(); }
       if (v === 'train') return trainMenu(k, { title: `Train at ${name}`, acts: [{ label: 'Back', fn: again }] });
       if (v === 'skip') { if (!skipPost(k)) return toast('Not enough resources.'); sfx('star'); persist(); toast(`Outpost level ${L}: +${Math.round(L * POST_PAY * 100)}% income.`); return again(); }
       if (v === 'fort') { closeSheet(); return go('td', { k, fort: 1 }); }
@@ -344,12 +354,12 @@ function troops(from, to, want, atk = false) {
     else toast('That hex is not next to your land any more.');
   };
   const byHand = () => { closeSheet(); go('raid', { tile: liveTile(t), src: from === 'near' ? undefined : from }); };
-  const fill = () => { const room = atk || home ? 1e9 : roomLeft(to); let left = room; for (const u of [...have].sort((a, b) => U[b].house - U[a].house)) { want[u] = Math.min(src[u], Math.max(0, Math.floor(left / U[u].house))); left -= want[u] * U[u].house; } again(); };
+  const fill = () => { const room = atk || home || isRally(to) ? 1e9 : roomLeft(to); let left = room; for (const u of [...have].sort((a, b) => U[b].house - U[a].house)) { want[u] = Math.min(src[u], Math.max(0, Math.floor(left / U[u].house))); left -= want[u] * U[u].house; } again(); };
   const again = () => troops(from, to, want, atk);
   const lock = atk && !auto ? `<p class="hl c">Level ${liveTile(t).L} has to be won by hand ${AUTO_NEED} times before troops can take it on their own (${autoWins(liveTile(t).L)}/${AUTO_NEED}). Move troops next door, then raid it with them.</p>` : '';
   openSheet(atk ? `Take the ${tileName(t)}` : `Send troops to ${placeName(to)}`,
     `${tabs}<div id="tr-head">${head()}</div>${lock}${have.length ? `<div class="ucard slide all"><div><b>All troops</b> <small id="sl-pct">${pct()}%</small><input type="range" min="0" max="100" step="5" value="${pct()}" data-sl="all" aria-label="All troops"></div></div><div class="list">${have.map(row).join('')}</div>` : '<p>No crew there to send.</p>'}`, [
-    ...(atk ? [] : [{ label: 'Fill up', off: !have.length || home || roomLeft(to) <= 0, fn: fill }]),
+    ...(atk ? [] : [{ label: isRally(to) ? 'Send all' : 'Fill up', off: !have.length || home || (!isRally(to) && roomLeft(to) <= 0), fn: fill }]),
     ...(auto ? [{ label: `${icon(atk ? 'raid' : 'reinf', 22)} ${atk ? 'March' : 'Send'}`, cls: 'main', off: !total(), fn: go2 }] : [{ label: `${icon('raid', 22)} Raid by hand`, cls: 'main', fn: byHand }]),
   ], { wide: true, key: 'troops' + to + atk, pick: v => { if (v.startsWith('f:')) troops(v.slice(2), to, {}, atk); },
     slide: (v, n) => {
@@ -364,8 +374,9 @@ function troops(from, to, want, atk = false) {
 // Moving troops between your own places: room there, and where any extra goes.
 function moveLine(from, to, want) {
   if (to === HOME) return `<p class="sub">Strength <b>${armyPower(want)}</b> coming home · ${time(marchTime(from, to))} march</p>`;
+  if (isRally(to)) return `<p class="sub">Strength ${holdPower(to)} → <b>${holdPower(to) + armyPower(want)}</b> · rally point, no room limit · ${time(marchTime(from, to))} march</p>`;
   const over = Math.max(0, armyRoom(want) - Math.max(0, roomLeft(to)));
-  return `<p class="sub">Strength ${holdPower(to)} → <b>${holdPower(to) + armyPower(want)}</b> · room ${Math.max(0, roomLeft(to))} of ${garrisonCap(to)} · ${time(marchTime(from, to))} march</p>${over ? `<p class="hl">${over} over its room. The extra spreads to your nearby land over the next hour.</p>` : ''}`;
+  return `<p class="sub">Strength ${holdPower(to)} → <b>${holdPower(to) + armyPower(want)}</b> · room ${Math.max(0, roomLeft(to))} of ${garrisonCap(to)} · ${time(marchTime(from, to))} march</p>${over ? `<p class="hl">${over} over its room. The extra spreads to your nearby land over the next hour. Make it a rally point to keep them together.</p>` : ''}`;
 }
 // The fight a march would have, worked out now: your strength with every multiplier, against theirs.
 function odds(from, to, want, secs) {
