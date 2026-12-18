@@ -1,18 +1,34 @@
 // The living Sprawl. Rival crews hold land and march on duck camps (and sometimes on you),
 // duck war parties march on your frontier, and supply carts roll between rival forts.
 // Everything on the map moves in real time and you can tap a marching group to fight it.
-import { S, getWorld, setNpcTick, hallLv, holdPower, loseLand } from './save.js';
+import { S, getWorld, setNpcTick, hallLv, holdPower, loseLand, inVoid } from './save.js';
 import { key, unkey, NB, hexDist, visible } from './world.js';
 import { rng, hash } from './rng.js';
+import { HEROES, HERO_ORDER, POSSUM_ORDER } from './data.js';
 
+const CHAMP_COL = {
+  dacius: { col: '#ff5a5a', dark: '#6a1a1a' }, twobeard: { col: '#ff9a2a', dark: '#6a3a0a' }, wheresscuba: { col: '#e8e8ee', dark: '#4a4a56' },
+  barnold: { col: '#3ad86a', dark: '#145a2a' }, thrillhouse: { col: '#ff7ad0', dark: '#6a1a52' }, bbear: { col: '#a06aff', dark: '#3a1a6a' },
+};
 export const RIVALS = [
   { name: 'Raccoon Rascals', short: 'Raccoons', col: '#7a7a8a', dark: '#3a3a4a', boss: 'Rocco the Bandit' },
   { name: 'Garden Gnomes', short: 'Gnomes', col: '#d8443a', dark: '#6a1a14', boss: 'Grand Gnome Gilbert' },
   { name: 'Possum Posse', short: 'Possums', col: '#c8b0d8', dark: '#5a4a6a', boss: 'Mama Possum' },
+  // Past the black hole: the other champions, each with a crew of their own, grabbing land too.
+  ...HERO_ORDER.map(id => ({ name: HEROES[id].name + '\'s Crew', short: HEROES[id].name, champ: id, boss: HEROES[id].name, ...CHAMP_COL[id] })),
 ];
+export const CRITTER = i => i < 3; // raccoons, gnomes, possums: champions take land from them
+// Possums put up their own buildings. Seeded by the hex, so it is the same building every time.
+export function possumAt(k) {
+  if (S.pb[k]) return S.pb[k];
+  if (rivalOf(k) !== 2) return null;
+  const t = getWorld().get(k); if (!t) return null;
+  return hash(t.seed, 55) % 100 < 45 ? POSSUM_ORDER[hash(t.seed, 56) % POSSUM_ORDER.length] : null;
+}
 const MIN = 60e3;
 
 function init() {
+  if (inVoid()) return initVoid();
   const W = getWorld(), r = rng(hash(S.world.seed, 404)), rival = {};
   // three rival forts on ring 6, spread around the map
   const ring = [...W.values()].filter(t => t.d === 6 && t.type !== 'lair' && t.land !== 'lake').sort((a, b) => Math.atan2(a.r + a.q / 2, a.q) - Math.atan2(b.r + b.q / 2, b.q));
@@ -24,6 +40,21 @@ function init() {
   });
   const now = Date.now();
   S.npc = { v: 1, rival, parties: [], carts: [], flat: {}, seq: 1, nextRival: now + 40e3, nextDuck: now + 6 * MIN, nextCart: now + 90e3, log: [] };
+}
+// The Void: raccoon and possum land in patches, and every other champion starts with a base of their own.
+function initVoid() {
+  const W = getWorld(), R = S.world.R, r = rng(hash(S.world.seed, 505)), rival = {};
+  const ok = t => t && t.type !== 'lair' && t.type !== 'home' && t.land !== 'lake' && t.d >= 3;
+  const ringOf = d => [...W.values()].filter(t => t.d === d && ok(t)).sort((a, b) => Math.atan2(a.r + a.q / 2, a.q) - Math.atan2(b.r + b.q / 2, b.q));
+  const blob = (base, i, far) => {
+    rival[key(base.q, base.r)] = i;
+    for (const [dq, dr] of NB) { const t = W.get(key(base.q + dq, base.r + dr)); if (ok(t) && r() < .75) { rival[key(t.q, t.r)] = i; if (far) for (const [a, b] of NB) { const u = W.get(key(t.q + a, t.r + b)); if (ok(u) && r() < .3) rival[key(u.q, u.r)] = i; } } }
+  };
+  for (const i of [0, 2, 0, 2, 0, 2]) { const ring = ringOf(Math.round(R * (.45 + r() * .45))); blob(ring[Math.floor(r() * ring.length)], i, true); }
+  const champs = HERO_ORDER.filter(id => id !== S.voidChamp), ring = ringOf(Math.round(R * .55)), start = Math.floor(r() * ring.length);
+  champs.forEach((id, j) => { const base = ring[(start + Math.floor(j * ring.length / champs.length)) % ring.length]; blob(base, 3 + HERO_ORDER.indexOf(id), false); for (const [dq, dr] of NB) { const t = W.get(key(base.q + dq, base.r + dr)); if (ok(t)) rival[key(t.q, t.r)] = 3 + HERO_ORDER.indexOf(id); } });
+  const now = Date.now();
+  S.npc = { v: 1, void: 1, rival, parties: [], carts: [], flat: {}, seq: 1, nextRival: now + 15e3, nextDuck: now + 6 * MIN, nextCart: now + 90e3, log: [] };
 }
 export function npc() { if (!S.npc || S.npc.v !== 1) init(); return S.npc; }
 
@@ -61,7 +92,8 @@ function tick(now) {
       if (t.type === 'home') { S.nextRaid = Math.min(S.nextRaid, now); notes.push(who + ' reached your Yard!'); continue; }
       let strong = 0, nb = 0;
       for (const [dq, dr] of NB) { const k = key(t.q + dq, t.r + dr); if (own[k]) { nb++; if (W.get(k).type === 'stronghold') strong++; } }
-      const hold = Math.min(.92, .4 + .22 * strong + .05 * nb + (t.land === 'hill' ? .2 : 0) + (t.type === 'stronghold' ? .25 : 0));
+      const nap = S.pb[p.to] === 'nap' || NB.some(([dq, dr]) => S.pb[key(t.q + dq, t.r + dr)] === 'nap');
+      const hold = Math.min(.92, .4 + .22 * strong + .05 * nb + (t.land === 'hill' ? .2 : 0) + (t.type === 'stronghold' ? .25 : 0) + (nap ? .25 : 0));
       // a garrison fights for the hex: match the party's strength by a bit and it always holds
       const g = S.garrison[p.to], G = holdPower(p.to), safe = G >= p.power * 1.2;
       if (safe || Math.random() < Math.min(.95, hold + .6 * G / p.power)) {
@@ -74,11 +106,16 @@ function tick(now) {
         notes.push(`${who} took one of your hexes. Raid it to win it back.`);
       }
     } else if (p.kind !== 'duck') {
+      const champ = !CRITTER(p.kind), held = n.rival[p.to];
       // a rival crew smashes a duck camp: it's flattened for 10 minutes, and sometimes they keep it
-      if (n.rival[p.to] === undefined) {
+      if (held === undefined) {
         n.flat[p.to] = now + 10 * MIN;
-        if (Math.random() < .35 && t.type !== 'lair' && t.type !== 'stronghold') n.rival[p.to] = p.kind;
-        if (visible(own, t.q, t.r)) notes.push(`The ${RIVALS[p.kind].short} flattened a duck camp. It's weak for 10 minutes.`);
+        if (Math.random() < (champ ? .6 : .35) && t.type !== 'lair' && (champ || t.type !== 'stronghold')) n.rival[p.to] = p.kind;
+        if (!champ && visible(own, t.q, t.r)) notes.push(`The ${RIVALS[p.kind].short} flattened a duck camp. It's weak for 10 minutes.`);
+      } else if (champ && CRITTER(held) && Math.random() < .55) {
+        // champions push the raccoons and possums out too
+        n.rival[p.to] = p.kind;
+        if (visible(own, t.q, t.r)) notes.push(`${RIVALS[p.kind].short} took a hex from the ${RIVALS[held].short}.`);
       }
     }
   }
@@ -86,13 +123,16 @@ function tick(now) {
   n.carts = n.carts.filter(c => c.eta > now);
   // rivals march on their neighbours
   if (now >= n.nextRival) {
-    n.nextRival = now + (80 + Math.random() * 80) * 1000;
+    n.nextRival = now + (n.void ? 30 + Math.random() * 25 : 80 + Math.random() * 80) * 1000;
     const rk = Object.keys(n.rival), busy = new Set(n.parties.map(p => p.to));
-    if (rk.length && n.parties.filter(p => p.kind !== 'duck').length < 3) {
+    if (rk.length && n.parties.filter(p => p.kind !== 'duck').length < (n.void ? 7 : 3)) {
       for (let tries = 0; tries < 12; tries++) {
         const from = rk[Math.floor(Math.random() * rk.length)], [q, r] = unkey(from), [dq, dr] = NB[Math.floor(Math.random() * 6)];
         const to = key(q + dq, r + dr), t = W.get(to);
-        if (!t || busy.has(to) || n.rival[to] !== undefined || t.land === 'lake' || t.type === 'home' || t.type === 'lair') continue;
+        const foe = n.rival[to], mine2 = n.rival[from];
+        if (!t || busy.has(to) || (foe !== undefined && !(CRITTER(foe) && !CRITTER(mine2))) || t.land === 'lake' || t.type === 'home' || t.type === 'lair') continue;
+        // champions stop grabbing duck camps once they hold a third of the Void, so there is plenty left for you
+        if (foe === undefined && !own[to] && !CRITTER(mine2) && rk.length > W.size / 3) continue;
         if (own[to] && (mine < 5 || Math.random() < .6)) continue;
         send(n.rival[from], from, to, own[to] ? partyPower() + 4 : 10, now);
         if (own[to]) notes.push(`The ${RIVALS[n.rival[from]].short} are marching on your land! Check the Sprawl.`);
@@ -141,9 +181,9 @@ export const groupById = id => { const n = npc(); return n.parties.find(p => p.i
 
 // Ambient life: duck patrols wander between camps you can see. Pure function of time, no state.
 export function patrols(W, now) {
-  const out = [], r = rng(hash(S.world.seed, 99));
-  for (let i = 0; i < 10; i++) {
-    const q = Math.round((r() - .5) * 16), rr = Math.round((r() - .5) * 16), [dq, dr] = NB[Math.floor(r() * 6)];
+  const out = [], r = rng(hash(S.world.seed, 99)), big = inVoid(), span = big ? 28 : 16;
+  for (let i = 0; i < (big ? 22 : 10); i++) {
+    const q = Math.round((r() - .5) * span), rr = Math.round((r() - .5) * span), [dq, dr] = NB[Math.floor(r() * 6)];
     const per = 14 + r() * 10, ph = (now / 1000 / per + r()) % 2, k = ph < 1 ? ph : 2 - ph;
     out.push([q + dq * k, rr + dr * k, (ph < 1 ? 1 : -1) * Math.sign(dq || 1)]);
   }

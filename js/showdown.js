@@ -9,9 +9,8 @@ import { V, toScreen, shake, label, edgeTint } from './view.js';
 import { openSheet, closeSheet, toast, banner, showHud, floatText, fmt, sheetOpen, $ } from './ui.js';
 import { icon, iconCanvas, drawUnit, heroCard, unitCard, duckCard, star } from './art.js';
 import { sfx } from './audio.js';
-import { claimed } from './npc.js';
 import { key, surround } from './world.js';
-import { campFor } from './map.js';
+import { campFor, claimHex } from './conquer.js';
 import { lootTotal } from './camp.js';
 import { hash } from './rng.js';
 import { relicRow } from './relicart.js';
@@ -204,7 +203,7 @@ function results() {
   settle(); $('#bbar').className = 'hidden';
   if (win) {
     S.stats.shows = (S.stats.shows || 0) + 1; S.stats.ducks += tk.units.filter(u => u.side === 'duck' && u.dead).length;
-    if (t) { const k = key(t.q, t.r); S.world.owned[k] = Date.now(); claimed(k); S.stats.wins++; S.stats.raids++; S.stats.lairs = (S.stats.lairs || 0) + 1; S.stats.stars += stars; loot = lootTotal(campFor(t)); for (const r in loot) loot[r] = Math.round(loot[r] * (1 + relics().loot)); loot = gain(loot); gold = 5 + stars; extra = `${relicRow(findRelic(.5))}<p class="hl c">Lair claimed!</p><p class="c">${t.name} waddles off in a huff. "This is not over!"</p>`; }
+    if (t) { const k = key(t.q, t.r); claimHex(k); S.stats.wins++; S.stats.raids++; S.stats.lairs = (S.stats.lairs || 0) + 1; S.stats.stars += stars; loot = lootTotal(campFor(t)); for (const r in loot) loot[r] = Math.round(loot[r] * (1 + relics().loot)); loot = gain(loot); gold = 5 + stars; extra = `${relicRow(findRelic(.5))}<p class="hl c">Lair claimed!</p><p class="c">${t.name} waddles off in a huff. "This is not over!"</p>`; }
     else { const v = Math.round(80 * Math.pow(ctx.level, 1.2)); loot = gain({ planks: v, bolts: v, snacks: v }); gold = stars === 3 ? 1 : 0; S.skirm = Math.max(S.skirm, ctx.level + 1); }
     S.gold += gold;
   } else extra = '<p class="sub c">Forests and forts make you harder to hit. Let the ducks come to you, and check Danger before you move.</p>';

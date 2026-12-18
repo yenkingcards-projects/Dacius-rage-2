@@ -1,16 +1,17 @@
 // The battle screen: raids on duck camps, and duck raids on your Yard.
 import { cheer } from './holidays.js';
 import { cheerRow } from './merchant.js';
-import { B, U, UNIT_ORDER, HEROES, HERO_ORDER, CHAMPS, POWER_CD, GRID, RES_KEYS, RES } from './data.js';
+import { B, U, UNIT_ORDER, HEROES, HERO_ORDER, CHAMPS, POWER_CD, GRID, RES_KEYS, RES, POSSUM_B } from './data.js';
 import { S, persist, lvOf, hallLv, gain, bonus, isDeco, hasHero, heroLv, heroX, fx as relics, findRelic, getWorld, nextSpeed } from './save.js';
 import { planSheet, planName, squadsFor, squadSize, faces } from './plans.js';
 import { Battle, DT, duckWaves, partyWaves, campGuards } from './battle.js';
-import { beat, claimed, groupById, RIVALS } from './npc.js';
+import { beat, groupById, RIVALS } from './npc.js';
 import { V, T, drawGround, drawScene, fitYard, focusOn, tileScreen, tileFill, shake, bar, pickAt, HW } from './view.js';
 import { openSheet, closeSheet, toast, fmt, $, flyTo, banner, showHud, floatText } from './ui.js';
 import { icon, drawUnit, heroCard, unitCard, buildingSprite, HEAD_H, HOL } from './art.js';
 import { sfx } from './audio.js';
-import { campFor, groupReward } from './map.js';
+import { groupReward } from './map.js';
+import { campFor, claimHex } from './conquer.js';
 import { lootTotal } from './camp.js';
 import { key, surround } from './world.js';
 import { hash } from './rng.js';
@@ -290,12 +291,13 @@ function results() {
     win = stars >= 2;
     if (win) {
       S.stats.wins++;
-      S.world.owned[key(t.q, t.r)] = Date.now(); claimed(key(t.q, t.r));
+      claimHex(key(t.q, t.r));
       gold = (stars === 3 ? 1 : 0) + (t.type === 'lair' ? 5 : 0);
       S.gold += gold;
       extra = `<p class="hl c">Land claimed!${t.type === 'outpost' ? ' The outpost now sends you ' + RES[t.res].name + '.' : t.type === 'stronghold' ? ' Your nearby land is safer now.' : ''}</p>` + extra;
       if (t.type === 'lair') { extra += `<p class="c">${t.name} waddles off in a huff. "This is not over!"</p>`; S.stats.lairs = (S.stats.lairs || 0) + 1; }
       if (t.rival !== undefined) extra += `<p class="c">${RIVALS[t.rival].boss} shakes a fist at you from the next hex over.</p>`;
+      const pb = S.pb[key(t.q, t.r)]; if (pb) extra += `<p class="c">You took the possums' ${POSSUM_B[pb].name}. ${POSSUM_B[pb].desc}</p>`;
     } else extra = `<p class="sub c">You need 2 ducks to claim the land. Train up and try again.</p>` + extra;
     tutNote('raidend');
   } else {

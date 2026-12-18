@@ -346,3 +346,9 @@ button.mini.off { filter: grayscale(.8); opacity: .6; }
 .rb.duck.alert { left: 50%; margin-left: -58px; bottom: calc(118px + env(safe-area-inset-bottom, 0px)); width: 116px; height: 58px; font-size: 14px; text-shadow: none; }
 /* Smallest phones: keep the cog clear of the builders chip and the fight buttons on one row. */
 @media (max-width: 350px) { #h-bld { white-space: nowrap; font-size: 12px; } #bbar.td button.lo { min-width: 40px; padding: 2px 3px; } #bbar.td button.lo.go { flex: 2 1 60px; } #bbar.td button.nr { min-width: 34px; } }
+/* march odds: your strength vs theirs */
+.vs { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 4px 0 2px; }
+.vs > div:not(.mid) { min-width: 92px; text-align: center; background: rgba(0,0,0,.25); border: 2px solid var(--ink); border-radius: 12px; padding: 4px 8px; }
+.vs b { display: block; font-size: 24px; font-weight: 900; }
+.vs .mid { font-weight: 900; opacity: .7; }
+.vs.win > div:first-child { background: #2f8a3a; } .vs.lose > div:last-child { background: #a8302a; }

@@ -1,6 +1,6 @@
 // Save data (localStorage) and the Yard's clock: production, builds and training use real time,
 // so things keep going while the game is closed.
-import { B, U, RES_KEYS, BUILDERS, FREE_FINISH, DECO, GRID, UNIT_MAX, HEROES, CHAMPS, SKIP_NEED, BARR, FORT, skipCost, unitMul, cost, buildTime, researchCost, researchTime, boostsFor, siegeAmp, siegeData } from './data.js';
+import { B, U, RES_KEYS, BUILDERS, FREE_FINISH, DECO, GRID, UNIT_MAX, HEROES, CHAMPS, SKIP_NEED, BARR, FORT, WORLD_R, PERKS, skipCost, unitMul, cost, buildTime, researchCost, researchTime, boostsFor, siegeAmp, siegeData } from './data.js';
 import { relicFx, rollRelic, relicSlots, RELICS, RELIC_MAX } from './relics.js';
 import { GROUNDS, BAG, GEAR_PLUS, gearCost, rating, trip } from './hunts.js';
 import { makeWorld, landBonus, retakeRoll, hexDist, unkey } from './world.js';
@@ -26,6 +26,8 @@ function fresh() {
     stats: { raids: 0, wins: 0, stars: 0, ducks: 0, defends: 0, cleared: 0, parties: 0, lairs: 0 }, levels: {}, research: null, layouts: [null, null, null],
     story: { ch: 0, seen: {} }, npc: null, name: '', friends: [], clan: null, daily: { n: 0, last: '', shield: 1, best: 0 }, builders: BUILDERS, trophies: {}, cos: { flag: 'red' }, haptics: true,
     heroes: ['dacius'], champ: null, hlv: {}, garrison: {}, marches: [], posts: {}, barr: {}, forts: {}, tdWins: {}, tdTeam: [], tdPlan: {}, tdAuto: false, tdTip: 0, plans: [{ sq: [] }, { sq: [] }, { sq: [] }], planOn: -1, buyN: 1, speed: 1, skirm: 1, intro: false, relics: {}, relicOn: [], relicNew: {}, hunts: {}, hgear: {}, hcoin: {}, huntN: 0, arch: { cart: 1, range: 1, next: 0, best: 0 }, hol: {}, tut: 0, decoDone: 1, sound: true, last: now,
+    // pb: possum buildings you took. hole: when the black hole opened (0: not yet). maps: the map you are not on.
+    pb: {}, hole: 0, mapOn: 'home', maps: {}, voidChamp: null, parked: null,
   };
 }
 
@@ -34,7 +36,25 @@ export let S = load();
 let npcTick = null;
 export const setNpcTick = f => { npcTick = f; };
 let world = null;
-export function getWorld() { if (!world) world = makeWorld(S.world.seed); return world; }
+export function getWorld() { if (!world) world = makeWorld(S.world.seed, S.world.R || WORLD_R); return world; }
+export const inVoid = () => (S.world.R || WORLD_R) > WORLD_R;
+// Your Void champion's perk, only past the black hole.
+export const perk = () => (inVoid() && PERKS[S.voidChamp]) || {};
+// Two maps share one save: whatever is on a map is swapped in and out as a set. The Yard and crew at home are shared.
+export const MAP_KEYS = ['world', 'garrison', 'marches', 'posts', 'barr', 'forts', 'npc', 'pb'];
+const BLANK = { garrison: {}, marches: [], posts: {}, barr: {}, forts: {}, npc: null, pb: {} };
+export function swapMap(id, make) {
+  if ((S.mapOn || 'home') === id) return false;
+  const cur = {}; for (const k of MAP_KEYS) cur[k] = S[k];
+  S.maps[S.mapOn || 'home'] = cur;
+  const next = S.maps[id] || make();
+  delete S.maps[id];
+  for (const k of MAP_KEYS) S[k] = next[k] !== undefined && next[k] !== null ? next[k] : BLANK[k] === undefined ? null : JSON.parse(JSON.stringify(BLANK[k]));
+  S.mapOn = id; world = null;
+  // the map you left keeps paying, at what it was worth when you left
+  S.parked = landBonus(makeWorld(cur.world.seed, cur.world.R || WORLD_R), cur.world.owned, lvOf('maptable') || 1, cur.posts, cur.pb || {});
+  return true;
+}
 
 function load() {
   try {
@@ -103,7 +123,12 @@ export function crewUsed(withQueue = true) {
 export const busy = () => S.yard.filter(e => e.up).length;
 export const builders = () => S.builders || BUILDERS;
 export const buildings = () => S.yard.filter(e => B[e.t].kind !== 'deco');
-export const bonus = () => landBonus(getWorld(), S.world.owned, lvOf('maptable') || 1, S.posts);
+export function bonus() {
+  const b = landBonus(getWorld(), S.world.owned, lvOf('maptable') || 1, S.posts, S.pb), p = S.parked;
+  if (!p) return b;
+  const income = { ...b.income }; for (const r in p.income) income[r] = (income[r] || 0) + p.income[r];
+  return { land: b.land + p.land, prod: Math.min(1.2, b.prod + p.prod), income };
+}
 
 // ---- relics: what the ones on display add up to (see relics.js) ----
 export const fx = () => relicFx(S.relics, S.relicOn);
@@ -234,9 +259,9 @@ export const armyRoom = g => { let n = 0; for (const k in g || {}) n += g[k] * U
 export const armyPower = g => { let n = 0; for (const k in g || {}) n += g[k] * U[k].house * unitMul(unitLv(k)); return Math.round(n); };
 export const postLv = k => S.posts[k] || 0;
 export const barrLv = k => (S.barr[k] && S.barr[k].lv) || 0;
-export function garrisonCap(k) { const t = getWorld().get(k); return 24 + 4 * postLv(k) + BARR.room * barrLv(k) + (t && t.type === 'stronghold' ? 16 : 0); }
+export function garrisonCap(k) { const t = getWorld().get(k); return 24 + 4 * postLv(k) + BARR.room * barrLv(k) + (t && t.type === 'stronghold' ? 16 : 0) + (S.pb[k] === 'den' ? 16 : 0); }
 // What an attacker has to beat: the crew there, plus the outpost's own walls and barracks.
-export const holdPower = k => armyPower(S.garrison[k]) + 2 * postLv(k) + 5 * barrLv(k) + FORT.hold * fortsAt(k).reduce((n, f) => n + f.lv, 0);
+export const holdPower = k => Math.round((armyPower(S.garrison[k]) + 2 * postLv(k) + 5 * barrLv(k) + FORT.hold * fortsAt(k).reduce((n, f) => n + f.lv, 0) + (S.pb[k] === 'den' ? 10 : 0)) * (1 + (perk().hold || 0)));
 // ---- turrets that live on an outpost: [{ i: pad beside the road, t, lv }] ----
 export const fortsAt = k => S.forts[k] || [];
 export const fortSlots = k => FORT.slots(postLv(k));
@@ -252,31 +277,44 @@ export function upFort(k, i) {
 export const fortBack = f => Object.fromEntries(Object.entries(FORT.cost(f.t, f.lv)).map(([r, v]) => [r, Math.round(v / 2)]));
 export function dropFort(k, i) { const f = fortsAt(k).find(f => f.i === i); if (!f) return false; gain(fortBack(f)); S.forts[k] = fortsAt(k).filter(o => o !== f); return true; }
 export const HOME = '0,0';
-const addArmy = (to, g) => { for (const k in g) if (g[k] > 0) to[k] = (to[k] || 0) + g[k]; return to; };
-export const marchingTo = k => S.marches.filter(m => m.to === k && !m.back).reduce((g, m) => addArmy(g, m.units), {});
+export const addArmy = (to, g) => { for (const k in g) if (g[k] > 0) to[k] = (to[k] || 0) + g[k]; return to; };
+export const marchingTo = k => S.marches.filter(m => m.to === k && !m.back && !m.atk).reduce((g, m) => addArmy(g, m.units), {});
+export const attacksOn = k => S.marches.filter(m => m.to === k && m.atk);
 export const armyAt = k => (k === HOME ? S.crew : S.garrison[k]) || {};
 export const marchTime = (from, to) => { const [a, b] = unkey(from), [c, d] = unkey(to); return 4 + hexDist(a - c, b - d) * 4; };
 // Crew march between any two places you hold. '0,0' is your Yard.
-export function sendMarch(from, to, units) {
+// atk: march on a hex you don't hold and fight for it when they get there (see conquer.js).
+export function sendMarch(from, to, units, atk = false) {
   const src = armyAt(from), out = {};
   for (const u in units) { const n = Math.min(units[u], src[u] || 0); if (n > 0) { out[u] = n; src[u] -= n; } }
   if (!Object.keys(out).length) return false;
   if (from !== HOME && !armyRoom(S.garrison[from])) delete S.garrison[from];
   const now = Date.now();
-  S.marches.push({ id: 'm' + newId(), from, to, back: to === HOME, units: out, t0: now, eta: now + marchTime(from, to) * 1000 * (1 - fx().march) });
+  S.marches.push({ id: 'm' + newId(), from, to, back: to === HOME, ...(atk ? { atk: 1 } : {}), units: out, t0: now, eta: now + marchTime(from, to) * 1000 * (1 - fx().march) * (1 - (perk().spd || 0)) });
   return true;
 }
+// Troops heading somewhere without a fight (coming home, or back to where they set out).
+export function walk(from, to, units) {
+  if (!armyRoom(units)) return;
+  const now = Date.now();
+  S.marches.push({ id: 'm' + newId(), from, to, back: to === HOME, units, t0: now, eta: now + marchTime(from, to) * 1000 * (1 - fx().march) * (1 - (perk().spd || 0)) });
+}
+let atkHook = null;
+export const setAttackHook = f => { atkHook = f; };
+let mapHook = null;
+export const setMapHook = f => { mapHook = f; };
 function marchTick(now, notes) {
   for (const m of S.marches.slice()) {
     if (now < m.eta) continue;
     S.marches.splice(S.marches.indexOf(m), 1);
+    if (m.atk && atkHook && !S.world.owned[m.to]) { atkHook(m, now, notes); continue; }
     if (m.back || !S.world.owned[m.to]) { addArmy(S.crew, m.units); if (!m.back) notes.push('That land was lost, so your reinforcements came home.'); }
     else { addArmy(S.garrison[m.to] || (S.garrison[m.to] = {}), m.units); notes.push('Reinforcements arrived.'); }
   }
 }
 // A hex was lost: half the garrison is bonked, the rest (and anyone still training there) run home.
 export function loseLand(k) {
-  const g = S.garrison[k], b = S.barr[k]; delete S.world.owned[k]; delete S.garrison[k]; delete S.posts[k]; delete S.barr[k]; delete S.forts[k];
+  const g = S.garrison[k], b = S.barr[k]; delete S.world.owned[k]; delete S.garrison[k]; delete S.posts[k]; delete S.barr[k]; delete S.forts[k]; delete S.pb[k];
   if (g) for (const u in g) S.crew[u] = (S.crew[u] || 0) + Math.ceil(g[u] / 2);
   if (b) for (const q of b.q) S.crew[q.u] = (S.crew[q.u] || 0) + 1;
 }
@@ -342,6 +380,7 @@ export function tick(now = Date.now()) {
   }
   marchTick(now, notes); huntTick(now, notes);
   if (npcTick) for (const n of npcTick(now)) notes.push(n);
+  if (mapHook) for (const n of mapHook(now)) notes.push(n);
   if (!npcTick && now >= S.nextRetake) {
     S.nextRetake = now + 10 * 60e3;
     const roll = retakeRoll(getWorld(), S.world.owned, hash(S.world.seed, now / 60e3 | 0), now);

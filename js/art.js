@@ -839,6 +839,12 @@ export const HI_DRAW = {
     hp(g, [[18, 12], [78, 12], [88, 40], [8, 40]], null);
   },
   squad: g => { person(g, 24, 38, .85, '#3a8ae0', '#f2c03a'); person(g, 72, 38, .85, '#4cc040', '#e8402a'); person(g, 48, 44, 1.15, '#ff8a1a', '#d8303a'); },
+  hole: g => { // a black hole: purple swirl around a dark middle
+    const r = g.createRadialGradient(48, 48, 6, 48, 48, 46); r.addColorStop(0, '#000'); r.addColorStop(.42, '#0a0418'); r.addColorStop(.72, '#7a3ae0'); r.addColorStop(1, 'rgba(122,58,224,0)');
+    g.fillStyle = r; g.beginPath(); g.arc(48, 48, 46, 0, 7); g.fill(); g.lineCap = 'round';
+    for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(48, 48, 18 + i * 6, i * 1.6, i * 1.6 + 2.4); g.lineWidth = 5; g.strokeStyle = i % 2 ? '#5ad8ff' : '#e0b0ff'; g.stroke(); }
+    g.beginPath(); g.arc(48, 48, 14, 0, 7); g.fillStyle = '#000'; g.fill(); g.lineWidth = 4; g.strokeStyle = ink; g.stroke();
+  },
   champ: g => { // a crowned star
     hp(g, [[48, 30], [58, 52], [84, 54], [64, 70], [71, 92], [48, 79], [25, 92], [32, 70], [12, 54], [38, 52]], '#ff7a3a');
     hp(g, [[24, 34], [20, 8], [36, 20], [48, 4], [60, 20], [76, 8], [72, 34]], '#ffd04a'); hc(g, 48, 25, 4, '#e8402a', 0);

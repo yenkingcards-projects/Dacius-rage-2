@@ -13,6 +13,7 @@ Plain HTML + Canvas 2D + ES modules. No build step, no npm in the game. GitHub P
 - `js/battle.js` deterministic battle sim (DT 1/30), pathing, duck waves. Used by raids and duck raids.
 - `js/camp.js` builds enemy camp layouts from a level + seed.
 - `js/world.js` hex map (axial coords), raid rules, land bonus, retake rolls.
+- `js/conquer.js` Sprawl rules without DOM: troop marches that take hexes (foe strength vs your strength x surround), the black hole (opens once when the home map is fully claimed) and the Void (a 3x map with rival champions; maps swap through `swapMap` in save.js).
 - `js/save.js` save state (localStorage `dr2-save-v1`), timers, resources, building and training.
 - `js/art.js` all pixel art drawn in code (sprites, cards, icons). `js/audio.js` WebAudio sfx.
 - `js/view.js` camera, pan/zoom, ground and building drawing. `js/ui.js` HUD, sheets, toasts.

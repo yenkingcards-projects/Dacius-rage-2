@@ -172,6 +172,30 @@ export const SURROUND = [1, 1, 1.15, 1.3, 1.5, 1.75, 2];
 
 // World map
 export const WORLD_R = 10;
+// Clear every hex of the first Sprawl and a black hole opens to the Void: a Sprawl 3x the size.
+export const VOID_R = 18;
+// Strength a hex fights back with when your troops march on it (their level, then extras).
+export const FOE = { base: 8, grow: 1.28, stronghold: 1.25, outpost: 1.1 };
+export const foeOf = L => Math.round(FOE.base * Math.pow(FOE.grow, L - 1));
+// What your troops lose when they take a hex (share of the march, at most) and when they get pushed back.
+export const MARCH = { winLoss: .5, loseLoss: .6, loot: .35 };
+// Your champion in the Void leads every march there. One perk each.
+export const PERKS = {
+  dacius:      { atk: .25, desc: 'Rage: your troops hit 25% harder.' },
+  twobeard:    { spd: .3, desc: 'Marches are 30% faster.' },
+  wheresscuba: { foe: .15, desc: 'Hacks their defenses: enemy hexes are 15% weaker.' },
+  barnold:     { loss: .5, desc: 'Half the losses when you take a hex.' },
+  thrillhouse: { hold: .3, desc: 'Your land holds 30% better against war parties.' },
+  bbear:       { safe: .5, desc: 'Half the losses when a march gets pushed back.' },
+};
+// Possum buildings: possums put these up on their land. Take the hex and you keep it.
+export const POSSUM_B = {
+  heap:  { name: 'Trash Heap', desc: 'Pays a little of every resource.', foe: .2 },
+  den:   { name: 'Hanging Den', desc: 'Room for 16 more crew here, and +10 strength.', foe: .4 },
+  tower: { name: 'Tail Tower', desc: 'Marches from here hit 20% harder, and you see further.', foe: .25 },
+  nap:   { name: 'Nap Hollow', desc: 'Your land around it plays dead: war parties have a harder time taking it.', foe: .3 },
+};
+export const POSSUM_ORDER = ['heap', 'den', 'tower', 'nap'];
 export const TILE = {
   home:       { name: 'Your Yard' },
   camp:       { name: 'Duck Camp', desc: 'Raid it with 2+ ducks to claim the land.' },

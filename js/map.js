@@ -1,26 +1,27 @@
 // The Sprawl: the hex world map. Tap a hex to see it; raid hexes next to your land.
-import { TILE, RES, WORLD_R, U, UNIT_ORDER, BARR, FORT, SKIP_NEED, POST_PAY, skipCost } from './data.js';
-import { S, getWorld, bonus, persist, armyRoom, armyPower, garrisonCap, marchingTo, sendMarch, postLv, barrLv, holdPower, HOME, armyAt, marchTime, roomLeft, afford, canSkip, skipWins, skipPost, buildBarracks, queueAt, fortsAt, fortSlots } from './save.js';
-import { key, unkey, canRaid, visible, ownedNb, surround, hexDist, TERRAIN, NB } from './world.js';
-import { npc, RIVALS, rivalOf, flatUntil, where, patrols } from './npc.js';
-import { hash } from './rng.js';
-import { makeCamp, lootTotal } from './camp.js';
+import { TILE, RES, WORLD_R, U, UNIT_ORDER, BARR, FORT, SKIP_NEED, POST_PAY, skipCost, HEROES, HERO_ORDER, PERKS, POSSUM_B } from './data.js';
+import { S, getWorld, bonus, persist, armyRoom, armyPower, garrisonCap, marchingTo, sendMarch, postLv, barrLv, holdPower, HOME, armyAt, marchTime, roomLeft, afford, canSkip, skipWins, skipPost, buildBarracks, queueAt, fortsAt, fortSlots, inVoid, attacksOn, hasHero, perk } from './save.js';
+import { key, unkey, canRaid, visible, ownedNb, surround, hexDist, TERRAIN, NB, seenKeys } from './world.js';
+import { npc, RIVALS, flatUntil, where, patrols, possumAt } from './npc.js';
+import { lootTotal } from './camp.js';
+import { campFor, liveTile, foePower, atkPower, marchable, marchOn, holeHex, enterVoid, leaveVoid, voidSize, claimable, cleared, tileName } from './conquer.js';
+export { campFor, liveTile };
 import { V, toScreen, edgeTint } from './view.js';
 import { openSheet, closeSheet, costHtml, toast, $, time } from './ui.js';
-import { icon, iconCanvas, unitCard } from './art.js';
+import { icon, iconCanvas, unitCard, heroCard } from './art.js';
 import { sfx } from './audio.js';
 import { trainMenu } from './train.js';
 
 const HS = 44, SQ3 = Math.sqrt(3);
 const center = (q, r) => [HS * 1.5 * q, HS * SQ3 * (r + q / 2)];
-let go = null, sel = null, sendFrom = null; // sendFrom: picking where this hex's crew should march
+let go = null, sel = null, sendFrom = null; // sendFrom: picking where this hex's crew should march (your land, or a hex to take)
 export const sprawl = { enter, exit, draw, tap, pick: v => v === 'stop' && stopSend() };
 // Your land is blue everywhere on the map. Gold dashes mean you can raid it now.
 const MINE = '#2f7ff0', MINE_HI = '#8fd0ff';
 
 function enter(nav) {
   go = nav; sel = null; sendFrom = null; V.iso = false;
-  const ext = HS * 1.5 * WORLD_R + HS * 2;
+  const ext = HS * 1.5 * (S.world.R || WORLD_R) + HS * 2;
   V.zmin = Math.min(.5, Math.min(V.W, V.H) / (ext * 2)); V.zmax = 2;
   V.cam.z = Math.max(V.zmin, Math.min(1.2, Math.min(V.W, V.H) / (HS * 12)));
   V.cam.x = 0; V.cam.y = 0;
@@ -31,33 +32,25 @@ function enter(nav) {
 let tipAt = 0;
 function tipBar() {
   if (sendFrom) {
-    $('#bar').innerHTML = `<button data-y="nosend" class="rb home t">✕<br>Cancel</button><div class="maptip"><b>Send troops from ${placeName(sendFrom)}</b><br><small>Tap any blue hex, or your Yard.</small></div>`;
+    $('#bar').innerHTML = `<button data-y="nosend" class="rb home t">✕<br>Cancel</button><div class="maptip"><b>Send troops from ${placeName(sendFrom)}</b><br><small>Tap your land to move them, or a hex next to it to take it.</small></div>`;
     return;
   }
-  const b = bonus(), n = npc(), mine = n.parties.filter(p => S.world.owned[p.to]).length;
-  $('#bar').innerHTML = `<button data-y="yard" class="rb home t">${icon('yard', 46)}Home</button>
-    <div class="maptip">Land ${b.land} · production +${Math.round(b.prod * 100)}%<br><small>${mine ? `<b style="color:#ffb070">${mine} war ${mine > 1 ? 'parties are' : 'party is'} marching on you. Tap to fight.</b>` : 'Tap your land to move troops, train there or level it up.'}</small>
-      <div class="key"><span><i style="background:${MINE}"></i>Yours</span><span><i style="background:#ffd04a"></i>Can raid</span>${RIVALS.map(r => `<span><i style="background:${r.col}"></i>${r.short}</span>`).join('')}</div></div>`;
+  const b = bonus(), n = npc(), mine = n.parties.filter(p => S.world.owned[p.to]).length, v = inVoid();
+  const hole = S.hole ? `<button data-y="hole" class="rb side t">${icon('hole', 30)}${v ? 'Sprawl' : 'Void'}</button>` : '';
+  $('#bar').innerHTML = `<button data-y="yard" class="rb home t">${icon('yard', 46)}Home</button>${hole}
+    <div class="maptip"><b>${v ? 'The Void · ' : ''}Land ${b.land - (S.parked ? S.parked.land : 0)}</b> · +${Math.round(b.prod * 100)}%<br><small>${mine ? `<b style="color:#ffb070">${mine} war ${mine > 1 ? 'parties are' : 'party is'} coming. Tap to fight.</b>` : 'Tap your land to send troops.'}</small></div>`;
 }
 function exit() { sendFrom = null; }
 function stopSend() { sendFrom = null; sel = null; tipBar(); }
-export const mapBar = a => { if (a === 'nosend') stopSend(); };
+export const mapBar = a => { if (a === 'nosend') stopSend(); if (a === 'hole') holeSheet(); };
 
 // What you can see only changes when your land changes, so work it out once.
 let seenKey = '', seen = new Set();
 function seenSet(W, owned) {
-  const k = Object.keys(owned).join('|');
-  if (k !== seenKey) { seenKey = k; seen = new Set(); for (const t of W.values()) if (owned[key(t.q, t.r)] || visible(owned, t.q, t.r)) seen.add(key(t.q, t.r)); }
+  const k = S.world.seed + ':' + Object.keys(owned).length + ':' + Object.keys(S.pb).length + ':' + Object.keys(owned).join('|');
+  if (k !== seenKey) { seenKey = k; const far = {}; for (const h in S.pb) if (S.pb[h] === 'tower') far[h] = 1; seen = seenKeys(W, owned, far); }
   return seen;
 }
-// Hex as it plays right now: rival forts are a level tougher, flattened camps much weaker.
-export function liveTile(t) {
-  const k = key(t.q, t.r), rv = rivalOf(k);
-  if (rv >= 0) return { ...t, L: Math.min(15, t.L + 1), type: t.type === 'camp' ? 'stronghold' : t.type, rival: rv, seed: hash(t.seed, 9 + rv) };
-  if (flatUntil(k) > Date.now()) return { ...t, L: Math.max(1, t.L - 2), flat: true, seed: hash(t.seed, 3) };
-  return t;
-}
-
 function hexPath(g, x, y, s) {
   g.beginPath();
   for (let i = 0; i < 6; i++) { const a = Math.PI / 3 * i; g.lineTo(x + Math.cos(a) * s, y + Math.sin(a) * s); }
@@ -69,7 +62,7 @@ const EDGE = [0, 5, 4, 3, 2, 1]; // which hex edge faces each NB direction
 function borders(g, W, SEEN, n, s) {
   const own = S.world.owned, side = k => own[k] ? 9 : n.rival[k] === undefined ? -1 : n.rival[k];
   g.lineCap = 'round';
-  for (const who of [0, 1, 2, 9]) {
+  for (const who of [...RIVALS.keys(), 9]) {
     g.beginPath();
     for (const k in who === 9 ? own : n.rival) {
       if (side(k) !== who || (who !== 9 && !SEEN.has(k))) continue;
@@ -99,10 +92,11 @@ function badges(g, k, s) {
   g.font = `bold ${Math.max(9, 13 * V.cam.z)}px system-ui, sans-serif`;
 }
 function drawMarch(g, m, now, s, z) {
-  const [x, y] = toScreen(...center(...where(m, now))), [tx, ty] = toScreen(...center(...unkey(m.to)));
-  g.setLineDash([7 * z, 5 * z]); g.lineDashOffset = -V.t * 30 * z; g.strokeStyle = MINE_HI; g.lineWidth = 3.5 * z; g.beginPath(); g.moveTo(x, y); g.lineTo(tx, ty); g.stroke(); g.setLineDash([]);
+  const [x, y] = toScreen(...center(...where(m, now))), [tx, ty] = toScreen(...center(...unkey(m.to))), col = m.atk ? '#ff9a4a' : MINE_HI;
+  if (m.atk) { g.strokeStyle = `rgba(255,154,74,${.5 + .5 * Math.sin(V.t * 6)})`; g.lineWidth = 3; hexPath(g, tx, ty, s * .8); g.stroke(); }
+  g.setLineDash([7 * z, 5 * z]); g.lineDashOffset = -V.t * 30 * z; g.strokeStyle = col; g.lineWidth = 3.5 * z; g.beginPath(); g.moveTo(x, y); g.lineTo(tx, ty); g.stroke(); g.setLineDash([]);
   g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(x, y + 4 * z, 16 * z, 6 * z, 0, 0, 7); g.fill();
-  for (let i = 0; i < 3; i++) { const bx = x + (i - 1) * 9 * z, by = y - Math.abs(Math.sin(V.t * 9 + i * 2)) * 3 * z; g.fillStyle = '#1a1410'; g.fillRect(bx - 4 * z, by - 13 * z, 8 * z, 14 * z); g.fillStyle = '#eba57c'; g.fillRect(bx - 3 * z, by - 12 * z, 6 * z, 5 * z); g.fillStyle = MINE; g.fillRect(bx - 3 * z, by - 7 * z, 6 * z, 7 * z); }
+  for (let i = 0; i < 3; i++) { const bx = x + (i - 1) * 9 * z, by = y - Math.abs(Math.sin(V.t * 9 + i * 2)) * 3 * z; g.fillStyle = '#1a1410'; g.fillRect(bx - 4 * z, by - 13 * z, 8 * z, 14 * z); g.fillStyle = '#eba57c'; g.fillRect(bx - 3 * z, by - 12 * z, 6 * z, 5 * z); g.fillStyle = m.atk ? '#e8602a' : MINE; g.fillRect(bx - 3 * z, by - 7 * z, 6 * z, 7 * z); }
   if (s > 16) { g.font = `bold ${Math.max(10, 11 * z)}px system-ui, sans-serif`; g.fillStyle = '#fff'; g.fillText(time((m.eta - now) / 1000), x, y + 14 * z); }
 }
 
@@ -131,16 +125,23 @@ function draw() {
     if (raid) { hexPath(g, x, y, s * .82); g.setLineDash([s * .22, s * .14]); g.lineDashOffset = -V.t * 12; g.lineWidth = Math.max(2, s * .08); g.strokeStyle = `rgba(255,208,74,${.75 + .25 * Math.sin(V.t * 4)})`; g.stroke(); g.setLineDash([]); }
     if (sendFrom && mine && k !== sendFrom) { hexPath(g, x, y, s * .84); g.lineWidth = Math.max(3, s * .1); g.strokeStyle = `rgba(255,255,255,${.6 + .4 * Math.sin(V.t * 5)})`; g.stroke(); }
     if (sel === k) { hexPath(g, x, y, s * .9); g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke(); }
-    if (rv !== undefined && !mine) rivalIcon(g, rv, x, y, s);
+    const pb = s > 14 && (mine ? S.pb[k] : rv === 2 && possumAt(k));
+    if (pb) possumHouse(g, pb, x, y, s);
+    else if (rv !== undefined && !mine) rivalIcon(g, rv, x, y, s);
+    else if (t.type === 'home' && inVoid()) blackHole(g, x, y, s * .8);
     else markIcon(g, t, x, y, s, mine);
     const fl = !mine && n.flat[k] > now;
     if (fl) rubble(g, x, y, s);
     if (s > 22 && t.type !== 'home') { const L = liveTile(t).L; g.fillStyle = '#1a1410'; g.fillText(L, x + 1, y + s * .55 + 1); g.fillStyle = fl ? '#9aff8a' : rv !== undefined ? '#ffb070' : '#fff'; g.fillText(L, x, y + s * .55); }
   }
   borders(g, W, SEEN, n, s);
-  // surrounded land: your crew hits harder there
-  if (s > 18) for (const k of SEEN) {
-    if (owned[k]) continue; const [q, r] = unkey(k), sr = surround(W, owned, q, r); if (sr.k < 2 || !canRaid(W, owned, q, r)) continue;
+  // the black hole, once the whole first Sprawl is yours
+  if (S.hole && !inVoid()) { const [x, y] = toScreen(...center(...unkey(holeHex()))); blackHole(g, x, y, s * 1.15); }
+  // surrounded land hits harder: only shown while you pick a hex to attack
+  if (sendFrom && s > 14) for (const k of SEEN) {
+    if (owned[k] || !marchable(k)) continue; const [q, r] = unkey(k), sr = surround(W, owned, q, r);
+    hexPath(g, ...toScreen(...center(q, r)), s * .84); g.lineWidth = Math.max(3, s * .1); g.strokeStyle = `rgba(255,140,60,${.6 + .4 * Math.sin(V.t * 5)})`; g.stroke();
+    if (sr.k < 2) continue;
     const [x, y] = toScreen(...center(q, r)), w = s * .78, h = s * .32, by = y - s * .82;
     g.fillStyle = '#1a1410'; g.fillRect(x - w / 2 - 2, by - 2, w + 4, h + 4); g.fillStyle = sr.k >= 5 ? '#ff7a3a' : '#ffd04a'; g.fillRect(x - w / 2, by, w, h);
     g.fillStyle = '#1a1410'; g.font = `900 ${h * .86}px system-ui, sans-serif`; g.fillText('x' + sr.mul, x, by + h * .54);
@@ -169,8 +170,26 @@ function terrainMarks(g, t, x, y, s) {
   else if (t.land === 'orchard') { for (const [a, b] of [[-15, 3], [12, 0], [-10, -12]]) { R('#2a5a1a', a - 2, b - 3, 5, 5); R('#e8402a', a, b - 1, 1.6, 1.6); } }
   else if (t.land === 'hill') { g.fillStyle = 'rgba(255,240,200,.18)'; g.beginPath(); g.ellipse(x, y + 4 * k, 15 * k, 8 * k, 0, Math.PI, 0); g.fill(); }
 }
+// The black hole: a dark middle in a purple swirl that turns.
+function blackHole(g, x, y, s) {
+  const R = s, gr = g.createRadialGradient(x, y, R * .1, x, y, R);
+  gr.addColorStop(0, '#000'); gr.addColorStop(.42, '#08020f'); gr.addColorStop(.7, 'rgba(122,58,224,.85)'); gr.addColorStop(1, 'rgba(122,58,224,0)');
+  g.fillStyle = gr; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill();
+  g.lineWidth = Math.max(2, s * .07); g.lineCap = 'round';
+  for (let i = 0; i < 4; i++) { const a = V.t * (1.6 + i * .3) + i * 1.6; g.strokeStyle = i % 2 ? 'rgba(90,216,255,.75)' : 'rgba(224,176,255,.85)'; g.beginPath(); g.arc(x, y, R * (.36 + .1 * i), a, a + 2.3); g.stroke(); }
+  g.lineCap = 'butt'; g.fillStyle = '#000'; g.beginPath(); g.arc(x, y, R * .3, 0, 7); g.fill();
+}
+// Possum buildings, drawn on the hex: a trash heap, a hanging den, a tail tower, a nap hollow.
+function possumHouse(g, t, x, y, s) {
+  const k = s / 22, R = (c, a, b, w, h) => { g.fillStyle = c; g.fillRect(x + a * k, y + b * k, w * k, h * k); }, ink = '#1a1410', fur = '#c8b0d8', pink = '#ff9ac8';
+  if (t === 'heap') { R(ink, -11, -4, 22, 9); R('#6a5a3a', -10, -3, 20, 7); R(ink, -7, -9, 14, 6); R('#8a7a4a', -6, -8, 12, 5); R('#3a8a4a', -8, -2, 4, 3); R('#a9bfd6', 3, -1, 4, 3); R(ink, -2, -14, 5, 6); R('#d8d8e0', -1, -13, 3, 4); R(pink, 4, -11, 2, 2); }
+  else if (t === 'den') { R(ink, -2, -15, 2, 6); R(ink, -11, -10, 22, 11); R('#7a4a22', -10, -9, 20, 9); R(ink, -4, -7, 8, 6); R(fur, -2, -6, 2, 2); R(fur, 1, -6, 2, 2); R(pink, 8, 1, 2, 6); R(pink, 6, 6, 3, 2); }
+  else if (t === 'tower') { R(ink, -5, -16, 10, 21); R('#8a7a6a', -4, -15, 8, 19); R(ink, -7, -18, 14, 4); R(fur, -6, -17, 12, 2); R('#ffd04a', -2, -11, 4, 3); R(ink, 0, -24, 2, 7); R(pink, 2, -24, 6, 2); R(pink, 6, -22, 2, 2); }
+  else { R(ink, -11, -3, 22, 8); R('#5a7a3a', -10, -2, 20, 6); R(ink, -5, -6, 10, 4); R(fur, -4, -5, 8, 3); R('#fff', 6, -12, 3, 1); R('#fff', 8, -11, 1, 1); R('#fff', 6, -10, 3, 1); R('#fff', 10, -17, 2, 1); R('#fff', 11, -16, 1, 1); R('#fff', 10, -15, 2, 1); }
+}
 function rivalIcon(g, i, x, y, s) {
   const k = s / 22, R = (c, a, b, w, h) => { g.fillStyle = c; g.fillRect(x + a * k, y + b * k, w * k, h * k); }, r = RIVALS[i];
+  if (r.champ) { const h = HEROES[r.champ]; R('#1a1410', -1, -16, 2.5, 20); R('#1a1410', 1, -16, 13, 10); R(r.col, 2, -15, 11, 8); R(h.hair, 5, -14, 5, 2); R('#eba57c', 5, -12, 5, 3); R(h.trim, 5, -9, 5, 1.5); return; }
   R('#1a1410', -8, -11, 16, 15); R(r.col, -7, -10, 14, 13);
   R('#1a1410', -1, -16, 2, 7); R(r.col, 1, -16, 7, 4);
   if (i === 0) { R('#1a1410', -5, -7, 10, 3); R('#fff', -4, -6.5, 2, 2); R('#fff', 2, -6.5, 2, 2); }
@@ -241,9 +260,13 @@ function tap(wx, wy) {
   if (!t) { sel = null; return; }
   if (sendFrom) {
     sfx('tap'); if (k === sendFrom) return stopSend();
-    if (!S.world.owned[k]) return toast('Crew can only march to land you hold.');
-    const from = sendFrom; stopSend(); sel = k; return troops(from, k, {});
+    const from = sendFrom;
+    if (S.world.owned[k]) { stopSend(); sel = k; return troops(from, k, {}); }
+    if (t.type === 'lair' && canRaid(W, S.world.owned, t.q, t.r)) return toast('A lair only falls to a Showdown.');
+    if (!marchable(k)) return toast('Pick a hex next to your land.');
+    stopSend(); sel = k; return troops(from, k, {}, true);
   }
+  if (S.hole && !inVoid() && k === holeHex()) { sel = k; sfx('tap'); return holeSheet(); }
   sel = k; sfx('tap'); info(t);
 }
 
@@ -256,7 +279,6 @@ export function tutHex() {
   return [x, y - HS * V.cam.z * .5];
 }
 
-export function campFor(t) { return makeCamp(t.L, t.type === 'home' ? 'camp' : t.type, t.seed, t.res || 'planks'); }
 
 function groupInfo(p) {
   const cart = !!p.loot, onMe = !!S.world.owned[p.to], who = p.kind === 'duck' ? 'Duck war party' : RIVALS[p.kind].name;
@@ -298,9 +320,9 @@ function landSheet(t, name) {
 // Everywhere you have crew, and where reinforcements would come from first: home, else the nearest garrison.
 const sources = to => [HOME, ...Object.keys(S.garrison)].filter(k => k !== to && armyRoom(armyAt(k)));
 const bestSource = to => { const l = sources(to); return !l.length || l[0] === HOME ? HOME : l.sort((a, b) => marchTime(a, to) - marchTime(b, to))[0]; };
-// Choose who marches from one place you hold to another.
-function troops(from, to, want) {
-  const src = armyAt(from), home = to === HOME, cap = home ? 1e9 : roomLeft(to), left = () => cap - armyRoom(want), have = UNIT_ORDER.filter(u => src[u]);
+// Choose who marches from one place you hold to another, or (atk) onto a hex to take it.
+function troops(from, to, want, atk = false) {
+  const src = armyAt(from), home = to === HOME, cap = home || atk ? 1e9 : roomLeft(to), left = () => cap - armyRoom(want), have = UNIT_ORDER.filter(u => src[u]);
   const others = sources(to).sort((a, b) => marchTime(a, to) - marchTime(b, to)).slice(0, 6);
   const tabs = others.length > 1 ? `<p><b>From</b></p><div class="tabs" style="flex-wrap:wrap">${others.map(k => `<button data-a="p:f:${k}" class="${k === from ? 'on' : ''}">${k === HOME ? 'Yard' : placeName(k)}<br><small>${armyPower(armyAt(k))} strength · ${time(marchTime(k, to))}</small></button>`).join('')}</div>` : '';
   const rows = have.map(u => `<div class="ucard"><img src="${unitCard(u, 44)}" width="44" height="44" alt=""><div><b>${U[u].name}</b><br><small>${src[u] - (want[u] || 0)} staying · ${U[u].house} room</small></div><div class="r step"><button data-a="p:-:${u}" data-hold="-:${u}" aria-label="One less">−</button><b>${want[u] || 0}</b><button data-a="p:+:${u}" data-hold="+:${u}" aria-label="One more">+</button></div></div>`).join('');
@@ -310,37 +332,72 @@ function troops(from, to, want) {
     else if (n) want[u] = n - 1; else return false;
     sfx('tap');
   };
-  const again = () => troops(from, to, want);
-  openSheet(`Send troops to ${placeName(to)}`, `${tabs}<p class="sub">${home ? `Strength <b>${armyPower(want)}</b> coming home` : `Strength ${holdPower(to)} → <b>${holdPower(to) + armyPower(want)}</b> · room left ${Math.max(0, left())}`} · from ${placeName(from)}, ${time(marchTime(from, to))} march</p><div class="list">${rows || '<p>No crew there to send.</p>'}</div>`, [
-    { label: home ? 'Everyone' : 'Fill up', off: !have.length || left() <= 0, fn: () => { for (const u of [...have].sort((a, b) => U[b].house - U[a].house)) want[u] = Math.min(src[u], (want[u] || 0) + Math.max(0, Math.floor(left() / U[u].house))); again(); } },
-    { label: `${icon('reinf', 22)} Send`, cls: 'main', off: !armyRoom(want), fn: () => { if (sendMarch(from, to, want)) { persist(); sfx('rally'); closeSheet(); toast('Your crew is marching.'); } } },
-  ], { wide: true, key: 'troops' + from, pick: v => { if (v.startsWith('f:')) return troops(v.slice(2), to, {}); change(v); again(); }, hold: v => { if (change(v) === false) return false; const e = document.querySelector(`#sheet [data-hold="${v}"]`); if (e) e.parentElement.querySelector('b').textContent = want[v.slice(2)] || 0; }, held: again });
+  const again = () => troops(from, to, want, atk);
+  const go2 = () => { if (atk ? marchOn(from, to, want) : sendMarch(from, to, want)) { persist(); sfx('rally'); closeSheet(); toast(atk ? 'Your troops are on the march!' : 'Your crew is marching.'); } else if (atk) toast('That hex is not next to your land any more.'); };
+  const all = () => { for (const u of [...have].sort((a, b) => U[b].house - U[a].house)) want[u] = Math.min(src[u], (want[u] || 0) + Math.max(0, Math.floor(left() / U[u].house))); again(); };
+  const t = getWorld().get(to);
+  openSheet(atk ? `Take the ${tileName(t)}` : `Send troops to ${placeName(to)}`, `${tabs}${atk ? odds(from, to, want) : `<p class="sub">${home ? `Strength <b>${armyPower(want)}</b> coming home` : `Strength ${holdPower(to)} → <b>${holdPower(to) + armyPower(want)}</b> · room left ${Math.max(0, left())}`} · from ${placeName(from)}, ${time(marchTime(from, to))} march</p>`}<div class="list">${rows || '<p>No crew there to send.</p>'}</div>`, [
+    { label: home || atk ? 'Everyone' : 'Fill up', off: !have.length || left() <= 0, fn: all },
+    { label: `${icon(atk ? 'raid' : 'reinf', 22)} ${atk ? 'March' : 'Send'}`, cls: 'main', off: !armyRoom(want), fn: go2 },
+  ], { wide: true, key: 'troops' + from + to, pick: v => { if (v.startsWith('f:')) return troops(v.slice(2), to, {}, atk); change(v); again(); }, hold: v => { if (change(v) === false) return false; const e = document.querySelector(`#sheet [data-hold="${v}"]`); if (e) e.parentElement.querySelector('b').textContent = want[v.slice(2)] || 0; }, held: again });
+}
+// The fight a march would have, worked out now: your strength with every multiplier, against theirs.
+function odds(from, to, want) {
+  const a = atkPower(want, from, to), f = foePower(getWorld().get(to)), win = a.power >= f, P = perk();
+  const why = [a.sr.k > 1 ? `Surrounded ${a.sr.n}/${a.sr.of}: x${a.mul}` : `Surround it for up to x2 (${a.sr.n}/${a.sr.of})`, P.atk ? `${HEROES[S.voidChamp].name} +${Math.round(P.atk * 100)}%` : '', S.pb[from] === 'tower' ? 'Tail Tower +20%' : ''].filter(Boolean).join(' · ');
+  const say = !a.base ? 'Pick who marches.' : win ? (a.power >= f * 1.4 ? 'Easy win.' : 'You win, but some crew get bonked.') : `Too weak: ${f - a.power} more strength needed.`;
+  return `<div class="vs ${a.base ? win ? 'win' : 'lose' : ''}"><div><small>Yours</small><b>${a.power}</b></div><div class="mid">VS</div><div><small>Theirs</small><b>${f}</b></div></div>
+    <p class="sub c">${why}<br><b>${say}</b> · ${time(marchTime(from, to))} march</p>`;
 }
 
 function info(t0) {
   let t = t0;
-  const W = getWorld(), owned = S.world.owned, k = key(t.q, t.r), mine = !!owned[k], seen = mine || visible(owned, t.q, t.r);
+  const W = getWorld(), owned = S.world.owned, k = key(t.q, t.r), mine = !!owned[k], seen = mine || seenSet(W, owned).has(k);
   if (!seen) return openSheet('Unknown land', '<p>Fog. Claim land next to it to see what is out there.</p>');
   if (t.land === 'lake') return openSheet(TERRAIN.lake.name, `<p>${TERRAIN.lake.desc}</p>`);
-  if (t.type === 'home') return openSheet('Your Yard', '<p>Home sweet home. Everything starts here.</p>', [{ label: `${icon('reinf', 22)} Send troops`, off: !armyRoom(S.crew), fn: () => startSend(HOME) }, { label: 'Go home', cls: 'main', fn: () => { closeSheet(); go('yard'); } }]);
+  if (t.type === 'home') return inVoid()
+    ? openSheet('The Black Hole', '<p>Your way home. Crew from your Yard come through here.</p>', [{ label: `${icon('reinf', 22)} Send troops`, off: !armyRoom(S.crew), fn: () => startSend(HOME) }, { label: `${icon('hole', 22)} Back to the Sprawl`, cls: 'main', fn: () => jump('home') }])
+    : openSheet('Your Yard', '<p>Home sweet home. Everything starts here.</p>', [{ label: `${icon('reinf', 22)} Send troops`, off: !armyRoom(S.crew), fn: () => startSend(HOME) }, { label: 'Go home', cls: 'main', fn: () => { closeSheet(); go('yard'); } }]);
   const base = t; t = mine ? t : liveTile(t);
   const name = t.rival !== undefined ? RIVALS[t.rival].name + ' fort' : t.type === 'lair' ? t.name : t.type === 'outpost' ? RES[t.res].name + ' Outpost' : TILE[t.type].name;
-  const nb = ownedNb(W, owned, t.q, t.r), land = TERRAIN[t.land] || TERRAIN.meadow;
-  let body = `<p><b>Level ${t.L}</b> · ${hexDist(t.q, t.r)} hex${hexDist(t.q, t.r) === 1 ? '' : 'es'} from home · ${land.name}</p><p>${t.rival !== undefined ? `${RIVALS[t.rival].boss}'s crew holds this. Their forts are a level tougher and hold more loot. Beat them and the land is yours.` : TILE[base.type].desc}</p>`;
+  const land = TERRAIN[t.land] || TERRAIN.meadow, pb = possumAt(k);
+  let body = `<p><b>Level ${t.L}</b> · ${land.name}${mine || t.type === 'lair' ? '' : ` · <b>Strength ${foePower(base)}</b>`}</p><p>${t.rival !== undefined ? `${RIVALS[t.rival].boss}'s crew holds this. Tougher than a duck camp, with more loot.` : TILE[base.type].desc}</p>`;
+  if (pb) body += `<div class="ucard row2">${icon('star', 30)}<div><b>${POSSUM_B[pb].name}</b><br><small>${POSSUM_B[pb].desc}${mine ? '' : ' Take the hex and it is yours.'}</small></div></div>`;
   if (land.give || t.land === 'hill') body += `<p class="sub">${land.desc}</p>`;
   if (t.flat) body += `<p class="hl">Flattened! Weak for another ${time((flatUntil(k) - Date.now()) / 1000)}.</p>`;
   if (t.type === 'outpost') body += `<p>Pays ${(0.3 * (1 + t.L * .08) * 60).toFixed(0)} ${RES[t.res].name} a minute while you hold it.</p>`;
-  if (mine) {
-    return landSheet(t, t.type === 'camp' ? land.name + ' Post' : name);
-  }
-  const sr = surround(W, owned, t.q, t.r);
-  if (canRaid(W, owned, t.q, t.r)) body += `<p class="${sr.k > 1 ? 'hl' : 'sub'}"><b>Surrounded ${sr.n}/${sr.of}${sr.k > 1 ? `: x${sr.mul} crew power here` : ''}</b>${sr.k < 6 ? `<br><small>Claim more hexes around it for up to x2.</small>` : ''}</p>`;
-  const loot = lootTotal(campFor(t));
-  body += `<p>Loot inside: ${costHtml(loot, { planks: 1e9, bolts: 1e9, snacks: 1e9 })}</p>`;
-  const acts = [];
-  if (canRaid(W, owned, t.q, t.r)) acts.push(t.type === 'lair' ? { label: `${icon('chess', 22)} Showdown`, cls: 'main', fn: () => { closeSheet(); go('tac', { tile: t }); } } : { label: `${icon('raid', 22)} Raid`, cls: 'main', fn: () => { closeSheet(); go('raid', { tile: t }); } });
-  const coming = npc().parties.filter(p => p.to === k);
-  if (coming.length) body += `<p class="sub">${coming.length} group${coming.length > 1 ? 's are' : ' is'} marching here.</p>`;
-  if (!acts.length) body += `<p class="sub">Too far. Claim land next to it first.</p>`;
+  if (mine) return landSheet(t, t.type === 'camp' ? land.name + ' Post' : name);
+  const near = canRaid(W, owned, t.q, t.r), acts = [];
+  if (near && t.type !== 'lair') {
+    const sr = surround(W, owned, t.q, t.r), from = bestSource(k), ready = armyRoom(armyAt(from));
+    if (sr.k > 1) body += `<p class="hl"><b>Surrounded ${sr.n}/${sr.of}: x${sr.mul} crew power here</b></p>`;
+    acts.push({ label: `${icon('reinf', 22)} Send troops`, cls: 'main', off: !ready, fn: () => troops(from, k, {}, true) });
+    acts.push({ label: `${icon('raid', 22)} Raid it yourself`, fn: () => { closeSheet(); go('raid', { tile: t }); } });
+    if (!ready) body += '<p class="sub">No crew free to send. Train some at your Yard.</p>';
+  } else if (near) acts.push({ label: `${icon('chess', 22)} Showdown`, cls: 'main', fn: () => { closeSheet(); go('tac', { tile: t }); } });
+  body += `<p class="sub">Loot: ${costHtml(lootTotal(campFor(t)), { planks: 1e9, bolts: 1e9, snacks: 1e9 })}</p>`;
+  const coming = attacksOn(k).length;
+  if (coming) body += `<p class="hl">Your troops are marching here.</p>`;
+  if (!near) body += `<p class="sub">Too far. Claim land next to it first.</p>`;
   openSheet(name, body, acts);
+}
+
+// ---- the black hole ----
+function holeSheet() {
+  if (inVoid()) return openSheet('Back to the Sprawl?', '<p>Your land here stays yours and keeps paying while you are away.</p>', [{ label: `${icon('hole', 22)} Back to the Sprawl`, cls: 'main', fn: () => jump('home') }]);
+  if (!S.hole) return openSheet('The edge of the Sprawl', `<p>Claim every hex to see what happens. ${cleared()}/${claimable()}</p>`);
+  if (S.voidChamp) return openSheet('The Black Hole', '<p>The Void is on the other side. Your land here keeps paying while you are away.</p>', [{ label: `${icon('hole', 22)} Jump in`, cls: 'main', fn: () => jump('void') }]);
+  pickChamp(S.heroes[0]);
+}
+// First jump: choose who leads you into the Void. The rest of the champions are already there, grabbing land.
+function pickChamp(on) {
+  const cards = HERO_ORDER.filter(hasHero).map(id => `<button class="hcard ${id === on ? 'on' : ''}" data-a="p:${id}"><img src="${heroCard(id, 48)}" width="48" height="48" alt=""><b>${HEROES[id].name}</b><small>${PERKS[id].desc}</small></button>`).join('');
+  openSheet('A black hole!', `<p>It leads to the Void: a Sprawl ${voidSize()}x as big. The other champions are already there, taking land from the ducks, possums and raccoons.</p><p><b>Who leads you in?</b> <small>You pick once.</small></p><div class="grid heroes">${cards}</div>`,
+    [{ label: `${icon('hole', 22)} Jump in with ${HEROES[on].name}`, cls: 'main', fn: () => jump('void', on) }], { wide: true, key: 'pickchamp', pick: v => pickChamp(v) });
+}
+function jump(to, champ) {
+  closeSheet();
+  if (to === 'void' ? !enterVoid(champ) : !leaveVoid()) return;
+  persist(); sfx('star'); stopSend(); go('map');
+  toast(to === 'void' ? (S.mapOn === 'void' && Object.keys(S.world.owned).length < 2 ? `Welcome to the Void, led by ${HEROES[S.voidChamp].name}. Send troops out from the black hole.` : 'Back in the Void.') : 'Back on the Sprawl.');
 }
