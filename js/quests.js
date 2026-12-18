@@ -15,13 +15,21 @@ let tab = 'bow', go = null, pickFor = null, look = null;
 export const CART_WAIT = 8 * 60e3;
 export const cartPay = (L = S.arch.cart) => { const v = Math.min(Math.round(capOf() * .12), Math.round(130 * Math.pow(hallLv(), 1.5) * (1 + .06 * Math.min(20, L)))); return { planks: v, bolts: Math.round(v * .8), snacks: v }; };
 const bags = () => HERO_ORDER.filter(id => S.hunts[id] && S.hunts[id].bag.n >= BAG).length;
-const idle = () => lvOf('lodge') ? HERO_ORDER.filter(id => hasHero(id) && !S.hunts[id]).length : 0;
 const fresh = () => Object.keys(S.relicNew).length;
-export const questsDue = () => bags() + fresh() + (S.arch.next <= Date.now() ? 1 : 0) + (idle() ? 1 : 0);
+// A red dot means something new: a cart that showed up since you last looked at Archery, or a champion
+// who went idle since you last looked at Hunts. Looking at the tab clears it.
+const cartNew = () => S.arch.next <= Date.now() && (S.arch.seen ?? -1) < S.arch.next;
+const idleIds = () => lvOf('lodge') ? HERO_ORDER.filter(id => hasHero(id) && !S.hunts[id]) : [];
+const idleNew = () => idleIds().some(id => !(S.idleSeen || []).includes(id));
+// Open the Adventure menu on the tab that has the new thing, so looking clears the dot.
+export const questOpen = () => cartNew() ? 'bow' : bags() || idleNew() ? 'hunt' : fresh() ? 'relic' : null;
+export const questsDue = () => bags() + fresh() + (cartNew() ? 1 : 0) + (idleNew() ? 1 : 0);
 
 export function questMenu(to = null, nav = null) {
   if (nav) go = nav; if (to) tab = to; pickFor = null;
-  const tabs = [['bow', 'Archery', S.arch.next <= Date.now()], ['hunt', 'Hunts', bags() || idle()], ['relic', 'Relics', fresh()]].map(([k, n, d]) => `<button data-a="p:tab:${k}" class="${tab === k ? 'on' : ''}">${n}${d ? '<span class="tdot"></span>' : ''}</button>`).join('');
+  if (tab === 'bow' && cartNew()) { S.arch.seen = Date.now(); persist(); }
+  if (tab === 'hunt' && idleNew()) { S.idleSeen = idleIds(); persist(); }
+  const tabs = [['bow', 'Archery', cartNew()], ['hunt', 'Hunts', bags() || idleNew()], ['relic', 'Relics', fresh()]].map(([k, n, d]) => `<button data-a="p:tab:${k}" class="${tab === k ? 'on' : ''}">${n}${d ? '<span class="tdot"></span>' : ''}</button>`).join('');
   openSheet('Adventure', `<div class="tabs">${tabs}</div>${tab === 'bow' ? bowBody() : tab === 'hunt' ? huntBody() : relicBody()}`, [], { wide: true, key: 'quests' + tab, pick, hub: 'quest:quest', onClose: () => { if (tab === 'relic') S.relicNew = {}; } });
 }
 

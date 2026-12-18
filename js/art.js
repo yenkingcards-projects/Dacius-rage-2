@@ -100,11 +100,12 @@ export function buildingSprite(t, lv = 1) {
   const body = mk(W * RS, H * RS), g = body.getContext('2d');
   g.scale(RS, RS);
   const p = painter(g, ax, ay);
-  const gem = t !== 'site' && s > 1 && B[t].max > 6 && GEM[Math.min(10, lv)];
-  const lamp = (u, v) => { p.box(u - .1, v - .1, .2, .2, 0, 9, lv > 9 ? '#f0c040' : '#6a625a'); p.ball(u, v, 12, 3.6, gem); };
-  if (gem) { p.flat(.06, .06, s - .12, s - .12, 0, shade(gem, -.35), null); p.flat(.12, .12, s - .24, s - .24, 0, '#8d8676', null); lamp(.14, .14); }
+  // Every level adds something you can see: the ground pad, the corner posts and a banner change as it grows.
+  const dress = t !== 'site' && s > 1 && B[t].max > 6, gem = dress && GEM[Math.min(10, lv)];
+  if (dress) levelPad(p, lv, s, gem);
+  if (dress) levelPost(p, lv, .14, .14, gem);
   (DRAW[t] || DRAW.site)(p, lv, s);
-  if (gem) { lamp(s - .12, .12); lamp(.12, s - .12); lamp(s - .12, s - .12); }
+  if (dress) { levelPost(p, lv, s - .12, .12, gem); levelPost(p, lv, s - .12, s - .12, gem); if (lv >= 6) levelBanner(p, lv, .12, s - .12, gem); else levelPost(p, lv, .12, s - .12, gem); }
   // shadow + thick outline + body
   const out = mk(W * RS, H * RS), o = out.getContext('2d');
   o.scale(RS, RS);
@@ -122,6 +123,39 @@ export function buildingSprite(t, lv = 1) {
   out.w = W; out.h = H; out.ax = ax; out.ay = ay;
   cache.set(k, out);
   return out;
+}
+
+// ---- level dressing, shared by every building ----
+// 1 bare ground · 2 gravel and wood posts · 3-4 stone pavers, stone pillars with lanterns from 4 ·
+// 5-6 cut stone with gold trim, a banner from 6 · 7-10 a gem-coloured plaza and gem lamps (sparkles from 8, gold glow at 10).
+function levelPad(p, lv, s, gem) {
+  if (lv < 2) return;
+  const [rim, mid] = gem ? [shade(gem, -.35), '#8d8676'] : lv >= 5 ? ['#d8a830', '#c8c0b0'] : lv >= 3 ? ['#7a746a', '#a39c90'] : ['#9a8660', '#b8a47e'];
+  p.flat(.04, .04, s - .08, s - .08, 0, rim, null); p.flat(.12, .12, s - .24, s - .24, 0, mid, null);
+  if (lv >= 3) { const g = p.g; g.strokeStyle = 'rgba(32,20,12,.18)'; g.lineWidth = 1; g.beginPath(); for (let i = .62; i < s - .3; i += .5) { g.moveTo(...p.P(i, .12)); g.lineTo(...p.P(i, s - .12)); g.moveTo(...p.P(.12, i)); g.lineTo(...p.P(s - .12, i)); } g.stroke(); }
+}
+function levelPost(p, lv, u, v, gem) {
+  if (lv < 2) return;
+  if (gem) { p.box(u - .1, v - .1, .2, .2, 0, 9, lv > 9 ? '#f0c040' : '#6a625a'); p.ball(u, v, 12, 3.6, gem); return; }
+  if (lv >= 4) { p.box(u - .1, v - .1, .2, .2, 0, 12, '#b8b0a2'); p.box(u - .12, v - .12, .24, .24, 12, 14, lv >= 5 ? '#f0c040' : '#9c968c'); p.ball(u, v, 17, 3, '#ffd04a'); return; }
+  p.box(u - .06, v - .06, .12, .12, 0, 10, '#8a5a32'); p.box(u - .08, v - .08, .16, .16, 10, 12, lv >= 3 ? '#9c968c' : '#6a3c1e');
+}
+function levelBanner(p, lv, u, v, gem) {
+  const H = 30 + (lv - 6) * 5, col = gem || '#d8402a', [x, y] = p.P(u, v, H);
+  p.box(u - .05, v - .05, .1, .1, 0, H, lv > 9 ? '#f0c040' : '#5a4232');
+  p.poly([[x, y], [x + 15, y + 4], [x, y + 9]], col); p.poly([[x, y + 1.5], [x + 8, y + 4], [x, y + 6.5]], shade(col, .35), null);
+  p.ball(u, v, H + 2, 2.4, '#f0c040');
+}
+// Sparkles and a glow for the top levels, drawn every frame (a few arcs, so it stays cheap).
+function levelShine(g, b, s, L, z, t) {
+  const seed = b.x * 7.3 + b.y * 3.1;
+  if (b.lv >= 10) { const [x, y] = L(s / 2, s / 2, 0); g.globalAlpha = .45 + .25 * Math.sin(t * 2 + seed); ell(g, x, y, s * HWI * 1.02 * z, s * HHI * 1.02 * z, null, '#ffd04a', 3 * z); g.globalAlpha = 1; }
+  const n = b.lv >= 10 ? 3 : 2;
+  for (let i = 0; i < n; i++) {
+    const q = (t * .45 + i / n + seed) % 1, a = Math.sin(q * Math.PI);
+    const [x, y] = L(.3 + ((i * 1.7 + seed) % 1) * (s - .6), .3 + ((i * 2.3 + seed * .7) % 1) * (s - .6), 30 + q * 50);
+    g.globalAlpha = a; star(g, x, y, (2.5 + a * 2) * z, GEM[b.lv] || '#fff6c0'); g.globalAlpha = 1;
+  }
 }
 
 const STONE = '#9c968c', DIRT = '#a8855a';
@@ -505,6 +539,7 @@ export function drawLive(g, b, sx, sy, z, t) {
     case 'maptable': { const [x, y] = L(1, 1, 52); flag(g, x, y, z, t + seed, '#e8402a'); break; }
     case 'throne': { if (Math.sin(t * 3 + seed) > .7) { const [x, y] = L(2.4, 1.8, 92); star(g, x, y, 4 * z, '#fff8c0'); } break; }
   }
+  if (b.lv >= 8 && s > 1 && B[b.t] && B[b.t].max > 6 && !b.fresh) levelShine(g, b, s, L, z, t);
   if (b.stun > 0 || b.off > 0) {
     const [x, y] = L(s / 2, s / 2, (HEAD_H[b.t] || 30) + 16);
     if (b.stun > 0) for (let i = 0; i < 3; i++) { const q = t * 5 + i * 2.1; star(g, x + Math.cos(q) * 10 * z, y + Math.sin(q) * 4 * z, 3.5 * z, '#ffe08a'); }
@@ -536,7 +571,7 @@ export function star(g, x, y, r, c) {
 export function drawFence(g, b, set, z) {
   const T = tier(b.lv), [sx, sy] = [b.sx, b.sy];
   const L = (u, v, h = 0) => [sx + (u - v) * HWI * z, sy + ((u + v) * HHI - h) * z];
-  const col = ['#b07a44', '#9c968c', '#5a626e'][T], top = ['#d09a5a', '#bcb6ac', '#f0c040'][T], H = [15, 17, 19][T];
+  const col = ['#b07a44', '#9c968c', '#5a626e'][T], top = T === 1 && b.lv >= 4 ? '#e0b860' : ['#d09a5a', '#bcb6ac', '#f0c040'][T], H = 13 + Math.min(10, b.lv);
   const quad = (pts, c) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fillStyle = c; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.2 * z; g.stroke(); };
   const seg = (u1, v1, u2, v2) => {
     const w = T ? .16 : .06, h0 = T ? 0 : 5, h1 = T ? H - 3 : 8;

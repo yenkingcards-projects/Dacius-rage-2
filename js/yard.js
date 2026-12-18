@@ -1,6 +1,6 @@
 // Your Yard: build, upgrade, move, collect, clear and train.
 import { GRID, B, U, UNIT_ORDER, SHOP_TABS, UNIT_MAX, cost, buildTime, researchCost, unitMul, RES, boostsFor, boostWorks, siegeAmp, siegeData } from './data.js';
-import { questMenu, questsDue } from './quests.js';
+import { questMenu, questsDue, questOpen } from './quests.js';
 import { S, persist, hallLv, lvOf, countOf, limitOf, roomOf, crewUsed, busy, builders, startUpgrade, rush, rushCost, collect, placeNew, prodX, fx, researchSecs, clearDeco, isDeco, afford, unitLv, unitCap, startResearch, researchRush, rushResearch } from './save.js';
 import { PRESETS, applyPreset, saveSlot, loadSlot } from './layouts.js';
 import { storyMenu, storyDue, replay } from './story.js';
@@ -104,7 +104,7 @@ export function onBar(a) {
   }
   if (a === 'menu') return go('menu');
   if (a === 'holiday') return merchantMenu(go);
-  if (a === 'quest') return S.tut < 99 ? toast('Finish Queen L\'s tips first.') : questMenu(null, go);
+  if (a === 'quest') return S.tut < 99 ? toast('Finish Queen L\'s tips first.') : questMenu(questOpen(), go);
   if (a === 'missions') { pickFn = v => v === 'dk:story:go' ? onBar('story') : v.startsWith('dk:') && ducksPick(v.slice(3)); return missionsMenu(); }
   if (a === 'champs') { pickFn = v => v.startsWith('c:') && champsPick(v.slice(2)); return champsMenu(go); }
   if (a === 'ups') return upgradesMenu({ after: () => { corner(); selbar(); }, place: startPlace });

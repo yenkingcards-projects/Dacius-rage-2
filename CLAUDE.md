@@ -46,6 +46,8 @@ Plain HTML + Canvas 2D + ES modules. No build step, no npm in the game. Vercel d
 - Call that hero "Wheresscuba", never "Kenny".
 - Everything original. Genre ideas are fine; no names, art, music, UI look or levels from other games.
 - No system emoji on screen; icons come from `art.js`.
+- Every level of a building must look different. `buildingSprite` dresses buildings bigger than 1 tile with max over 6: a base (`levelPad`), corner posts (`levelPost`), a banner from level 6 (`levelBanner`), and from level 8 a live shine (`levelShine` in `drawLive`). Fences grow taller each level.
+- Quest dots mean news: the archery cart dot clears once its tab is seen (`S.arch.seen`), the idle-hero dot once the Hunts tab is seen (`S.idleSeen`). The Quests button opens on the tab with the dot.
 - Keep it light and fast on a phone browser.
 - No hold-to-confirm: one tap does it. A fight starts only from its start button, never from picking a champion.
 - New save fields go in `fresh()` in `save.js`; loading fills in what old saves lack.
