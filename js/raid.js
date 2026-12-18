@@ -2,7 +2,7 @@
 import { cheer } from './holidays.js';
 import { cheerRow } from './merchant.js';
 import { B, U, UNIT_ORDER, HEROES, HERO_ORDER, CHAMPS, POWER_CD, GRID, RES_KEYS, RES, POSSUM_B } from './data.js';
-import { S, persist, lvOf, hallLv, gain, bonus, isDeco, hasHero, heroLv, heroX, fx as relics, findRelic, getWorld, nextSpeed } from './save.js';
+import { S, persist, lvOf, hallLv, gain, bonus, isDeco, hasHero, heroLv, heroX, fx as relics, findRelic, getWorld, nextSpeed, HOME, armyPower, armyRoom } from './save.js';
 import { planSheet, planName, squadsFor, squadSize, faces } from './plans.js';
 import { Battle, DT, duckWaves, partyWaves, campGuards } from './battle.js';
 import { beat, groupById, RIVALS } from './npc.js';
@@ -11,9 +11,10 @@ import { openSheet, closeSheet, toast, fmt, $, flyTo, banner, showHud, floatText
 import { icon, drawUnit, heroCard, unitCard, buildingSprite, HEAD_H, HOL } from './art.js';
 import { sfx } from './audio.js';
 import { groupReward } from './map.js';
-import { campFor, claimHex } from './conquer.js';
+import { campFor, claimHex, winAt, autoWins } from './conquer.js';
+import { AUTO_NEED } from './data.js';
 import { lootTotal } from './camp.js';
-import { key, surround } from './world.js';
+import { key, surround, NB, TERRAIN } from './world.js';
 import { hash } from './rng.js';
 import { tutNote, tutOn } from './tut.js';
 import { relicRow } from './relicart.js';
@@ -24,6 +25,13 @@ let scout = 0, parts = [], maskTiles = [], flash = 0, warned = 0, pot = null, la
 export const raid = { get bt() { return bt; }, onBar: a => onBattleBar(a), enter, exit, draw, update, tap, down, move, up };
 let onResult = null;
 export const setOnResult = f => { onResult = f; };
+// Who fights: crew from your Yard, or (on a hex raid) crew staged on your land next to it.
+const army = () => (ctx && ctx.src && ctx.src !== HOME && S.garrison[ctx.src]) || S.crew;
+function stages() {
+  const t = ctx.tile; if (!t || ctx.friendly) return [];
+  const l = NB.map(([dq, dr]) => key(t.q + dq, t.r + dr)).filter(k => k !== HOME && S.world.owned[k] && armyRoom(S.garrison[k]));
+  return l.length ? [HOME, ...l] : [];
+}
 
 function enter(nav, opts) {
   go = nav; ctx = opts; bt = null; sel = null; acc = 0; speed = S.speed || 1; holding = null; done = false; squads = []; parts = []; flash = 0; warned = 0; scout = 0;
@@ -43,11 +51,15 @@ function heroPick() {
     const h = HEROES[id], own = hasHero(id);
     return `<button class="hcard ${S.hero === id ? 'on' : ''} ${own ? '' : 'locked'}" data-a="p:${id}"><img src="${heroCard(id, 64)}" width="64" height="64" alt=""><b>${h.name}</b>${own ? `<small>Lv ${heroLv(id)} · ${h.pname}</small>` : `<small>${icon('lock', 14)} ${S.champ && S.champ.id === id ? 'In research' : hallLv() < CHAMPS[id].hall ? 'Rage Hall ' + CHAMPS[id].hall : 'Research'}</small>`}</button>`;
   }).join('');
-  const crew = UNIT_ORDER.filter(k => S.crew[k]).map(k => `<span><img src="${unitCard(k, 36)}" width="36" height="36" alt=""><em>${S.crew[k]}</em></span>`).join('');
+  const st = stages();
+  if (ctx.src === undefined) ctx.src = st.reduce((b, k) => armyPower(k === HOME ? S.crew : S.garrison[k]) > armyPower(b === HOME ? S.crew : S.garrison[b]) ? k : b, HOME);
+  const crew = UNIT_ORDER.filter(k => army()[k]).map(k => `<span><img src="${unitCard(k, 36)}" width="36" height="36" alt=""><em>${army()[k]}</em></span>`).join('');
   const t = ctx.tile || {}, gp = ctx.group, h = HEROES[S.hero];
   const name = ctx.friendly ? ctx.friendly.name + '\'s Yard' : gp ? (gp.loot ? 'Supply cart' : gp.kind === 'duck' ? 'Duck war party' : RIVALS[gp.kind].short + ' war party') : t.rival !== undefined ? RIVALS[t.rival].short + ' fort' : t.type === 'outpost' ? RES[t.res].name + ' Outpost' : t.type === 'stronghold' ? 'Stronghold' : 'Duck Camp';
-  const sr = surrounded(), sq = squadsFor(S.crew);
-  openSheet(ctx.friendly ? `Friendly raid: ${name}` : gp ? `${name} · strength ${gp.power}` : `${name} · level ${t.L}`, `${sr.k > 1 ? `<p class="hl c"><b>Surrounded ${sr.n}/${sr.of}: x${sr.mul} crew power!</b></p>` : ''}<p><b>${sq.length ? `${planName(S.planOn)}: ${sq.length} squad${sq.length > 1 ? 's' : ''}, in this order` : 'Your crew'}</b></p><div class="queue">${sq.length ? sq.map((q, i) => `<b class="sqn">${i + 1}</b>${faces(q, 28)}`).join('') : crew || '<b>No crew yet. Only your champion will fight.</b>'}</div><p><b>Champion</b></p><div class="grid heroes">${cards}</div><p class="sub c"><b>${h.pname}</b>: ${h.pdesc}</p>`,
+  const sr = surrounded(), sq = squadsFor(army()), L = t.L || 1, aw = autoWins(L);
+  const from = st.length ? `<p><b>Attack from</b></p><div class="tabs" style="flex-wrap:wrap">${st.map((k, i) => `<button data-a="p:src:${k}" class="${(ctx.src || HOME) === k ? 'on' : ''}">${k === HOME ? 'Yard' : ((TERRAIN[(getWorld().get(k) || {}).land] || TERRAIN.meadow).name + ' Post')}<br><small>${armyPower(k === HOME ? S.crew : S.garrison[k])} strength</small></button>`).join('')}</div>` : '';
+  const auto = ctx.tile && !ctx.friendly && t.type !== 'lair' && aw < AUTO_NEED ? `<p class="sub c">Win level ${L} or higher by hand ${AUTO_NEED} times and troops can take it on their own (${aw}/${AUTO_NEED}).</p>` : '';
+  openSheet(ctx.friendly ? `Friendly raid: ${name}` : gp ? `${name} · strength ${gp.power}` : `${name} · level ${t.L}`, `${from}${sr.k > 1 ? `<p class="hl c"><b>Surrounded ${sr.n}/${sr.of}: x${sr.mul} crew power!</b></p>` : ''}<p><b>${sq.length ? `${planName(S.planOn)}: ${sq.length} squad${sq.length > 1 ? 's' : ''}, in this order` : 'Your crew'}</b></p><div class="queue">${sq.length ? sq.map((q, i) => `<b class="sqn">${i + 1}</b>${faces(q, 28)}`).join('') : crew || '<b>No crew yet. Only your champion will fight.</b>'}</div><p><b>Champion</b></p><div class="grid heroes">${cards}</div><p class="sub c"><b>${h.pname}</b>: ${h.pdesc}</p>${auto}`,
     [{ label: 'Back', fn: leave }, { label: `${icon('plan', 20)} Plan`, off: !crew, fn: () => { closing = true; closeSheet(); planSheet(heroPick); } }, { label: `${icon('raid', 24)} ${gp ? (gp.loot ? 'Ambush!' : 'Fight!') : 'Raid!'}`, cls: 'main big', fn: () => { const id = S.hero; closing = true; closeSheet(); start(id); } }], { wide: true, onClose: () => { if (!closing) leave(); } });
   closing = false;
 }
@@ -55,6 +67,7 @@ let closing = false;
 const surrounded = () => ctx.tile && !ctx.friendly ? surround(getWorld(), S.world.owned, ctx.tile.q, ctx.tile.r) : { n: 0, of: 0, k: 0, mul: 1 };
 function leave() { closing = true; closeSheet(); go(ctx.friendly ? 'yard' : 'map'); }
 raid.pick = id => {
+  if (!bt && id.startsWith('src:')) { ctx.src = id.slice(4); closing = true; return heroPick(); }
   if (bt || !HEROES[id]) return;
   if (!hasHero(id)) return toast('Research this champion first: Crew, then Champions.');
   S.hero = id; closing = true; heroPick();
@@ -70,14 +83,14 @@ function start(hero) {
     // practice raid on a friend's Yard: no loot, no crew lost
     const layout = ctx.friendly.layout.map(e => ({ ...e, loot: B[e.t].kind === 'core' || B[e.t].kind === 'store' || B[e.t].kind === 'prod' ? { planks: 1, bolts: 1, snacks: 1 } : null }));
     pot = { planks: 0, bolts: 0, snacks: 0 };
-    bt = new Battle({ layout, army: { ...S.crew }, hero, lawn: lvOf('lawn') || 1, levels: S.levels, heroLv: heroLv(hero), heroX: heroX(hero), mode: 'raid', seed: hash(7, Date.now() / 1000 | 0), defendAll: 1 });
+    bt = new Battle({ layout, army: { ...army() }, hero, lawn: lvOf('lawn') || 1, levels: S.levels, heroLv: heroLv(hero), heroX: heroX(hero), mode: 'raid', seed: hash(7, Date.now() / 1000 | 0), defendAll: 1 });
     sel = UNIT_ORDER.find(k => bt.army[k] > 0) || 'hero';
     scout = SCOUT; maskTiles = [];
     for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) if (bt.mask[j * GRID + i]) maskTiles.push([i, j]);
   } else if (ctx.group) {
     const gp = ctx.group, seed = hash(gp.id, gp.t0 / 1000 | 0);
     pot = groupReward(gp);
-    bt = new Battle({ layout: [], army: { ...S.crew }, hero, lawn: lvOf('lawn') || 1, levels: S.levels, heroLv: heroLv(hero), heroX: heroX(hero), mode: 'field', crewMul: 1 + relics().crew, waves: partyWaves(gp.power, seed), duckMul: 1 + .1 * (hallLv() - 1), seed, limit: 120 });
+    bt = new Battle({ layout: [], army: { ...army() }, hero, lawn: lvOf('lawn') || 1, levels: S.levels, heroLv: heroLv(hero), heroX: heroX(hero), mode: 'field', crewMul: 1 + relics().crew, waves: partyWaves(gp.power, seed), duckMul: 1 + .1 * (hallLv() - 1), seed, limit: 120 });
     sel = UNIT_ORDER.find(k => bt.army[k] > 0) || 'hero';
     scout = 10; maskTiles = [];
     for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) if (bt.mask[j * GRID + i]) maskTiles.push([i, j]);
@@ -85,7 +98,7 @@ function start(hero) {
   } else {
     const t = ctx.tile, layout = campFor(t);
     pot = lootTotal(layout);
-    bt = new Battle({ layout, army: { ...S.crew }, hero, lawn: lvOf('lawn') || 1, levels: S.levels, heroLv: heroLv(hero), heroX: heroX(hero), mode: 'raid', seed: hash(t.seed, Date.now() / 1000 | 0), crewMul: surrounded().mul * (1 + relics().crew),
+    bt = new Battle({ layout, army: { ...army() }, hero, lawn: lvOf('lawn') || 1, levels: S.levels, heroLv: heroLv(hero), heroX: heroX(hero), mode: 'raid', seed: hash(t.seed, Date.now() / 1000 | 0), crewMul: surrounded().mul * (1 + relics().crew),
       guards: campGuards(t.L, layout, t.seed), duckMul: 1 + .12 * (t.L - 1) + (t.type === 'lair' ? .02 * t.L : 0) });
     sel = UNIT_ORDER.find(k => bt.army[k] > 0) || 'hero';
     scout = SCOUT; tutNote('raidstart');
@@ -104,7 +117,7 @@ function buildBar() {
       <button data-b="skip" class="skip t">${icon('speed', 22)}<small>Skip</small></button>
       <button data-b="speed" class="sp t" id="b-speed">${icon('speed', 22)}<small>x${speed}</small></button>`;
   } else {
-    bb.innerHTML = `<button data-b="skip" id="b-skip" class="skip t hidden">${icon('speed', 22)}<small>Skip to end</small></button>` + squads.map((q, i) => `<button data-b="sq:${i}" id="sq-${i}" class="sq t"><img src="${unitCard(UNIT_ORDER.reduce((a, u) => (q[u] || 0) > (q[a] || 0) ? u : a), 40)}" width="40" height="40" alt=""><span>${i + 1}</span><small>${squadSize(q)} crew</small></button>`).join('') + UNIT_ORDER.filter(k => S.crew[k]).map(k => `<button data-b="${k}" class="t"><img src="${unitCard(k, 44)}" width="44" height="44" alt=""><span id="n-${k}"></span><small>${U[k].name.split(' ').pop()}</small></button>`).join('') +
+    bb.innerHTML = `<button data-b="skip" id="b-skip" class="skip t hidden">${icon('speed', 22)}<small>Skip to end</small></button>` + squads.map((q, i) => `<button data-b="sq:${i}" id="sq-${i}" class="sq t"><img src="${unitCard(UNIT_ORDER.reduce((a, u) => (q[u] || 0) > (q[a] || 0) ? u : a), 40)}" width="40" height="40" alt=""><span>${i + 1}</span><small>${squadSize(q)} crew</small></button>`).join('') + UNIT_ORDER.filter(k => army()[k]).map(k => `<button data-b="${k}" class="t"><img src="${unitCard(k, 44)}" width="44" height="44" alt=""><span id="n-${k}"></span><small>${U[k].name.split(' ').pop()}</small></button>`).join('') +
       `<button data-b="hero" class="hero t"><img src="${heroCard(bt.heroId, 44)}" width="44" height="44" alt=""><span id="n-hero"></span><small>${HEROES[bt.heroId].name}</small></button>
        <button data-b="power" id="b-power" class="pw t"><i></i>${icon('power', 26)}<small>${HEROES[bt.heroId].pname}</small></button>
        <button data-b="speed" class="sp t" id="b-speed">${icon('speed', 22)}<small>x${speed}</small></button>
@@ -268,7 +281,7 @@ function results() {
     extra = `<p class="sub c">Friendly raid. Nobody loses crew or loot. Send ${ctx.friendly.name} a screenshot!</p>`;
   } else if (field) {
     const gp = ctx.group;
-    for (const k in bt.lost) S.crew[k] = Math.max(0, (S.crew[k] || 0) - bt.lost[k]);
+    for (const k in bt.lost) army()[k] = Math.max(0, (army()[k] || 0) - bt.lost[k]);
     win = stars >= 2;
     S.stats.raids++; S.stats.stars += stars; S.stats.ducks += bt.kills;
     if (win) {
@@ -280,7 +293,7 @@ function results() {
     const lost = Object.entries(bt.lost).map(([k, n]) => `${U[k].name} x${n}`).join(', ');
     extra += `<p class="sub c">${lost ? 'Crew bonked: ' + lost + '.' : 'Everyone made it home.'}</p>`;
   } else if (raidMode) {
-    for (const k in bt.lost) S.crew[k] = Math.max(0, (S.crew[k] || 0) - bt.lost[k]);
+    for (const k in bt.lost) army()[k] = Math.max(0, (army()[k] || 0) - bt.lost[k]);
     const loot = {}; for (const k of RES_KEYS) loot[k] = Math.floor(bt.loot[k] * (1 + relics().loot));
     gotLoot = gain(loot);
     S.stats.raids++; S.stats.stars += stars;
@@ -290,7 +303,7 @@ function results() {
     const t = ctx.tile;
     win = stars >= 2;
     if (win) {
-      S.stats.wins++;
+      S.stats.wins++; if (t.type !== 'lair') winAt(t.L);
       claimHex(key(t.q, t.r));
       gold = (stars === 3 ? 1 : 0) + (t.type === 'lair' ? 5 : 0);
       S.gold += gold;

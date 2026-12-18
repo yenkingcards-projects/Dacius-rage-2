@@ -1,8 +1,8 @@
 // The Sprawl's troop marches, possum buildings and the black hole, with no screen. Run: node test/sprawl.mjs
 const store = {}; globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } };
-const { S, tick, getWorld, armyPower, HOME, inVoid, bonus, persist } = await import('../js/save.js');
+const { S, tick, getWorld, armyPower, armyRoom, HOME, inVoid, bonus, persist, garrisonCap, overBy, eatRate, capOf } = await import('../js/save.js');
 const { npc, RIVALS, possumAt } = await import('../js/npc.js');
-const { foePower, atkPower, marchable, marchOn, claimHex, claimable, cleared, enterVoid, leaveVoid, holeHex, voidSize } = await import('../js/conquer.js');
+const { foePower, atkPower, marchable, marchOn, autoOK, autoWins, winAt, claimHex, claimable, cleared, enterVoid, leaveVoid, holeHex, voidSize } = await import('../js/conquer.js');
 const { key, NB, hexDist } = await import('../js/world.js');
 const { foeOf, VOID_R, WORLD_R } = await import('../js/data.js');
 const ok = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1; } };
@@ -15,6 +15,11 @@ console.log(`start crew strength ${armyPower(S.crew)} · easiest hex next door s
 ok(marchable(k1), 'next to home is marchable');
 ok(!marchable(key(4, 0)), 'far away is not');
 S.crew = { hooper: 30, sniper: 10 };
+// troops only take a level on their own after 4 wins by hand at that level or tougher
+ok(!autoOK(first) && !marchOn(HOME, k1, { hooper: 30 }) && !S.marches.length, 'locked until won by hand');
+for (let i = 0; i < 3; i++) winAt(first.L); ok(!autoOK(first), '3 wins is not enough');
+winAt(15); ok(autoOK(first) && autoWins(first.L) === 4, 'a tougher win counts too');
+for (let i = 0; i < 3; i++) winAt(15);
 ok(marchOn(HOME, k1, { hooper: 30, sniper: 10 }), 'march starts');
 ok(!S.crew.hooper && S.marches.length === 1 && S.marches[0].atk, 'crew left the Yard');
 let notes = tick(S.marches[0].eta + 10);
@@ -45,6 +50,31 @@ ok(pk, 'a possum building exists'); const pb = possumAt(pk);
 const plain = { ...W.get(pk) }; ok(foePower(plain) > 0, 'possum strength');
 claimHex(pk); ok(S.pb[pk] === pb && possumAt(pk) === pb, 'you keep the ' + pb);
 if (pb === 'heap') ok(bonus().income.planks > 0, 'heap pays');
+// 5b. overflow: send more than a hex holds and the extra spreads to your nearby land, a little each minute
+const [fq, fr] = k1.split(',').map(Number);
+for (const [q, r] of NB) { const k = key(fq + q, fr + r), t = W.get(k); if (t && t.land !== 'lake' && t.type !== 'lair' && t.type !== 'home') claimHex(k); }
+const capA = garrisonCap(k1); S.garrison[k1] = { hooper: capA + 40 };
+let tt = Date.now(); S.spillAt = 0;
+const over0 = overBy(k1); tick(tt);
+for (let i = 0; i < 10; i++) { tt += 60e3; tick(tt); }
+const over10 = overBy(k1);
+for (let i = 0; i < 60; i++) { tt += 60e3; tick(tt); }
+const over70 = overBy(k1), spreadTo = Object.keys(S.garrison).filter(k => k !== k1 && S.garrison[k].hooper).length;
+console.log(`overflow: ${over0} over · after 10 min ${over10} · after 70 min ${over70}, spread to ${spreadTo} hexes`);
+ok(over10 > 0 && over10 < over0, 'spreads slowly'); ok(over70 === 0, 'gone within about an hour');
+// 5c. a march from two hexes next door leaves together and fights as one
+const tgt = [...W.values()].find(t => { const k = key(t.q, t.r); if (!marchable(k)) return false; return NB.filter(([q, r]) => S.world.owned[key(t.q + q, t.r + r)] && key(t.q + q, t.r + r) !== HOME).length >= 2; });
+const srcs = NB.map(([q, r]) => key(tgt.q + q, tgt.r + r)).filter(k => S.world.owned[k] && k !== HOME).slice(0, 2);
+for (const k of srcs) S.garrison[k] = { hooper: 20 };
+const nm = S.marches.length;
+ok(marchOn({ [srcs[0]]: { hooper: 20 }, [srcs[1]]: { hooper: 20 } }, key(tgt.q, tgt.r)), 'group march');
+const grp = S.marches.slice(nm); ok(grp.length === 2 && grp[0].grp && grp[0].grp === grp[1].grp && grp[0].eta === grp[1].eta, 'they leave together and arrive together');
+notes = tick(grp[0].eta + 10); ok(notes.filter(n => /took|pushed back/.test(n)).length === 1, 'one fight: ' + notes.join(' | '));
+// 5d. the army eats Snacks every hour
+S.res.snacks = 5000; S.eatAt = tt; const eat = eatRate(), land = (bonus().income.snacks || 0) * 3600;
+tick(tt + 3600e3); const want = (land ? Math.min(capOf(), 5000 + land) : 5000) - eat;
+console.log(`army eats ${Math.round(eat)} Snacks an hour; snacks ${Math.round(S.res.snacks)} (expected about ${Math.round(want)})`);
+ok(eat > 0 && Math.abs(S.res.snacks - want) < eat * .2 + 5, 'upkeep paid');
 // 6. the black hole: only when every claimable hex is yours, and only once
 ok(!S.hole, 'no hole yet');
 for (const t of W.values()) if (t.land !== 'lake') S.world.owned[key(t.q, t.r)] = now0;

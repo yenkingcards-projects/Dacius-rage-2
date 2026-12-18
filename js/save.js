@@ -3,7 +3,7 @@
 import { B, U, RES_KEYS, BUILDERS, FREE_FINISH, DECO, GRID, UNIT_MAX, HEROES, CHAMPS, SKIP_NEED, BARR, FORT, WORLD_R, PERKS, skipCost, unitMul, cost, buildTime, researchCost, researchTime, boostsFor, siegeAmp, siegeData } from './data.js';
 import { relicFx, rollRelic, relicSlots, RELICS, RELIC_MAX } from './relics.js';
 import { GROUNDS, BAG, GEAR_PLUS, gearCost, rating, trip } from './hunts.js';
-import { makeWorld, landBonus, retakeRoll, hexDist, unkey } from './world.js';
+import { makeWorld, landBonus, retakeRoll, hexDist, unkey, NB } from './world.js';
 import { hash, rng } from './rng.js';
 
 const KEY = 'dr2-save-v1';
@@ -27,7 +27,7 @@ function fresh() {
     story: { ch: 0, seen: {} }, npc: null, name: '', friends: [], clan: null, daily: { n: 0, last: '', shield: 1, best: 0 }, builders: BUILDERS, trophies: {}, cos: { flag: 'red' }, haptics: true,
     heroes: ['dacius'], champ: null, hlv: {}, garrison: {}, marches: [], posts: {}, barr: {}, forts: {}, tdWins: {}, tdTeam: [], tdPlan: {}, tdAuto: false, tdTip: 0, plans: [{ sq: [] }, { sq: [] }, { sq: [] }], planOn: -1, buyN: 1, speed: 1, skirm: 1, intro: false, relics: {}, relicOn: [], relicNew: {}, hunts: {}, hgear: {}, hcoin: {}, huntN: 0, arch: { cart: 1, range: 1, next: 0, best: 0 }, hol: {}, tut: 0, decoDone: 1, sound: true, last: now,
     // pb: possum buildings you took. hole: when the black hole opened (0: not yet). maps: the map you are not on.
-    pb: {}, hole: 0, mapOn: 'home', maps: {}, voidChamp: null, parked: null,
+    pb: {}, hole: 0, mapOn: 'home', maps: {}, voidChamp: null, parked: null, lvWins: {}, spill: {}, spillAt: 0, eatAt: 0, mix: {},
   };
 }
 
@@ -41,8 +41,8 @@ export const inVoid = () => (S.world.R || WORLD_R) > WORLD_R;
 // Your Void champion's perk, only past the black hole.
 export const perk = () => (inVoid() && PERKS[S.voidChamp]) || {};
 // Two maps share one save: whatever is on a map is swapped in and out as a set. The Yard and crew at home are shared.
-export const MAP_KEYS = ['world', 'garrison', 'marches', 'posts', 'barr', 'forts', 'npc', 'pb'];
-const BLANK = { garrison: {}, marches: [], posts: {}, barr: {}, forts: {}, npc: null, pb: {} };
+export const MAP_KEYS = ['world', 'garrison', 'marches', 'posts', 'barr', 'forts', 'npc', 'pb', 'spill'];
+const BLANK = { garrison: {}, marches: [], posts: {}, barr: {}, forts: {}, npc: null, pb: {}, spill: {} };
 export function swapMap(id, make) {
   if ((S.mapOn || 'home') === id) return false;
   const cur = {}; for (const k of MAP_KEYS) cur[k] = S[k];
@@ -65,6 +65,7 @@ function load() {
       if (!s.heroes) s.heroes = [...new Set(['dacius', s.hero || 'dacius'])];
       // outposts won before skipping existed still count toward it
       if (!s.tdWins) { s.tdWins = {}; for (const k in s.posts || {}) for (let L = 1; L <= s.posts[k]; L++) s.tdWins[L] = (s.tdWins[L] || 0) + 1; }
+      if (!s.lvWins) s.lvSeed = 1; // land you took before auto attacks had rules counts as levels you beat
       const f = fresh(); for (const k in f) if (s[k] === undefined) s[k] = f[k];
       nextId = s.nextId || 1000;
       if (old) s.tut = (s.stats.raids > 0 || s.intro) ? 99 : 0;
@@ -259,7 +260,8 @@ export const armyRoom = g => { let n = 0; for (const k in g || {}) n += g[k] * U
 export const armyPower = g => { let n = 0; for (const k in g || {}) n += g[k] * U[k].house * unitMul(unitLv(k)); return Math.round(n); };
 export const postLv = k => S.posts[k] || 0;
 export const barrLv = k => (S.barr[k] && S.barr[k].lv) || 0;
-export function garrisonCap(k) { const t = getWorld().get(k); return 24 + 4 * postLv(k) + BARR.room * barrLv(k) + (t && t.type === 'stronghold' ? 16 : 0) + (S.pb[k] === 'den' ? 16 : 0); }
+// Bigger hexes hold more: every level of the land itself adds 2 room.
+export function garrisonCap(k) { const t = getWorld().get(k); return 24 + 2 * ((t && t.L) || 0) + 4 * postLv(k) + BARR.room * barrLv(k) + (t && t.type === 'stronghold' ? 16 : 0) + (S.pb[k] === 'den' ? 16 : 0); }
 // What an attacker has to beat: the crew there, plus the outpost's own walls and barracks.
 export const holdPower = k => Math.round((armyPower(S.garrison[k]) + 2 * postLv(k) + 5 * barrLv(k) + FORT.hold * fortsAt(k).reduce((n, f) => n + f.lv, 0) + (S.pb[k] === 'den' ? 10 : 0)) * (1 + (perk().hold || 0)));
 // ---- turrets that live on an outpost: [{ i: pad beside the road, t, lv }] ----
@@ -294,10 +296,63 @@ export function sendMarch(from, to, units, atk = false) {
   return true;
 }
 // Troops heading somewhere without a fight (coming home, or back to where they set out).
-export function walk(from, to, units) {
+export function walk(from, to, units, quiet = false) {
   if (!armyRoom(units)) return;
   const now = Date.now();
-  S.marches.push({ id: 'm' + newId(), from, to, back: to === HOME, units, t0: now, eta: now + marchTime(from, to) * 1000 * (1 - fx().march) * (1 - (perk().spd || 0)) });
+  S.marches.push({ id: 'm' + newId(), from, to, back: to === HOME, units, ...(quiet ? { sp: 1 } : {}), t0: now, eta: now + marchTime(from, to) * 1000 * (1 - fx().march) * (1 - (perk().spd || 0)) });
+}
+// ---- feeding the army: every crew member eats EAT Snacks an hour for each room they take ----
+export const EAT = 1;
+export function armyRoomAll() {
+  let n = armyRoom(S.crew);
+  for (const k in S.garrison) n += armyRoom(S.garrison[k]);
+  for (const m of S.marches) n += armyRoom(m.units);
+  for (const id in S.maps) { const o = S.maps[id]; for (const k in o.garrison || {}) n += armyRoom(o.garrison[k]); for (const m of o.marches || []) n += armyRoom(m.units); }
+  return n;
+}
+export const eatRate = () => armyRoomAll() * EAT;
+// Snacks coming in an hour: BBQ Pits plus land income.
+export function snackRate() {
+  const b = bonus(); let n = (b.income.snacks || 0) * 3600;
+  for (const e of S.yard) { const d = B[e.t]; if (d.kind === 'prod' && d.res === 'snacks' && !e.fresh) n += d.rate(e.lv) * prodX(e, b.prod) * 3600; }
+  return Math.round(n);
+}
+export const trainStep = (u, k = null) => U[u].time * (1 - fx().train) / (k ? BARR.fast(barrLv(k)) : 1);
+// ---- overflow: land over its room sends the extra to your nearest land with space, a little every minute,
+// so a full spill takes about an hour ----
+export const SPILL_MINS = 60;
+export const overBy = k => Math.max(0, armyRoom(S.garrison[k]) - garrisonCap(k));
+// Your land nearest to k (walking over land you hold) that still has room.
+function roomNear(k) {
+  const own = S.world.owned, seen = new Set([k]); let ring = [k];
+  for (let d = 1; d <= 6 && ring.length; d++) {
+    const next = [];
+    for (const c of ring) { const [q, r] = unkey(c); for (const [dq, dr] of NB) { const n = (q + dq) + ',' + (r + dr); if (seen.has(n) || !own[n]) continue; seen.add(n); next.push(n); } }
+    const ok = next.filter(n => n !== HOME && roomLeft(n) > 0).sort((a, b) => roomLeft(b) - roomLeft(a));
+    if (ok.length) return ok[0];
+    ring = next;
+  }
+  return null;
+}
+function spillTick(now) {
+  if (!S.spill) S.spill = {};
+  if (now < (S.spillAt || 0)) return;
+  S.spillAt = now + 60e3;
+  for (const k in S.spill) if (!overBy(k)) delete S.spill[k];
+  for (const k in S.garrison) {
+    const over = overBy(k); if (!over) continue;
+    const rate = S.spill[k] = Math.max(S.spill[k] || 0, Math.ceil(over / SPILL_MINS));
+    let left = Math.min(rate, over);
+    while (left > 0) {
+      const to = roomNear(k); if (!to) break;
+      const g = S.garrison[k], fit = Math.min(left, roomLeft(to)), out = {};
+      let used = 0;
+      for (const u of Object.keys(g).sort((a, b) => U[a].house - U[b].house)) while (g[u] > (out[u] || 0) && used + U[u].house <= fit) { out[u] = (out[u] || 0) + 1; used += U[u].house; }
+      if (!used) break;
+      for (const u in out) { g[u] -= out[u]; if (!g[u]) delete g[u]; }
+      walk(k, to, out, true); left -= used;
+    }
+  }
 }
 let atkHook = null;
 export const setAttackHook = f => { atkHook = f; };
@@ -309,7 +364,7 @@ function marchTick(now, notes) {
     S.marches.splice(S.marches.indexOf(m), 1);
     if (m.atk && atkHook && !S.world.owned[m.to]) { atkHook(m, now, notes); continue; }
     if (m.back || !S.world.owned[m.to]) { addArmy(S.crew, m.units); if (!m.back) notes.push('That land was lost, so your reinforcements came home.'); }
-    else { addArmy(S.garrison[m.to] || (S.garrison[m.to] = {}), m.units); notes.push('Reinforcements arrived.'); }
+    else { addArmy(S.garrison[m.to] || (S.garrison[m.to] = {}), m.units); if (!m.sp) notes.push('Reinforcements arrived.'); }
   }
 }
 // A hex was lost: half the garrison is bonked, the rest (and anyone still training there) run home.
@@ -378,7 +433,10 @@ export function tick(now = Date.now()) {
     if (b.up && now >= b.up.end) { b.lv = b.up.to; delete b.up; notes.push(b.lv > 1 ? `Barracks are now level ${b.lv}` : 'Barracks are built. Train crew right at your outpost!'); }
     while (b.q.length && now >= b.q[0].end) { const g = S.garrison[k] || (S.garrison[k] = {}), q = b.q.shift(); g[q.u] = (g[q.u] || 0) + 1; }
   }
-  marchTick(now, notes); huntTick(now, notes);
+  marchTick(now, notes); spillTick(now); huntTick(now, notes);
+  // the army eats, a little at a time
+  if (S.eatAt) { const h = Math.min(8, Math.max(0, now - S.eatAt) / 3600e3); S.res.snacks = Math.max(0, S.res.snacks - eatRate() * h); }
+  S.eatAt = now;
   if (npcTick) for (const n of npcTick(now)) notes.push(n);
   if (mapHook) for (const n of mapHook(now)) notes.push(n);
   if (!npcTick && now >= S.nextRetake) {

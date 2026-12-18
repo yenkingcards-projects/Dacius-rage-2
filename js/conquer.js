@@ -2,8 +2,8 @@
 // When they get there they fight for it: their strength (times how surrounded the hex is) against the
 // hex's. Win and they move in, so they can march on again from there. Lose and the rest walk back.
 // Also: the black hole that opens once the whole first Sprawl is yours, and the Void behind it.
-import { FOE, foeOf, MARCH, POSSUM_B, VOID_R, WORLD_R, LAIRS, U } from './data.js';
-import { S, getWorld, armyPower, armyRoom, walk, garrisonCap, setAttackHook, setMapHook, gain, perk, swapMap, inVoid, HOME, sendMarch } from './save.js';
+import { FOE, foeOf, MARCH, POSSUM_B, VOID_R, WORLD_R, LAIRS, U, AUTO_NEED } from './data.js';
+import { S, getWorld, armyPower, armyRoom, walk, setAttackHook, setMapHook, gain, perk, swapMap, inVoid, HOME, sendMarch } from './save.js';
 import { key, unkey, surround, canRaid } from './world.js';
 import { rivalOf, flatUntil, claimed, possumAt, RIVALS } from './npc.js';
 import { hash } from './rng.js';
@@ -49,33 +49,50 @@ export function claimHex(k) {
   S.world.owned[k] = Date.now(); claimed(k);
   if (pb) S.pb[k] = pb;
 }
-function arrive(m, now, notes) {
-  const W = getWorld(), k = m.to, t = W.get(k), back = S.world.owned[m.from] ? m.from : HOME;
-  if (!t || t.type === 'lair' || t.land === 'lake') return walk(k, back, m.units);
-  const name = tileName(t), a = atkPower(m.units, m.from, k), f = foePower(t);
+// ---- auto attacks: a hex level goes on autopilot once you have beaten it (or tougher) by hand AUTO_NEED times ----
+export const autoWins = L => { let n = 0; for (const l in S.lvWins || {}) if (+l >= L) n += S.lvWins[l]; return n; };
+export const autoOK = t => autoWins(liveTile(t).L) >= AUTO_NEED;
+export const winAt = L => { S.lvWins = S.lvWins || {}; S.lvWins[L] = (S.lvWins[L] || 0) + 1; };
+// Saves from before this rule: every hex you already hold counts as one win at its level.
+if (S.lvSeed) { const W = getWorld(); for (const k in S.world.owned) { const t = W.get(k); if (t && t.type !== 'home' && t.type !== 'lair') winAt(t.L); } delete S.lvSeed; }
+// Marches that set out together (from several of your hexes) arrive together and fight as one.
+function arrive(m0, now, notes) {
+  const grp = m0.grp ? S.marches.filter(x => x.grp === m0.grp) : [];
+  for (const x of grp) S.marches.splice(S.marches.indexOf(x), 1);
+  const ms = [m0, ...grp], k = m0.to, W = getWorld(), t = W.get(k);
+  const backOf = m => S.world.owned[m.from] ? m.from : HOME;
+  if (!t || t.type === 'lair' || t.land === 'lake') { for (const m of ms) walk(k, backOf(m), m.units); return; }
+  const all = ms.reduce((g, m) => { for (const u in m.units) g[u] = (g[u] || 0) + m.units[u]; return g; }, {});
+  const name = tileName(t), a = atkPower(all, m0.from, k), f = foePower(t);
+  let lost = 0;
   if (a.power >= f) {
-    const { left, lost } = cut(m.units, Math.min(MARCH.winLoss, MARCH.winLoss * f / a.power) * (1 - (perk().loss || 0)));
-    const pb = possumAt(k);
+    const share = Math.min(MARCH.winLoss, MARCH.winLoss * f / a.power) * (1 - (perk().loss || 0)), pb = possumAt(k);
     claimHex(k); S.stats.wins++;
     const loot = lootTotal(campFor(liveTile(t))); for (const r in loot) loot[r] = Math.round(loot[r] * MARCH.loot); gain(loot);
-    // survivors move in, as many as there is room for; the rest walk home
-    const stay = {}, home = {}; let room = garrisonCap(k);
-    for (const u of Object.keys(left).sort((x, y) => U[y].house - U[x].house)) {
-      const n = Math.min(left[u], Math.floor(room / U[u].house)); room -= n * U[u].house;
-      if (n) stay[u] = n; if (left[u] - n) home[u] = left[u] - n;
-    }
-    if (armyRoom(stay)) S.garrison[k] = stay;
-    walk(k, HOME, home);
+    // everyone left moves in; if that is more than the hex holds, the extra spreads to your nearby land over the next hour
+    const g = S.garrison[k] = {};
+    for (const m of ms) { const c = cut(m.units, share); lost += c.lost; for (const u in c.left) g[u] = (g[u] || 0) + c.left[u]; }
+    if (!armyRoom(g)) delete S.garrison[k];
     notes.push(`Your troops took a ${name}!${pb ? ` You got the possums' ${POSSUM_B[pb].name}.` : ''}${lost ? ` ${lost} bonked.` : ''}`);
   } else {
-    const { left, lost } = cut(m.units, MARCH.loseLoss * (1 - (perk().safe || 0)));
-    walk(k, back, left);
+    for (const m of ms) { const c = cut(m.units, MARCH.loseLoss * (1 - (perk().safe || 0))); lost += c.lost; walk(k, backOf(m), c.left); }
     notes.push(`Your troops got pushed back from a ${name}. They needed ${f} strength, they had ${a.power}.${lost ? ` ${lost} bonked.` : ''}`);
   }
 }
 setAttackHook(arrive);
-// March troops from one of your places onto a hex. Returns false if it can't go.
-export const marchOn = (from, to, units) => marchable(to) && sendMarch(from, to, units, true);
+// March troops onto a hex. from: one of your places, or { place: units } to send from several at once
+// (they leave together and all arrive when the slowest one does). Returns false if it can't go.
+export function marchOn(from, to, units) {
+  const t = getWorld().get(to);
+  if (!marchable(to) || !autoOK(t)) return false;
+  if (typeof from === 'string') return sendMarch(from, to, units, true);
+  const n0 = S.marches.length;
+  for (const f in from) sendMarch(f, to, from[f], true);
+  const ms = S.marches.slice(n0); if (!ms.length) return false;
+  const eta = Math.max(...ms.map(m => m.eta)), grp = ms.length > 1 ? 'g' + ms[0].id : null;
+  for (const m of ms) { m.eta = eta; if (grp) m.grp = grp; }
+  return true;
+}
 
 // ---- the black hole ----
 let claimN = 0, claimSeed = null;

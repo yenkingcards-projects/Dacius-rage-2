@@ -178,6 +178,8 @@ export const VOID_R = 18;
 export const FOE = { base: 8, grow: 1.28, stronghold: 1.25, outpost: 1.1 };
 export const foeOf = L => Math.round(FOE.base * Math.pow(FOE.grow, L - 1));
 // What your troops lose when they take a hex (share of the march, at most) and when they get pushed back.
+// Beat a hex level by hand this many times (that level or tougher) before troops can take it on their own.
+export const AUTO_NEED = 4;
 export const MARCH = { winLoss: .5, loseLoss: .6, loot: .35 };
 // Your champion in the Void leads every march there. One perk each.
 export const PERKS = {

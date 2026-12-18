@@ -1,16 +1,16 @@
 // The Sprawl: the hex world map. Tap a hex to see it; raid hexes next to your land.
-import { TILE, RES, WORLD_R, U, UNIT_ORDER, BARR, FORT, SKIP_NEED, POST_PAY, skipCost, HEROES, HERO_ORDER, PERKS, POSSUM_B } from './data.js';
+import { TILE, RES, WORLD_R, U, UNIT_ORDER, BARR, FORT, SKIP_NEED, POST_PAY, skipCost, HEROES, HERO_ORDER, PERKS, POSSUM_B, AUTO_NEED } from './data.js';
 import { S, getWorld, bonus, persist, armyRoom, armyPower, garrisonCap, marchingTo, sendMarch, postLv, barrLv, holdPower, HOME, armyAt, marchTime, roomLeft, afford, canSkip, skipWins, skipPost, buildBarracks, queueAt, fortsAt, fortSlots, inVoid, attacksOn, hasHero, perk } from './save.js';
 import { key, unkey, canRaid, visible, ownedNb, surround, hexDist, TERRAIN, NB, seenKeys } from './world.js';
 import { npc, RIVALS, flatUntil, where, patrols, possumAt } from './npc.js';
 import { lootTotal } from './camp.js';
-import { campFor, liveTile, foePower, atkPower, marchable, marchOn, holeHex, enterVoid, leaveVoid, voidSize, claimable, cleared, tileName } from './conquer.js';
+import { campFor, liveTile, foePower, atkPower, marchable, marchOn, autoOK, autoWins, holeHex, enterVoid, leaveVoid, voidSize, claimable, cleared, tileName } from './conquer.js';
 export { campFor, liveTile };
 import { V, toScreen, edgeTint } from './view.js';
 import { openSheet, closeSheet, costHtml, toast, $, time } from './ui.js';
 import { icon, iconCanvas, unitCard, heroCard } from './art.js';
 import { sfx } from './audio.js';
-import { trainMenu } from './train.js';
+import { trainMenu, troopMaker } from './train.js';
 
 const HS = 44, SQ3 = Math.sqrt(3);
 const center = (q, r) => [HS * 1.5 * q, HS * SQ3 * (r + q / 2)];
@@ -37,12 +37,12 @@ function tipBar() {
   }
   const b = bonus(), n = npc(), mine = n.parties.filter(p => S.world.owned[p.to]).length, v = inVoid();
   const hole = S.hole ? `<button data-y="hole" class="rb side t">${icon('hole', 30)}${v ? 'Sprawl' : 'Void'}</button>` : '';
-  $('#bar').innerHTML = `<button data-y="yard" class="rb home t">${icon('yard', 46)}Home</button>${hole}
+  $('#bar').innerHTML = `<button data-y="yard" class="rb home t">${icon('yard', 46)}Home</button><button data-y="maker" class="rb up t">${icon('crew', 30)}Troops</button>${hole}
     <div class="maptip"><b>${v ? 'The Void · ' : ''}Land ${b.land - (S.parked ? S.parked.land : 0)}</b> · +${Math.round(b.prod * 100)}%<br><small>${mine ? `<b style="color:#ffb070">${mine} war ${mine > 1 ? 'parties are' : 'party is'} coming. Tap to fight.</b>` : 'Tap your land to send troops.'}</small></div>`;
 }
 function exit() { sendFrom = null; }
 function stopSend() { sendFrom = null; sel = null; tipBar(); }
-export const mapBar = a => { if (a === 'nosend') stopSend(); if (a === 'hole') holeSheet(); };
+export const mapBar = a => { if (a === 'nosend') stopSend(); if (a === 'hole') holeSheet(); if (a === 'maker') troopMaker(null, { back: closeSheet }); };
 
 // What you can see only changes when your land changes, so work it out once.
 let seenKey = '', seen = new Set();
@@ -309,7 +309,7 @@ function landSheet(t, name) {
   openSheet(`${name} <small>yours</small>`, `<div class="stat"><span>Strength</span><b>${holdPower(k)}</b></div><div class="stat"><span>Garrison</span><b>${used}/${garrisonCap(k)}</b></div>
     ${crew ? `<div class="queue">${crew}</div>` : '<p class="sub">Nobody is guarding this land.</p>'}${coming ? '<p class="sub">Reinforcements on the way.</p>' : ''}
     ${foe.length ? `<p class="hl">A war party of strength ${foe[0].power} arrives in ${time((foe[0].eta - Date.now()) / 1000)}!</p>` : ''}${skip}${fort}${barr}${nb.strong || t.land === 'hill' ? `<p class="sub">${nb.strong ? 'A Stronghold next door helps keep it safe.' : land.desc}</p>` : ''}`,
-    [{ label: `${icon('tower', 22)} Hold the Line`, cls: 'main', fn: () => { closeSheet(); go('td', foe.length ? { party: foe[0].id, k } : { k }); } }, { label: `${icon('reinf', 22)} Reinforce`, fn: () => troops(bestSource(k), k, {}) }, ...(used ? [{ label: 'Send troops', fn: () => startSend(k) }] : [])],
+    [{ label: `${icon('tower', 22)} Hold the Line`, cls: foe.length ? 'main' : '', fn: () => { closeSheet(); go('td', foe.length ? { party: foe[0].id, k } : { k }); } }, { label: `${icon('reinf', 22)} Send troops here`, cls: foe.length ? '' : 'main', off: !sources(k).length, fn: () => troops(bestSource(k), k, {}) }, ...(used ? [{ label: 'Send from here', fn: () => startSend(k) }] : [])],
     { key: 'land' + k, pick: v => {
       if (v === 'train') return trainMenu(k, { title: `Train at ${name}`, acts: [{ label: 'Back', fn: again }] });
       if (v === 'skip') { if (!skipPost(k)) return toast('Not enough resources.'); sfx('star'); persist(); toast(`Outpost level ${L}: +${Math.round(L * POST_PAY * 100)}% income.`); return again(); }
@@ -321,33 +321,58 @@ function landSheet(t, name) {
 const sources = to => [HOME, ...Object.keys(S.garrison)].filter(k => k !== to && armyRoom(armyAt(k)));
 const bestSource = to => { const l = sources(to); return !l.length || l[0] === HOME ? HOME : l.sort((a, b) => marchTime(a, to) - marchTime(b, to))[0]; };
 // Choose who marches from one place you hold to another, or (atk) onto a hex to take it.
+// from can be 'near' on an attack: everyone on your land right next to the target, marching together.
+const nearSrc = to => { const [q, r] = unkey(to); return NB.map(([a, b]) => key(q + a, r + b)).filter(k => S.world.owned[k] && armyRoom(armyAt(k))); };
+const poolOf = (from, to) => from === 'near' ? nearSrc(to).reduce((g, k) => { const a = armyAt(k); for (const u in a) g[u] = (g[u] || 0) + a[u]; return g; }, {}) : armyAt(from);
+// Split what you picked from the 'near' pool back into who leaves from where.
+const splitNear = (to, want) => { const out = {}, need = { ...want }; for (const k of nearSrc(to)) { const a = armyAt(k), g = {}; for (const u in need) { const n = Math.min(need[u], a[u] || 0); if (n) { g[u] = n; need[u] -= n; } } if (armyRoom(g)) out[k] = g; } return out; };
 function troops(from, to, want, atk = false) {
-  const src = armyAt(from), home = to === HOME, cap = home || atk ? 1e9 : roomLeft(to), left = () => cap - armyRoom(want), have = UNIT_ORDER.filter(u => src[u]);
-  const others = sources(to).sort((a, b) => marchTime(a, to) - marchTime(b, to)).slice(0, 6);
-  const tabs = others.length > 1 ? `<p><b>From</b></p><div class="tabs" style="flex-wrap:wrap">${others.map(k => `<button data-a="p:f:${k}" class="${k === from ? 'on' : ''}">${k === HOME ? 'Yard' : placeName(k)}<br><small>${armyPower(armyAt(k))} strength · ${time(marchTime(k, to))}</small></button>`).join('')}</div>` : '';
-  const rows = have.map(u => `<div class="ucard"><img src="${unitCard(u, 44)}" width="44" height="44" alt=""><div><b>${U[u].name}</b><br><small>${src[u] - (want[u] || 0)} staying · ${U[u].house} room</small></div><div class="r step"><button data-a="p:-:${u}" data-hold="-:${u}" aria-label="One less">−</button><b>${want[u] || 0}</b><button data-a="p:+:${u}" data-hold="+:${u}" aria-label="One more">+</button></div></div>`).join('');
-  const change = v => {
-    const op = v[0], u = v.slice(2), n = want[u] || 0;
-    if (op === '+') { if (n >= (src[u] || 0)) return toast('No more of them here.'), false; if (left() < U[u].house) return toast('That land is full. Raise its outpost level or build barracks for more room.'), false; want[u] = n + 1; }
-    else if (n) want[u] = n - 1; else return false;
-    sfx('tap');
+  if (from === 'near' && !nearSrc(to).length) from = bestSource(to);
+  const src = poolOf(from, to), home = to === HOME, have = UNIT_ORDER.filter(u => src[u]), t = getWorld().get(to), auto = !atk || autoOK(t);
+  const near = atk ? nearSrc(to) : [], fromKey = from === 'near' ? near[0] || HOME : from;
+  const others = [...new Set([HOME, ...sources(to).sort((a, b) => marchTime(a, to) - marchTime(b, to))])].filter(k => k !== to && armyRoom(armyAt(k))).slice(0, 5);
+  const opts = [...(near.length > 1 ? ['near'] : []), ...others];
+  const lbl = k => k === 'near' ? 'All next door' : k === HOME ? 'Yard' : placeName(k);
+  const tabs = opts.length > 1 ? `<p><b>From</b></p><div class="tabs" style="flex-wrap:wrap">${opts.map(k => `<button data-a="p:f:${k}" class="${k === from ? 'on' : ''}">${lbl(k)}<br><small>${armyPower(poolOf(k, to))} strength · ${time(k === 'near' ? Math.max(...near.map(n => marchTime(n, to))) : marchTime(k, to))}</small></button>`).join('')}</div>` : '';
+  const total = () => armyRoom(want), pct = () => { const a = armyRoom(src); return a ? Math.round(total() / a * 100) : 0; };
+  const row = u => `<div class="ucard slide"><img src="${unitCard(u, 40)}" width="40" height="40" alt=""><div><b>${U[u].name}</b> <small id="sl-n-${u}">${want[u] || 0}/${src[u]}</small><input type="range" min="0" max="${src[u]}" step="1" value="${want[u] || 0}" data-sl="${u}" aria-label="${U[u].name}"></div></div>`;
+  const head = () => atk ? odds(fromKey, to, want, from === 'near' ? Math.max(...near.map(n => marchTime(n, to))) : marchTime(from, to)) : moveLine(from, to, want);
+  const go2 = () => {
+    if (!atk) { if (sendMarch(from, to, want)) { persist(); sfx('rally'); closeSheet(); toast('Your crew is marching.'); } return; }
+    if (marchOn(from === 'near' ? splitNear(to, want) : from, to, want)) { persist(); sfx('rally'); closeSheet(); toast('Your troops are on the march!'); }
+    else toast('That hex is not next to your land any more.');
   };
+  const byHand = () => { closeSheet(); go('raid', { tile: liveTile(t), src: from === 'near' ? undefined : from }); };
+  const fill = () => { const room = atk || home ? 1e9 : roomLeft(to); let left = room; for (const u of [...have].sort((a, b) => U[b].house - U[a].house)) { want[u] = Math.min(src[u], Math.max(0, Math.floor(left / U[u].house))); left -= want[u] * U[u].house; } again(); };
   const again = () => troops(from, to, want, atk);
-  const go2 = () => { if (atk ? marchOn(from, to, want) : sendMarch(from, to, want)) { persist(); sfx('rally'); closeSheet(); toast(atk ? 'Your troops are on the march!' : 'Your crew is marching.'); } else if (atk) toast('That hex is not next to your land any more.'); };
-  const all = () => { for (const u of [...have].sort((a, b) => U[b].house - U[a].house)) want[u] = Math.min(src[u], (want[u] || 0) + Math.max(0, Math.floor(left() / U[u].house))); again(); };
-  const t = getWorld().get(to);
-  openSheet(atk ? `Take the ${tileName(t)}` : `Send troops to ${placeName(to)}`, `${tabs}${atk ? odds(from, to, want) : `<p class="sub">${home ? `Strength <b>${armyPower(want)}</b> coming home` : `Strength ${holdPower(to)} → <b>${holdPower(to) + armyPower(want)}</b> · room left ${Math.max(0, left())}`} · from ${placeName(from)}, ${time(marchTime(from, to))} march</p>`}<div class="list">${rows || '<p>No crew there to send.</p>'}</div>`, [
-    { label: home || atk ? 'Everyone' : 'Fill up', off: !have.length || left() <= 0, fn: all },
-    { label: `${icon(atk ? 'raid' : 'reinf', 22)} ${atk ? 'March' : 'Send'}`, cls: 'main', off: !armyRoom(want), fn: go2 },
-  ], { wide: true, key: 'troops' + from + to, pick: v => { if (v.startsWith('f:')) return troops(v.slice(2), to, {}, atk); change(v); again(); }, hold: v => { if (change(v) === false) return false; const e = document.querySelector(`#sheet [data-hold="${v}"]`); if (e) e.parentElement.querySelector('b').textContent = want[v.slice(2)] || 0; }, held: again });
+  const lock = atk && !auto ? `<p class="hl c">Level ${liveTile(t).L} has to be won by hand ${AUTO_NEED} times before troops can take it on their own (${autoWins(liveTile(t).L)}/${AUTO_NEED}). Move troops next door, then raid it with them.</p>` : '';
+  openSheet(atk ? `Take the ${tileName(t)}` : `Send troops to ${placeName(to)}`,
+    `${tabs}<div id="tr-head">${head()}</div>${lock}${have.length ? `<div class="ucard slide all"><div><b>All troops</b> <small id="sl-pct">${pct()}%</small><input type="range" min="0" max="100" step="5" value="${pct()}" data-sl="all" aria-label="All troops"></div></div><div class="list">${have.map(row).join('')}</div>` : '<p>No crew there to send.</p>'}`, [
+    ...(atk ? [] : [{ label: 'Fill up', off: !have.length || home || roomLeft(to) <= 0, fn: fill }]),
+    ...(auto ? [{ label: `${icon(atk ? 'raid' : 'reinf', 22)} ${atk ? 'March' : 'Send'}`, cls: 'main', off: !total(), fn: go2 }] : [{ label: `${icon('raid', 22)} Raid by hand`, cls: 'main', fn: byHand }]),
+  ], { wide: true, key: 'troops' + to + atk, pick: v => { if (v.startsWith('f:')) troops(v.slice(2), to, {}, atk); },
+    slide: (v, n) => {
+      if (v === 'all') { for (const u of have) want[u] = Math.round(src[u] * n / 100); for (const u of have) { const e = document.querySelector(`#sheet [data-sl="${u}"]`); if (e) e.value = want[u]; } }
+      else want[v] = Math.min(src[v] || 0, n);
+      for (const u of have) { const e = $('#sl-n-' + u); if (e) e.textContent = `${want[u] || 0}/${src[u]}`; }
+      if (v !== 'all') { const e = $('#sl-pct'), a = document.querySelector('#sheet [data-sl="all"]'); if (e) e.textContent = pct() + '%'; if (a) a.value = pct(); } else $('#sl-pct').textContent = n + '%';
+      $('#tr-head').innerHTML = head();
+      const b = document.querySelector('#sheet .acts button.main'); if (b && auto) b.disabled = !total();
+    } });
+}
+// Moving troops between your own places: room there, and where any extra goes.
+function moveLine(from, to, want) {
+  if (to === HOME) return `<p class="sub">Strength <b>${armyPower(want)}</b> coming home · ${time(marchTime(from, to))} march</p>`;
+  const over = Math.max(0, armyRoom(want) - Math.max(0, roomLeft(to)));
+  return `<p class="sub">Strength ${holdPower(to)} → <b>${holdPower(to) + armyPower(want)}</b> · room ${Math.max(0, roomLeft(to))} of ${garrisonCap(to)} · ${time(marchTime(from, to))} march</p>${over ? `<p class="hl">${over} over its room. The extra spreads to your nearby land over the next hour.</p>` : ''}`;
 }
 // The fight a march would have, worked out now: your strength with every multiplier, against theirs.
-function odds(from, to, want) {
+function odds(from, to, want, secs) {
   const a = atkPower(want, from, to), f = foePower(getWorld().get(to)), win = a.power >= f, P = perk();
   const why = [a.sr.k > 1 ? `Surrounded ${a.sr.n}/${a.sr.of}: x${a.mul}` : `Surround it for up to x2 (${a.sr.n}/${a.sr.of})`, P.atk ? `${HEROES[S.voidChamp].name} +${Math.round(P.atk * 100)}%` : '', S.pb[from] === 'tower' ? 'Tail Tower +20%' : ''].filter(Boolean).join(' · ');
   const say = !a.base ? 'Pick who marches.' : win ? (a.power >= f * 1.4 ? 'Easy win.' : 'You win, but some crew get bonked.') : `Too weak: ${f - a.power} more strength needed.`;
   return `<div class="vs ${a.base ? win ? 'win' : 'lose' : ''}"><div><small>Yours</small><b>${a.power}</b></div><div class="mid">VS</div><div><small>Theirs</small><b>${f}</b></div></div>
-    <p class="sub c">${why}<br><b>${say}</b> · ${time(marchTime(from, to))} march</p>`;
+    <p class="sub c">${why}<br><b>${say}</b> · ${time(secs)} march</p>`;
 }
 
 function info(t0) {
@@ -369,10 +394,12 @@ function info(t0) {
   if (mine) return landSheet(t, t.type === 'camp' ? land.name + ' Post' : name);
   const near = canRaid(W, owned, t.q, t.r), acts = [];
   if (near && t.type !== 'lair') {
-    const sr = surround(W, owned, t.q, t.r), from = bestSource(k), ready = armyRoom(armyAt(from));
+    const sr = surround(W, owned, t.q, t.r), from = nearSrc(k).length > 1 ? 'near' : bestSource(k), ready = armyRoom(poolOf(from, k)), aw = autoWins(t.L);
+    if (!autoOK(base)) body += `<p class="sub">Win level ${t.L} by hand ${AUTO_NEED} times to let troops take it on their own (${Math.min(aw, AUTO_NEED)}/${AUTO_NEED}).</p>`;
     if (sr.k > 1) body += `<p class="hl"><b>Surrounded ${sr.n}/${sr.of}: x${sr.mul} crew power here</b></p>`;
-    acts.push({ label: `${icon('reinf', 22)} Send troops`, cls: 'main', off: !ready, fn: () => troops(from, k, {}, true) });
-    acts.push({ label: `${icon('raid', 22)} Raid it yourself`, fn: () => { closeSheet(); go('raid', { tile: t }); } });
+    const hand = { label: `${icon('raid', 22)} Raid it yourself`, cls: autoOK(base) ? '' : 'main', fn: () => { closeSheet(); go('raid', { tile: t }); } };
+    if (autoOK(base)) acts.push({ label: `${icon('reinf', 22)} Send troops`, cls: 'main', off: !ready, fn: () => troops(from, k, {}, true) }, hand);
+    else acts.push(hand, { label: `${icon('reinf', 22)} Plan it`, fn: () => troops(from, k, {}, true) });
     if (!ready) body += '<p class="sub">No crew free to send. Train some at your Yard.</p>';
   } else if (near) acts.push({ label: `${icon('chess', 22)} Showdown`, cls: 'main', fn: () => { closeSheet(); go('tac', { tile: t }); } });
   body += `<p class="sub">Loot: ${costHtml(lootTotal(campFor(t)), { planks: 1e9, bolts: 1e9, snacks: 1e9 })}</p>`;

@@ -23,11 +23,11 @@ let hubGo = null, hubDot = () => 0;
 export const onHub = (f, dot) => { hubGo = f; hubDot = dot; };
 const hubRow = v => { const [h, on] = v.split(':'); return `<div class="hub">${HUBS[h].map(([id, ic, n]) => `<button data-a="h:${id}" class="${id === on ? 'on' : ''}">${icon(ic, 26)}<small>${n}</small>${id !== on && hubDot(id) ? '<span class="tdot"></span>' : ''}</button>`).join('')}</div>`; };
 
-let acts = [], onClose = null, sheetPick = null, holdFn = null, holdEnd = null;
+let acts = [], onClose = null, sheetPick = null, holdFn = null, holdEnd = null, slideFn = null;
 export function openSheet(title, body, actions = [], opts = {}) {
   // opts.pick handles this sheet's own p: taps. opts.hold(v, n) runs again and again while a [data-hold]
   // button is held (return false to stop), then opts.held() runs once on release.
-  acts = actions; onClose = opts.onClose || null; sheetPick = opts.pick || null; holdFn = opts.hold || null; holdEnd = opts.held || null;
+  acts = actions; onClose = opts.onClose || null; sheetPick = opts.pick || null; slideFn = opts.slide || null; holdFn = opts.hold || null; holdEnd = opts.held || null;
   const el = $('#sheet'), was = el.querySelector('.body'), keep = was && !el.classList.contains('hidden') && el.dataset.k === (opts.key || title) ? was.scrollTop : 0;
   el.dataset.k = opts.key || title;
   el.className = 'sheet' + (opts.wide ? ' wide' : '') + (opts.cls ? ' ' + opts.cls : '');
@@ -70,6 +70,8 @@ export const sheetOpen = () => !$('#sheet').classList.contains('hidden');
 export function initSheet(onAny) {
   let held = false, timer = 0;
   $('#sheet').addEventListener('contextmenu', e => e.preventDefault());
+  // sliders: opts.slide(name, value, el) runs live while one is dragged
+  $('#sheet').addEventListener('input', e => { const b = e.target.closest('[data-sl]'); if (b && slideFn) slideFn(b.dataset.sl, +b.value, b); });
   $('#sheet').addEventListener('pointerdown', e => {
     held = false; const b = e.target.closest('[data-hold]'); if (!b || !holdFn) return;
     const v = b.dataset.hold; let n = 0;

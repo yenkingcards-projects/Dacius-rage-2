@@ -1,6 +1,6 @@
 # Dacius Rage 2: notes for Claude
 
-Plain HTML + Canvas 2D + ES modules. No build step, no npm in the game. GitHub Pages serves `main` from the repo root, so main = live.
+Plain HTML + Canvas 2D + ES modules. No build step, no npm in the game. Vercel deploys `main` from the repo root, so main = live.
 
 ## Run
 - `python3 -m http.server 8642`, open `/?debug` for `window.__dr2` (S, go).
@@ -14,6 +14,7 @@ Plain HTML + Canvas 2D + ES modules. No build step, no npm in the game. GitHub P
 - `js/camp.js` builds enemy camp layouts from a level + seed.
 - `js/world.js` hex map (axial coords), raid rules, land bonus, retake rolls.
 - `js/conquer.js` Sprawl rules without DOM: troop marches that take hexes (foe strength vs your strength x surround), the black hole (opens once when the home map is fully claimed) and the Void (a 3x map with rival champions; maps swap through `swapMap` in save.js).
+- Troop rules (save.js / conquer.js): a hex level only resolves on its own after `AUTO_NEED` (4) manual raid wins at that level or tougher (`S.lvWins`); before that it is raided by hand with crew from the Yard or staged next door (`ctx.src` in raid.js). Hexes can go over their room; `spillTick` walks the extra to nearby land over about an hour. Every crew member eats `EAT` Snacks per room per hour. Troop Maker (train.js) is the slider trainer.
 - `js/save.js` save state (localStorage `dr2-save-v1`), timers, resources, building and training.
 - `js/art.js` all pixel art drawn in code (sprites, cards, icons). `js/audio.js` WebAudio sfx.
 - `js/view.js` camera, pan/zoom, ground and building drawing. `js/ui.js` HUD, sheets, toasts.

@@ -352,3 +352,12 @@ button.mini.off { filter: grayscale(.8); opacity: .6; }
 .vs b { display: block; font-size: 24px; font-weight: 900; }
 .vs .mid { font-weight: 900; opacity: .7; }
 .vs.win > div:first-child { background: #2f8a3a; } .vs.lose > div:last-child { background: #a8302a; }
+
+/* map: Troops button above Home; keep the tip clear of the side button */
+.rb.up { left: 10px; bottom: calc(112px + env(safe-area-inset-bottom, 0px)); width: 92px; height: 58px; }
+#bar .maptip { max-width: min(220px, calc(100vw - 196px)); }
+/* sliders in sheets (troops, Troop Maker) */
+.ucard.slide > div { min-width: 0; }
+.ucard.slide input[type=range] { display: block; width: 100%; height: 30px; margin: 2px 0 0; accent-color: #ff8a2a; touch-action: pan-x; }
+.ucard.slide.all { background: linear-gradient(#ffe9b8, #f0c878); margin-bottom: 6px; }
+.ucard.maker { width: 100%; margin-bottom: 8px; background: linear-gradient(#ffe9b8, #f0c878); }
