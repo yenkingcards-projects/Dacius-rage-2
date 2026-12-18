@@ -18,6 +18,7 @@ import { planSheet } from './plans.js';
 import { upgradesMenu, upgradesReady } from './upgrades.js';
 import { merchantMenu, holidayButton, lateGifts } from './merchant.js';
 import { drawCart, drawPortal } from './holidayart.js';
+import { reportsMenu, reportsBtn, collectBtn, doCollectAll } from './reports.js';
 
 let place = null; // { t, x, y, id (when moving), grab }
 let selId = null, go = null, tab = 'res', pops = new Map(), edit = null;
@@ -60,7 +61,7 @@ export function corner() {
     <button class="rb crew t" data-y="crew">${icon('squad', 32)}Crew${dot(S.queue.length || any('crew') && '!')}</button>
     <button class="rb shop t" data-y="build">${icon('shop', 46)}Shop${dot(any('shop'))}</button>
     <button class="rb quest t ${dailyDue() ? 'ready' : ''}" data-y="quests">${icon('list', 36)}Quests${dot(q)}</button>
-    <button class="rb s menu t" data-y="menu" aria-label="Menu">${icon('cog', 28)}</button>` + (ducksHere() ? `<button class="rb duck alert t" data-y="duck">${icon('duck', 30)}Duck raid!</button>` : ''));
+    <button class="rb s menu t" data-y="menu" aria-label="Menu">${icon('cog', 28)}</button>${reportsBtn()}${collectBtn()}` + (ducksHere() ? `<button class="rb duck alert t" data-y="duck">${icon('duck', 30)}Duck raid!</button>` : ''));
   $('#bar').classList.toggle('hidden', !!place || !!selId || !!edit);
 }
 const ducksHere = () => S.tut >= 99 && Date.now() >= S.nextRaid;
@@ -87,6 +88,8 @@ export function onBar(a) {
   // the Quests button opens whatever is waiting first
   if (a === 'quests') return onBar(S.tut < 99 ? 'quest' : ['ducks', 'missions', 'story', 'events', 'quest'].find(dotOf) || 'missions');
   if (a === 'events') return eventsSheet();
+  if (a === 'reports') return reportsMenu();
+  if (a === 'collectall') { if (doCollectAll()) corner(); return; }
   if (a === 'build') { tutNote('shop'); return shop(); }
   if (a === 'crew') { tutNote('crew'); return crewMenu(); }
   if (a === 'map') {

@@ -1,10 +1,11 @@
 // The living Sprawl. Rival crews hold land and march on duck camps (and sometimes on you),
 // duck war parties march on your frontier, and supply carts roll between rival forts.
 // Everything on the map moves in real time and you can tap a marching group to fight it.
-import { S, getWorld, setNpcTick, hallLv, holdPower, loseLand, inVoid } from './save.js';
+import { S, getWorld, setNpcTick, hallLv, holdPower, loseLand, inVoid, report } from './save.js';
+const spot = t => t.type === 'outpost' ? `${(RES[t.res] || { name: '' }).name} outpost` : t.type === 'stronghold' ? 'Stronghold' : 'hex';
 import { key, unkey, NB, hexDist, visible } from './world.js';
 import { rng, hash } from './rng.js';
-import { HEROES, HERO_ORDER, POSSUM_ORDER } from './data.js';
+import { HEROES, HERO_ORDER, POSSUM_ORDER, RES } from './data.js';
 
 const CHAMP_COL = {
   dacius: { col: '#ff5a5a', dark: '#6a1a1a' }, twobeard: { col: '#ff9a2a', dark: '#6a3a0a' }, wheresscuba: { col: '#e8e8ee', dark: '#4a4a56' },
@@ -97,13 +98,15 @@ function tick(now) {
       // a garrison fights for the hex: match the party's strength by a bit and it always holds
       const g = S.garrison[p.to], G = holdPower(p.to), safe = G >= p.power * 1.2;
       if (safe || Math.random() < Math.min(.95, hold + .6 * G / p.power)) {
-        let lost = 0;
-        if (G) { const f = Math.min(.6, .33 * p.power / G); for (const u in g) { const n = Math.min(g[u], Math.floor(g[u] * f + Math.random())); g[u] -= n; lost += n; } }
-        notes.push(G ? `Your outpost beat ${who.replace(/^(A|The)/, m => m.toLowerCase())}!${lost ? ` ${lost} crew bonked.` : ' Nobody got bonked.'}` : `${who} hit your land and got pushed back.`);
+        const gone = {}, at = { ...(g || {}) };
+        if (G) { const f = Math.min(.6, .33 * p.power / G); for (const u in g) { const n = Math.min(g[u], Math.floor(g[u] * f + Math.random())); g[u] -= n; if (n) gone[u] = n; } }
+        report({ kind: 'held', k: p.to, where: spot(t), foe: who, sent: G ? at : null, lost: gone, mine: G, enemy: p.power, note: G ? 'Your troops held the line.' : 'Your land held them off, with no troops on it.' });
       } else {
+        const at = { ...(S.garrison[p.to] || {}) }, gone = {};
+        for (const u in at) { const n = at[u] - Math.ceil(at[u] / 2); if (n) gone[u] = n; }
         loseLand(p.to);
         if (p.kind !== 'duck') n.rival[p.to] = p.kind;
-        notes.push(`${who} took one of your hexes. Raid it to win it back.`);
+        report({ kind: 'lost', k: p.to, where: spot(t), foe: who, sent: Object.keys(at).length ? at : null, lost: gone, mine: G, enemy: p.power, note: Object.keys(at).length ? 'The rest of your troops there made it home. Raid it to win it back.' : 'Raid it to win it back.' });
       }
     } else if (p.kind !== 'duck') {
       const champ = !CRITTER(p.kind), held = n.rival[p.to];
@@ -135,7 +138,7 @@ function tick(now) {
         if (foe === undefined && !own[to] && !CRITTER(mine2) && rk.length > W.size / 3) continue;
         if (own[to] && (mine < 5 || Math.random() < .6)) continue;
         send(n.rival[from], from, to, own[to] ? partyPower() + 4 : 10, now);
-        if (own[to]) notes.push(`The ${RIVALS[n.rival[from]].short} are marching on your land! Check the Sprawl.`);
+        if (own[to]) report({ kind: 'warn', k: to, where: spot(t), foe: 'The ' + RIVALS[n.rival[from]].name, eta: n.parties[n.parties.length - 1].eta, read: 1 });
         break;
       }
     }
@@ -153,7 +156,7 @@ function tick(now) {
         if (d < 2 || d > 3 || own[key(c.q, c.r)] || n.rival[key(c.q, c.r)] !== undefined || c.type === 'home') continue;
         const s = c.d + Math.random(); if (s > bs) { bs = s; best = c; }
       }
-      if (best) { send('duck', key(best.q, best.r), key(t.q, t.r), partyPower(), now); notes.push('A duck war party is marching on your land! Check the Sprawl.'); }
+      if (best) { send('duck', key(best.q, best.r), key(t.q, t.r), partyPower(), now); report({ kind: 'warn', k: key(t.q, t.r), where: spot(t), foe: 'A duck war party', eta: n.parties[n.parties.length - 1].eta, read: 1 }); }
     }
   }
   // supply carts between rival forts

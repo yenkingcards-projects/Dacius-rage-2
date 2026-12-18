@@ -1,6 +1,6 @@
 // The Sprawl's troop marches, possum buildings and the black hole, with no screen. Run: node test/sprawl.mjs
 const store = {}; globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } };
-const { S, tick, getWorld, armyPower, armyRoom, HOME, inVoid, bonus, persist, garrisonCap, overBy, eatRate, capOf } = await import('../js/save.js');
+const { S, tick, getWorld, armyPower, armyRoom, HOME, inVoid, bonus, persist, garrisonCap, overBy, eatRate, capOf, collectReady, collectAll, unread } = await import('../js/save.js');
 const { npc, RIVALS, possumAt } = await import('../js/npc.js');
 const { foePower, atkPower, marchable, marchOn, autoOK, autoWins, winAt, claimHex, claimable, cleared, enterVoid, leaveVoid, holeHex, voidSize } = await import('../js/conquer.js');
 const { key, NB, hexDist } = await import('../js/world.js');
@@ -24,6 +24,8 @@ ok(marchOn(HOME, k1, { hooper: 30, sniper: 10 }), 'march starts');
 ok(!S.crew.hooper && S.marches.length === 1 && S.marches[0].atk, 'crew left the Yard');
 let notes = tick(S.marches[0].eta + 10);
 ok(S.world.owned[k1], 'hex taken: ' + notes.join(' | '));
+const r1 = S.reports[0]; ok(r1 && r1.kind === 'win' && r1.k === k1 && r1.sent.hooper === 30 && r1.mine > r1.enemy && r1.loot, 'win report: ' + JSON.stringify(r1));
+console.log('report:', JSON.stringify(r1));
 ok(S.garrison[k1] && armyPower(S.garrison[k1]) > 0, 'survivors moved in');
 console.log('after the march:', notes.join(' | '), JSON.stringify(S.garrison[k1]));
 // 2. send them on from there to the next hex
@@ -40,7 +42,7 @@ S.crew = { hooper: 3 };
 const kh = key(hard.q, hard.r);
 marchOn(HOME, kh, { hooper: 3 });
 notes = tick(S.marches.find(m => m.atk).eta + 10);
-ok(!S.world.owned[kh] && notes.some(n => /pushed back/.test(n)), 'weak march loses: ' + notes.join(' | '));
+ok(!S.world.owned[kh] && S.reports[0].kind === 'loss' && S.reports[0].k === kh, 'weak march loses: ' + JSON.stringify(S.reports[0]));
 // 4. surround multiplier is in the attack numbers
 const sr = atkPower({ hooper: 10 }, HOME, k2); ok(sr.power >= sr.base, 'multiplier never lowers');
 // 5. possum buildings: possum land shows some, and taking the hex keeps it
@@ -69,7 +71,7 @@ for (const k of srcs) S.garrison[k] = { hooper: 20 };
 const nm = S.marches.length;
 ok(marchOn({ [srcs[0]]: { hooper: 20 }, [srcs[1]]: { hooper: 20 } }, key(tgt.q, tgt.r)), 'group march');
 const grp = S.marches.slice(nm); ok(grp.length === 2 && grp[0].grp && grp[0].grp === grp[1].grp && grp[0].eta === grp[1].eta, 'they leave together and arrive together');
-notes = tick(grp[0].eta + 10); ok(notes.filter(n => /took|pushed back/.test(n)).length === 1, 'one fight: ' + notes.join(' | '));
+const nr = S.repN; notes = tick(grp[0].eta + 10); ok(S.repN === nr + 1 && S.reports[0].from === 2 && S.reports[0].sent.hooper === 40, 'one fight, one report: ' + JSON.stringify(S.reports[0]));
 // 5d. the army eats Snacks every hour
 S.res.snacks = 5000; S.eatAt = tt; const eat = eatRate(), land = (bonus().income.snacks || 0) * 3600;
 tick(tt + 3600e3); const want = (land ? Math.min(capOf(), 5000 + land) : 5000) - eat;
@@ -114,4 +116,19 @@ const saved = JSON.parse(store['dr2-save-v1']); ok(saved.hole && saved.maps.void
 // 9. an old save without the new fields still loads
 delete saved.pb; delete saved.hole; delete saved.maps; delete saved.mapOn; delete saved.voidChamp; delete saved.parked; store['dr2-save-v1'] = JSON.stringify(saved);
 const s2 = await import('../js/save.js?old'); ok(s2.S.pb && s2.S.hole === 0 && s2.S.mapOn === 'home', 'old save filled in');
+// 10. Collect all: ready after an hour, or after 5 hexes taken
+{
+  const { S } = s2, p = S.yard.filter(e => ['lumber', 'scrap', 'bbq'].includes(e.t)); S.tut = 99;
+  for (const e of p) { delete e.fresh; e.buf = 50; }
+  S.res.planks = S.res.bolts = S.res.snacks = 0; S.collectAt = Date.now(); S.takes = 0;
+  const sv = await import('../js/save.js?old');
+  ok(!sv.collectReady(), 'not ready right after collecting');
+  S.takes = 5; ok(sv.collectReady(), 'ready after 5 hexes');
+  S.takes = 0; S.collectAt = Date.now() - 3601e3; ok(sv.collectReady(), 'ready after an hour');
+  const got = sv.collectAll(); ok(got.planks > 0 && p.every(e => e.buf < 1) && !sv.collectReady() && S.takes === 0, 'collects everything: ' + JSON.stringify(got));
+  console.log('collect all:', JSON.stringify(got));
+  S.reports = []; sv.report({ kind: 'win', where: 'duck camp' }); sv.report({ kind: 'lost', where: 'hex', foe: 'Ducks' });
+  ok(sv.unread() === 2 && S.reports[0].kind === 'lost' && S.reports.length === 2, 'reports kept newest first');
+  for (let i = 0; i < 40; i++) sv.report({ kind: 'held', where: 'hex', foe: 'Ducks' }); ok(S.reports.length === 30, 'only 30 kept');
+}
 console.log(process.exitCode ? 'problems' : 'all good');

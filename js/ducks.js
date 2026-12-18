@@ -1,5 +1,5 @@
 // Golden Ducks: the daily streak, trophies, and the Golden Duck shop. Golden Ducks are earned in play only.
-import { S, persist, gain, capOf, builders, hallLv } from './save.js';
+import { S, persist, gain, capOf, builders, hallLv, collectReady } from './save.js';
 import { RES_KEYS, RES } from './data.js';
 import { openSheet, closeSheet, toast, banner, burst, flyTo, $, haptic, fmt, time } from './ui.js';
 import { icon, HALL_FLAG } from './art.js';
@@ -7,6 +7,7 @@ import { sfx } from './audio.js';
 import { storyMenu, chapter } from './story.js';
 import { SUITS } from './holidays.js';
 import { wearSuit } from './merchant.js';
+import { awaySummary, reportsMenu } from './reports.js';
 
 const storyClaim = () => S.tut >= 99 && !!chapter() && chapter().done();
 
@@ -192,11 +193,13 @@ export function welcomeBack(before, notes, done) {
   const crew = Object.values(S.crew).reduce((a, b) => a + b, 0) - before.crew;
   const made = Math.max(0, S.yard.reduce((a, e) => a + (e.buf || 0), 0) - before.bufs) + RES_KEYS.reduce((a, k) => a + Math.max(0, S.res[k] - before.res[k]), 0);
   const rows = [];
-  if (made >= 1) rows.push([icon('planks', 26), `Your Yard made <b>${fmt(made)}</b> resources. Tap your Lumber Yard, Scrap Shop and BBQ Pit to collect.`]);
-  for (const n of notes) rows.push([icon('flag', 26), n]);
+  if (made >= 1) rows.push([icon('planks', 26), `Your Yard made <b>${fmt(made)}</b> resources. ${collectReady() ? 'Tap Collect all to grab it in one go.' : 'Tap your Lumber Yard, Scrap Shop and BBQ Pit to collect.'}`]);
+  const rep = awaySummary();
+  if (rep) rows.push([icon('scroll', 26), rep]);
+  for (const n of notes) rows.push([icon('clock', 26), n]);
   if (crew > 0) rows.push([icon('crew', 26), `<b>${crew}</b> crew finished training.`]);
   if (dailyDue()) rows.push([icon('gold', 26), `Your daily Golden Ducks are ready: <b>${dayReward(today().n)}</b> today.`]);
   if (!rows.length) return done();
   openSheet(`Welcome back!`, `<p class="sub c">You were away for ${time(before.away / 1000)}.</p><div class="list">${rows.map(([i, t]) => `<div class="ucard"><span class="sico">${i}</span><div>${t}</div></div>`).join('')}</div>`,
-    [{ label: 'Let\'s go', cls: 'main', fn: () => { closeSheet(); } }], { onClose: done });
+    [...(rep ? [{ label: `${icon('scroll', 22)} Read reports`, fn: () => reportsMenu(() => { closeSheet(); done(); }) }] : []), { label: 'Let\'s go', cls: 'main', fn: () => { closeSheet(); } }], { onClose: done });
 }

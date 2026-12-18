@@ -15,6 +15,7 @@ Plain HTML + Canvas 2D + ES modules. No build step, no npm in the game. Vercel d
 - `js/world.js` hex map (axial coords), raid rules, land bonus, retake rolls.
 - `js/conquer.js` Sprawl rules without DOM: troop marches that take hexes (foe strength vs your strength x surround), the black hole (opens once when the home map is fully claimed) and the Void (a 3x map with rival champions; maps swap through `swapMap` in save.js).
 - Troop rules (save.js / conquer.js): a hex level only resolves on its own after `AUTO_NEED` (4) manual raid wins at that level or tougher (`S.lvWins`); before that it is raided by hand with crew from the Yard or staged next door (`ctx.src` in raid.js). Hexes can go over their room; `spillTick` walks the extra to nearby land over about an hour. Every crew member eats `EAT` Snacks per room per hour. Troop Maker (train.js) is the slider trainer.
+- `js/reports.js` battle reports (`report()` in save.js writes them, newest first, 30 kept) that slide in at the top when they land, the Reports list, and the Collect all button (ready once an hour or after `COLLECT_TAKES` hexes taken; no timer shown).
 - `js/save.js` save state (localStorage `dr2-save-v1`), timers, resources, building and training.
 - `js/art.js` all pixel art drawn in code (sprites, cards, icons). `js/audio.js` WebAudio sfx.
 - `js/view.js` camera, pan/zoom, ground and building drawing. `js/ui.js` HUD, sheets, toasts.

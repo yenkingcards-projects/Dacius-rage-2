@@ -3,7 +3,7 @@
 // hex's. Win and they move in, so they can march on again from there. Lose and the rest walk back.
 // Also: the black hole that opens once the whole first Sprawl is yours, and the Void behind it.
 import { FOE, foeOf, MARCH, POSSUM_B, VOID_R, WORLD_R, LAIRS, U, AUTO_NEED } from './data.js';
-import { S, getWorld, armyPower, armyRoom, walk, setAttackHook, setMapHook, gain, perk, swapMap, inVoid, HOME, sendMarch } from './save.js';
+import { S, getWorld, armyPower, armyRoom, walk, setAttackHook, setMapHook, gain, perk, swapMap, inVoid, HOME, sendMarch, report } from './save.js';
 import { key, unkey, surround, canRaid } from './world.js';
 import { rivalOf, flatUntil, claimed, possumAt, RIVALS } from './npc.js';
 import { hash } from './rng.js';
@@ -38,15 +38,15 @@ export function marchable(k) {
 export const tileName = t => { const lt = liveTile(t); return lt.rival !== undefined ? RIVALS[lt.rival].short + ' fort' : t.type === 'outpost' ? 'outpost' : t.type === 'stronghold' ? 'Stronghold' : t.type === 'lair' ? t.name + '\'s lair' : 'duck camp'; };
 
 // Everyone loses about the same share; rounding keeps whole crew.
-function cut(units, f) {
+function cut(units, f, tally) {
   const out = {}; let lost = 0;
-  for (const u in units) { const n = units[u], gone = Math.min(n, Math.round(n * f)); if (n - gone > 0) out[u] = n - gone; lost += gone; }
+  for (const u in units) { const n = units[u], gone = Math.min(n, Math.round(n * f)); if (n - gone > 0) out[u] = n - gone; lost += gone; if (tally && gone) tally[u] = (tally[u] || 0) + gone; }
   return { left: out, lost };
 }
 // The hex is yours. Possum buildings on it stay up, for you now.
 export function claimHex(k) {
   const pb = possumAt(k);
-  S.world.owned[k] = Date.now(); claimed(k);
+  S.world.owned[k] = Date.now(); claimed(k); S.takes = (S.takes || 0) + 1;
   if (pb) S.pb[k] = pb;
 }
 // ---- auto attacks: a hex level goes on autopilot once you have beaten it (or tougher) by hand AUTO_NEED times ----
@@ -64,19 +64,19 @@ function arrive(m0, now, notes) {
   if (!t || t.type === 'lair' || t.land === 'lake') { for (const m of ms) walk(k, backOf(m), m.units); return; }
   const all = ms.reduce((g, m) => { for (const u in m.units) g[u] = (g[u] || 0) + m.units[u]; return g; }, {});
   const name = tileName(t), a = atkPower(all, m0.from, k), f = foePower(t);
-  let lost = 0;
+  let lost = 0; const gone = {}, base = { k, where: name, sent: all, lost: gone, mine: a.power, enemy: f, from: ms.length };
   if (a.power >= f) {
     const share = Math.min(MARCH.winLoss, MARCH.winLoss * f / a.power) * (1 - (perk().loss || 0)), pb = possumAt(k);
     claimHex(k); S.stats.wins++;
-    const loot = lootTotal(campFor(liveTile(t))); for (const r in loot) loot[r] = Math.round(loot[r] * MARCH.loot); gain(loot);
+    const loot = lootTotal(campFor(liveTile(t))); for (const r in loot) loot[r] = Math.round(loot[r] * MARCH.loot);
     // everyone left moves in; if that is more than the hex holds, the extra spreads to your nearby land over the next hour
     const g = S.garrison[k] = {};
-    for (const m of ms) { const c = cut(m.units, share); lost += c.lost; for (const u in c.left) g[u] = (g[u] || 0) + c.left[u]; }
+    for (const m of ms) { const c = cut(m.units, share, gone); lost += c.lost; for (const u in c.left) g[u] = (g[u] || 0) + c.left[u]; }
     if (!armyRoom(g)) delete S.garrison[k];
-    notes.push(`Your troops took a ${name}!${pb ? ` You got the possums' ${POSSUM_B[pb].name}.` : ''}${lost ? ` ${lost} bonked.` : ''}`);
+    report({ ...base, kind: 'win', loot: gain(loot), note: pb ? `You got the possums' ${POSSUM_B[pb].name}.` : '' });
   } else {
-    for (const m of ms) { const c = cut(m.units, MARCH.loseLoss * (1 - (perk().safe || 0))); lost += c.lost; walk(k, backOf(m), c.left); }
-    notes.push(`Your troops got pushed back from a ${name}. They needed ${f} strength, they had ${a.power}.${lost ? ` ${lost} bonked.` : ''}`);
+    for (const m of ms) { const c = cut(m.units, MARCH.loseLoss * (1 - (perk().safe || 0)), gone); lost += c.lost; walk(k, backOf(m), c.left); }
+    report({ ...base, kind: 'loss', note: 'The rest are walking home.' });
   }
 }
 setAttackHook(arrive);

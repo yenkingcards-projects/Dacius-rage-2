@@ -28,6 +28,8 @@ function fresh() {
     heroes: ['dacius'], champ: null, hlv: {}, garrison: {}, marches: [], posts: {}, barr: {}, forts: {}, tdWins: {}, tdTeam: [], tdPlan: {}, tdAuto: false, tdTip: 0, plans: [{ sq: [] }, { sq: [] }, { sq: [] }], planOn: -1, buyN: 1, speed: 1, skirm: 1, intro: false, relics: {}, relicOn: [], relicNew: {}, hunts: {}, hgear: {}, hcoin: {}, huntN: 0, arch: { cart: 1, range: 1, next: 0, best: 0 }, hol: {}, tut: 0, decoDone: 1, sound: true, last: now,
     // pb: possum buildings you took. hole: when the black hole opened (0: not yet). maps: the map you are not on.
     pb: {}, hole: 0, mapOn: 'home', maps: {}, voidChamp: null, parked: null, lvWins: {}, spill: {}, spillAt: 0, eatAt: 0, mix: {},
+    // reports: what happened out on the map, newest first. takes/collectAt: when Collect all is ready.
+    reports: [], repN: 0, repSeen: 0, takes: 0, collectAt: 0,
   };
 }
 
@@ -443,12 +445,30 @@ export function tick(now = Date.now()) {
     S.nextRetake = now + 10 * 60e3;
     const roll = retakeRoll(getWorld(), S.world.owned, hash(S.world.seed, now / 60e3 | 0), now);
     if (roll) {
-      const name = roll.tile.type === 'outpost' ? 'your ' + roll.tile.res + ' outpost' : 'a hex you hold';
-      if (roll.lost) { loseLand(roll.tile.q + ',' + roll.tile.r); notes.push('Ducks took back ' + name + '. Raid it again to reclaim it.'); }
-      else notes.push('Ducks tried to take back ' + name + (roll.strong ? ', but your Stronghold held them off.' : ' and failed.'));
+      const k = roll.tile.q + ',' + roll.tile.r, where = roll.tile.type === 'outpost' ? 'outpost' : 'hex';
+      if (roll.lost) { loseLand(k); report({ kind: 'lost', k, where, foe: 'Ducks', note: 'Raid it again to win it back.' }); }
+      else report({ kind: 'held', k, where, foe: 'Ducks', note: roll.strong ? 'Your Stronghold held them off.' : 'They gave up and went home.' });
     }
   }
   return notes;
+}
+
+// ---- reports: battles and marches, written up so you can read them ----
+export function report(r) {
+  r.id = S.repN = (S.repN || 0) + 1; r.at = r.at || Date.now(); r.void = inVoid() ? 1 : 0;
+  S.reports.unshift(r); if (S.reports.length > 30) S.reports.length = 30;
+  return r;
+}
+export const unread = () => S.reports.filter(r => !r.read).length;
+// ---- Collect all: ready once an hour, or after every 5 hexes you take ----
+export const COLLECT_MS = 3600e3, COLLECT_TAKES = 5;
+const prodBufs = () => S.yard.filter(e => B[e.t].kind === 'prod' && !e.fresh && (e.buf || 0) >= 1);
+export const collectReady = () => S.tut >= 99 && (Date.now() - (S.collectAt || 0) >= COLLECT_MS || (S.takes || 0) >= COLLECT_TAKES) && prodBufs().length > 0;
+export function collectAll() {
+  const got = {};
+  for (const e of prodBufs()) { const n = collect(e); if (n) got[B[e.t].res] = (got[B[e.t].res] || 0) + n; }
+  if (Object.keys(got).length) { S.collectAt = Date.now(); S.takes = 0; persist(); }
+  return got;
 }
 
 export function collect(e) {

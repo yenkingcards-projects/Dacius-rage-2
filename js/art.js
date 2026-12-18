@@ -859,6 +859,15 @@ export const HI_DRAW = {
     hp(g, [[16, 14], [80, 14], [80, 90], [16, 90]], '#c88a50'); hp(g, [[23, 22], [73, 22], [73, 83], [23, 83]], '#fffaf0', 3); hp(g, [[36, 6], [60, 6], [60, 22], [36, 22]], '#c4ccd6', 4);
     for (const [y, on] of [[34, 1], [51, 1], [68, 0]]) { g.lineWidth = 5; g.lineCap = 'round'; g.strokeStyle = on ? '#2a9a3a' : '#c8b48c'; g.beginPath(); if (on) { g.moveTo(29, y); g.lineTo(34, y + 6); g.lineTo(42, y - 6); } else { g.rect(30, y - 5, 10, 10); } g.stroke(); g.strokeStyle = '#8a6a4a'; g.beginPath(); g.moveTo(50, y); g.lineTo(66, y); g.stroke(); }
   },
+  scroll: g => { // a battle report: a paper sheet with a wax seal
+    hp(g, [[22, 12], [74, 12], [74, 82], [22, 82]], '#fff4d8'); hp(g, [[16, 6], [80, 6], [80, 18], [16, 18]], '#e0c088'); hp(g, [[16, 78], [80, 78], [80, 90], [16, 90]], '#e0c088');
+    g.lineWidth = 5; g.lineCap = 'round'; g.strokeStyle = '#b09468'; for (const [y, w] of [[32, 40], [44, 34], [56, 26]]) { g.beginPath(); g.moveTo(30, y); g.lineTo(30 + w, y); g.stroke(); }
+    hc(g, 64, 64, 12, '#d8402a', 4); hc(g, 64, 64, 5, '#ff8a6a', 0);
+  },
+  sack: g => { // a sack spilling planks, bolts and snacks
+    hp(g, [[30, 30], [66, 30], [80, 62], [74, 88], [22, 88], [16, 62]], '#c8945a'); hp(g, [[34, 18], [62, 18], [58, 32], [38, 32]], '#a8743a', 4);
+    hc(g, 48, 60, 13, '#f2c03a', 4); g.fillStyle = '#a8743a'; g.font = 'bold 18px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('+', 48, 61);
+  },
   cog: g => { g.save(); g.translate(48, 48); for (const [c, w, l] of [[ink, 24, 44], ['#c4ccd6', 15, 39]]) { g.fillStyle = c; for (let i = 0; i < 8; i++) { g.save(); g.rotate(i * Math.PI / 4); g.fillRect(-w / 2, -l, w, l); g.restore(); } g.beginPath(); g.arc(0, 0, c === ink ? 33 : 28, 0, 7); g.fill(); } hc(g, 0, 0, 12, '#5a4232'); g.restore(); },
   barr: g => { // a little barracks with a flag
     hp(g, [[12, 46], [84, 46], [84, 88], [12, 88]], '#7a9ad8'); hp(g, [[6, 48], [24, 22], [72, 22], [90, 48]], '#2f5fc0'); hp(g, [[40, 60], [56, 60], [56, 88], [40, 88]], '#3a2614', 4); hp(g, [[46, 4], [74, 10], [46, 18]], '#ffd04a', 4); g.fillStyle = ink; g.fillRect(43, 2, 5, 22);

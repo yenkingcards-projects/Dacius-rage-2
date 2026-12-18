@@ -14,6 +14,7 @@ import { unlock, sfx, setSound } from './audio.js';
 import { intro, tutFrame, skipTut } from './tut.js';
 import './npc.js';
 import { snapshot, welcomeBack, dailyDue, applyCosmetics } from './ducks.js';
+import { popNew, setReportNav } from './reports.js';
 import { wipe } from './ui.js';
 import { snowfall } from './holidayart.js';
 import { syncHoliday } from './merchant.js';
@@ -55,7 +56,7 @@ function boot() {
   $('#placebar').addEventListener('click', e => { const b = e.target.closest('[data-pl]'); if (b) { unlock(); onPlace(b.dataset.pl); } });
   $('#bbar').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (b) { unlock(); if (cur.onBar) cur.onBar(b.dataset.b); } });
   addEventListener('pointerdown', unlock, { once: true });
-  applyCosmetics(); syncHoliday();
+  applyCosmetics(); syncHoliday(); setReportNav(go);
   const before = snapshot(), notes = tick();
   go('yard');
   refreshHud();
@@ -81,6 +82,7 @@ function boot() {
       if (S.tut < 99) S.nextRaid = Math.max(S.nextRaid, Date.now() + 5 * 60e3);
       const due = S.nextRaid <= Date.now();
       for (const n of tick()) { toast(n); sfx('build'); }
+      if ((curName === 'yard' || curName === 'map') && !sheetOpen() && S.tut >= 99) popNew();
       if (curName === 'yard' || curName === 'map' || (curName === 'td' && siege.building)) refreshHud();
       if (curName === 'yard' && !sheetOpen() && $('#placebar').classList.contains('hidden')) { corner(); selbar(); }
       if (due && !wasDue && curName === 'yard') { sfx('alarm'); banner(`${icon('duck', 44)}<br>Duck raid!`); toast('They are gathering outside your Yard. Tap them when you are ready.', 'warn'); }

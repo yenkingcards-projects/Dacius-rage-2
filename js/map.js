@@ -11,6 +11,7 @@ import { openSheet, closeSheet, costHtml, toast, $, time } from './ui.js';
 import { icon, iconCanvas, unitCard, heroCard } from './art.js';
 import { sfx } from './audio.js';
 import { trainMenu, troopMaker } from './train.js';
+import { reportsMenu, reportsBtn, collectBtn, doCollectAll } from './reports.js';
 
 const HS = 44, SQ3 = Math.sqrt(3);
 const center = (q, r) => [HS * 1.5 * q, HS * SQ3 * (r + q / 2)];
@@ -37,12 +38,12 @@ function tipBar() {
   }
   const b = bonus(), n = npc(), mine = n.parties.filter(p => S.world.owned[p.to]).length, v = inVoid();
   const hole = S.hole ? `<button data-y="hole" class="rb side t">${icon('hole', 30)}${v ? 'Sprawl' : 'Void'}</button>` : '';
-  $('#bar').innerHTML = `<button data-y="yard" class="rb home t">${icon('yard', 46)}Home</button><button data-y="maker" class="rb up t">${icon('crew', 30)}Troops</button>${hole}
+  $('#bar').innerHTML = `<button data-y="yard" class="rb home t">${icon('yard', 46)}Home</button><button data-y="maker" class="rb up t">${icon('crew', 30)}Troops</button>${hole}${reportsBtn('m')}${collectBtn('m')}
     <div class="maptip"><b>${v ? 'The Void · ' : ''}Land ${b.land - (S.parked ? S.parked.land : 0)}</b> · +${Math.round(b.prod * 100)}%<br><small>${mine ? `<b style="color:#ffb070">${mine} war ${mine > 1 ? 'parties are' : 'party is'} coming. Tap to fight.</b>` : 'Tap your land to send troops.'}</small></div>`;
 }
 function exit() { sendFrom = null; }
 function stopSend() { sendFrom = null; sel = null; tipBar(); }
-export const mapBar = a => { if (a === 'nosend') stopSend(); if (a === 'hole') holeSheet(); if (a === 'maker') troopMaker(null, { back: closeSheet }); };
+export const mapBar = a => { if (a === 'reports') reportsMenu(); if (a === 'collectall' && doCollectAll()) tipBar(); if (a === 'nosend') stopSend(); if (a === 'hole') holeSheet(); if (a === 'maker') troopMaker(null, { back: closeSheet }); };
 
 // What you can see only changes when your land changes, so work it out once.
 let seenKey = '', seen = new Set();
