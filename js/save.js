@@ -364,7 +364,7 @@ export function rallyAll(k, keep = []) {
   for (const from of [HOME, ...Object.keys(S.garrison)]) {
     if (from === k || keep.includes(from)) continue;
     const a = armyAt(from), u = {}; for (const x in a) if (a[x] > 0) u[x] = a[x];
-    const r = armyRoom(u); if (r && sendMarch(from, k, u)) n += r;
+    const r = armyRoom(u); if (r && sendMarch(from, k, u)) { n += r; S.marches[S.marches.length - 1].ral = 1; }
   }
   return n;
 }
@@ -402,7 +402,12 @@ function marchTick(now, notes) {
     S.marches.splice(S.marches.indexOf(m), 1);
     if (m.atk && atkHook && !S.world.owned[m.to]) { atkHook(m, now, notes); continue; }
     if (m.back || !S.world.owned[m.to]) { addArmy(S.crew, m.units); if (!m.back) notes.push('That land was lost, so your reinforcements came home.'); }
-    else { addArmy(S.garrison[m.to] || (S.garrison[m.to] = {}), m.units); if (!m.sp) notes.push('Reinforcements arrived.'); }
+    else {
+      addArmy(S.garrison[m.to] || (S.garrison[m.to] = {}), m.units);
+      // the last group reaching the rally point: your big army is ready
+      if (m.ral && isRally(m.to) && !S.marches.some(x => x.to === m.to && x.ral)) report({ kind: 'army', k: m.to, where: 'rally point', sent: { ...S.garrison[m.to] }, mine: holdPower(m.to), note: 'Send it from there to take land, or keep it as a wall.' });
+      else if (!m.sp) notes.push('Reinforcements arrived.');
+    }
   }
 }
 // A hex was lost: half the garrison is bonked, the rest (and anyone still training there) run home.
@@ -467,11 +472,15 @@ export function tick(now = Date.now()) {
   while (S.queue.length && now >= S.queue[0].end) { const q = S.queue.shift(); S.crew[q.u] = (S.crew[q.u] || 0) + 1; }
   if (S.research && now >= S.research.end) { S.levels[S.research.u] = S.research.to; notes.push(U[S.research.u].name + ' reached level ' + S.research.to + '!'); S.research = null; }
   if (S.champ && now >= S.champ.end) { S.heroes.push(S.champ.id); notes.push(HEROES[S.champ.id].name + ' joined your champions!'); S.champ = null; }
+  const doneAt = [];
   for (const k in S.barr) {
     const b = S.barr[k];
     if (b.up && now >= b.up.end) { b.lv = b.up.to; delete b.up; notes.push(b.lv > 1 ? `Barracks are now level ${b.lv}` : 'Barracks are built. Train crew right at your outpost!'); }
-    while (b.q.length && now >= b.q[0].end) { const g = S.garrison[k] || (S.garrison[k] = {}), q = b.q.shift(); g[q.u] = (g[q.u] || 0) + 1; }
+    let made = 0;
+    while (b.q.length && now >= b.q[0].end) { const g = S.garrison[k] || (S.garrison[k] = {}), q = b.q.shift(); g[q.u] = (g[q.u] || 0) + 1; made++; }
+    if (made && !b.q.length) doneAt.push(k);
   }
+  if (doneAt.length) notes.push(doneAt.length > 1 ? `Training done at ${doneAt.length} outposts. Their barracks are free.` : 'Training done at an outpost. Its barracks are free.');
   marchTick(now, notes); spillTick(now); huntTick(now, notes);
   // the army eats, a little at a time
   if (S.eatAt) { const h = Math.min(8, Math.max(0, now - S.eatAt) / 3600e3); S.res.snacks = Math.max(0, S.res.snacks - eatRate() * h); }

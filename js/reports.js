@@ -5,6 +5,7 @@ import { S, persist, unread, collectReady, collectAll } from './save.js';
 import { openSheet, closeSheet, fmt, time, $, haptic, toast, flyTo } from './ui.js';
 import { icon, unitCard } from './art.js';
 import { sfx } from './audio.js';
+import { threats, defendPlan, defend, nameOf } from './outposts.js';
 
 let nav = null;
 export const setReportNav = f => { nav = f; };
@@ -15,6 +16,7 @@ const KIND = {
   loss: { title: 'Pushed back', ico: 'sword', sfx: 'lose', line: r => `Your troops lost at ${an(r.where)}.` },
   held: { title: 'Land defended', ico: 'shield', sfx: 'win', line: r => `${r.foe} hit your ${r.where} and lost.` },
   lost: { title: 'Land lost', ico: 'duck', sfx: 'lose', line: r => `${r.foe} took your ${r.where}.` },
+  army: { title: 'Army ready!', ico: 'flag', sfx: 'win', line: r => `Your big army at the ${r.where} is together, strength ${fmt(r.mine)}.` },
   warn: { title: 'Attack coming!', ico: 'sword', sfx: 'alarm', line: r => `Coming for your ${r.where}: ${r.foe.replace(/^A /, 'a ')}.` },
 };
 const ago = at => { const s = (Date.now() - at) / 1000; return s < 60 ? 'just now' : time(s).replace(/ \d+s$/, '') + ' ago'; };
@@ -26,18 +28,23 @@ export function reportSheet(id, back) {
   const r = S.reports.find(x => x.id === id); if (!r) return reportsMenu();
   r.read = 1; persist();
   const K = KIND[r.kind] || KIND.win, rows = [];
-  if (r.sent && count(r.sent)) rows.push(['Your troops', `${count(r.sent)} sent`, faces(r.sent)]);
-  if (r.kind !== 'warn') rows.push(['Bonked', count(r.lost) ? `${count(r.lost)} lost` : 'Nobody', count(r.lost) ? faces(r.lost) : '']);
+  if (r.sent && count(r.sent)) rows.push(r.kind === 'army' ? ['In the army', `${count(r.sent)} crew`, faces(r.sent)] : ['Your troops', `${count(r.sent)} sent`, faces(r.sent)]);
+  if (r.kind !== 'warn' && r.kind !== 'army') rows.push(['Bonked', count(r.lost) ? `${count(r.lost)} lost` : 'Nobody', count(r.lost) ? faces(r.lost) : '']);
   if (r.mine && r.enemy) {
     const p = Math.round(100 * r.mine / (r.mine + r.enemy));
     rows.push(['Strength', `${fmt(r.mine)} vs ${fmt(r.enemy)}`, `<div class="vsbar"><i style="width:${p}%"></i></div>`]);
   }
   const loot = RES_KEYS.filter(k => r.loot && r.loot[k]);
   if (loot.length) rows.push(['Loot', '', `<div class="loot">${loot.map(k => `<span>${icon(k, 24)}<b>+${fmt(r.loot[k])}</b></span>`).join('')}</div>`]);
+  const p = r.kind === 'warn' && r.eta > Date.now() ? threats().find(x => x.to === r.k) : null;
+  const dp = p ? defendPlan(r.k, p) : null;
+  if (r.kind === 'army') rows.push(['Strength', fmt(r.mine), '']);
+  if (dp) rows.push(['Your side', dp.gap ? `${fmt(dp.gap)} strength short` : 'Enough troops to hold', '']);
   if (r.kind === 'warn') rows.push(['Arrives', r.eta > Date.now() ? 'in ' + time((r.eta - Date.now()) / 1000) : 'Already there', '']);
   const body = `<div class="rephead ${r.kind}">${icon(K.ico, 54)}<div><b class="t">${K.title}</b><small>${K.line(r)}</small><small class="when">${ago(r.at)}${r.void ? ' · in the Void' : ''}</small></div></div>
     <div class="repbody">${rows.map(([a, b, c]) => `<div class="stat"><span>${a}</span><b>${b}</b></div>${c}`).join('')}${r.note ? `<p class="sub">${r.note}</p>` : ''}</div>`;
   const acts = [{ label: 'All reports', fn: () => reportsMenu(back) }];
+  if (dp && dp.gap > 0) acts.push({ label: `${icon('shield', 22)} Send defenders`, fn: () => { const d = defend(r.k, p); persist(); if (d.n) sfx('rally'); toast(d.n ? d.short ? `${d.n} crew on the way. Still ${d.short} strength short.` : `${d.n} crew on the way. ${nameOf(r.k)} will hold.` : 'Nobody free can get there in time.'); reportSheet(id, back); } });
   if (r.kind === 'warn' && r.eta > Date.now() && nav) acts.push({ label: `${icon('world', 22)} To the Sprawl`, cls: 'main', fn: () => { closeSheet(); nav('map'); } });
   else acts.push({ label: 'OK', cls: 'main', fn: back || closeSheet });
   openSheet('Report', body, acts, { cls: 'report' });

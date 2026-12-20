@@ -12,6 +12,7 @@ import { icon, iconCanvas, unitCard, heroCard } from './art.js';
 import { sfx } from './audio.js';
 import { trainMenu, troopMaker } from './train.js';
 import { reportsMenu, reportsBtn, collectBtn, doCollectAll } from './reports.js';
+import { outpostsMenu, threats, defendPlan } from './outposts.js';
 
 const HS = 44, SQ3 = Math.sqrt(3);
 const center = (q, r) => [HS * 1.5 * q, HS * SQ3 * (r + q / 2)];
@@ -38,12 +39,20 @@ function tipBar() {
   }
   const b = bonus(), n = npc(), mine = n.parties.filter(p => S.world.owned[p.to]).length, v = inVoid();
   const hole = S.hole ? `<button data-y="hole" class="rb side t">${icon('hole', 30)}${v ? 'Sprawl' : 'Void'}</button>` : '';
-  $('#bar').innerHTML = `<button data-y="yard" class="rb home t">${icon('yard', 46)}Home</button><button data-y="maker" class="rb up t">${icon('crew', 30)}Troops</button>${hole}${reportsBtn('m')}${collectBtn('m')}
+  $('#bar').innerHTML = `<button data-y="yard" class="rb home t">${icon('yard', 46)}Home</button><button data-y="maker" class="rb up t">${icon('crew', 30)}Troops</button>${postsBtn()}${hole}${reportsBtn('m')}${collectBtn('m')}
     <div class="maptip"><b>${v ? 'The Void · ' : ''}Land ${b.land - (S.parked ? S.parked.land : 0)}</b> · +${Math.round(b.prod * 100)}%<br><small>${mine ? `<b style="color:#ffb070">${mine} war ${mine > 1 ? 'parties are' : 'party is'} coming. Tap to fight.</b>` : 'Tap your land to send troops.'}</small></div>`;
 }
+// The Outposts board button: a red dot when land needs defending, gold when a barracks is free.
+function postsBtn() {
+  const k = Object.keys(S.world.owned).filter(k => k !== HOME); if (!k.length) return '';
+  const danger = threats().some(p => defendPlan(p.to, p).gap > 0), idle = k.some(k => barrLv(k) && !queueAt(k).length && !(S.barr[k] && S.barr[k].up) && roomLeft(k) > 0);
+  return `<button data-y="posts" class="rb posts t">${icon('tower', 26)}Outposts${danger ? '<span class="tdot"></span>' : idle ? '<span class="tdot gold"></span>' : ''}</button>`;
+}
+// Center the map on a hex and open it.
+function focus(k) { const t = getWorld().get(k); if (!t) return; const [x, y] = center(t.q, t.r); V.cam.x = x; V.cam.y = y; sel = k; info(t); }
 function exit() { sendFrom = null; }
 function stopSend() { sendFrom = null; sel = null; tipBar(); }
-export const mapBar = a => { if (a === 'reports') reportsMenu(); if (a === 'collectall' && doCollectAll()) tipBar(); if (a === 'nosend') stopSend(); if (a === 'hole') holeSheet(); if (a === 'maker') troopMaker(null, { back: closeSheet }); };
+export const mapBar = a => { if (a === 'reports') reportsMenu(); if (a === 'collectall' && doCollectAll()) tipBar(); if (a === 'nosend') stopSend(); if (a === 'hole') holeSheet(); if (a === 'maker') troopMaker(null, { back: closeSheet }); if (a === 'posts') outpostsMenu({ onGo: focus }); };
 
 // What you can see only changes when your land changes, so work it out once.
 let seenKey = '', seen = new Set();
@@ -86,6 +95,7 @@ function badges(g, k, s) {
   const [x, y] = toScreen(...center(...unkey(k))), p = armyPower(S.garrison[k]), pl = postLv(k), bl = barrLv(k) || (S.barr[k] ? 1 : 0);
   if (x < -s || y < -s || x > V.W + s || y > V.H + s) return;
   if (p) { const w = s * .86, h = s * .36, by = y + s * .34; g.fillStyle = '#0e1a30'; g.fillRect(x - w / 2 - 2, by - 2, w + 4, h + 4); g.fillStyle = '#e8f4ff'; g.fillRect(x - w / 2, by, w, h); g.imageSmoothingEnabled = true; g.drawImage(iconCanvas('reinf'), x - w / 2 + 1, by - s * .06, h * 1.3, h * 1.3); g.fillStyle = '#12306a'; g.font = `900 ${h * .85}px system-ui, sans-serif`; g.fillText(p, x + h * .5, by + h * .54); }
+  if (bl && barrLv(k) && !queueAt(k).length && !S.barr[k].up && roomLeft(k) > 0) { g.fillStyle = `rgba(255,208,74,${.35 + .3 * Math.sin(V.t * 4)})`; g.beginPath(); g.arc(x + s * .54, y - s * .04, s * .3, 0, 7); g.fill(); }
   if (bl) { g.imageSmoothingEnabled = true; g.globalAlpha = barrLv(k) ? 1 : .5; g.drawImage(iconCanvas('barr'), x + s * .3, y - s * .28, s * .48, s * .48); g.globalAlpha = 1; }
   if (isRally(k)) { // a gold flag that waves, and a slow gold ring round the hex
     const px = x + s * .08, top = y - s * 1.05, w = Math.sin(V.t * 5) * s * .05;
