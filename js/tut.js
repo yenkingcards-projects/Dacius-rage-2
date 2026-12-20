@@ -3,8 +3,9 @@
 import { B, cost } from './data.js';
 import { S, persist, countOf, limitOf, afford } from './save.js';
 import { V, tileScreen } from './view.js';
-import { buildingSprite, buildingCard, icon } from './art.js';
-import { $, openSheet, closeSheet, toast, sheetOpen } from './ui.js';
+import { buildingSprite, queenCard } from './art.js';
+import { play, CHAPTERS } from './story.js';
+import { $, closeSheet, toast, sheetOpen } from './ui.js';
 import { tutHex } from './map.js';
 
 const bld = t => () => { const e = S.yard.find(e => e.t === t && !e.fresh); return e ? { b: e } : null; };
@@ -25,15 +26,20 @@ const cur = () => (S.tut >= 1 && S.tut <= STEPS.length ? STEPS[S.tut - 1] : null
 export const tut = () => cur() || {};
 export const tutOn = () => S.tut < 99;
 
-const LINES = [
-  'Dacius! The ducks are back, and this time they brought a whole empire.',
-  'I\'m Queen L. I\'ll show you around your Yard. Build it up, train a crew, and take the Sprawl back one hex at a time.',
+// The opening scene: duck scouts barge into the Yard, Dacius chases them off, and Queen L explains.
+const Q = ['queen', 'Queen L'], D = ['dacius', 'Dacius'], SC = ['duck:waddler', 'Duck Scout'], GN = ['duck:gunner', 'Goose Gunner'];
+export const OPENING = [
+  [SC, 'QUACK! Found it! The Yard with all the Planks!'],
+  [GN, 'Grab the Snacks! Grab the Bolts! Grab... is that a hot tub?'],
+  [D, 'Hey! Out of my Yard, you feathery little thieves!'],
+  [SC, 'Retreat! RETREAT! Tell the Emperor the Yard has a very angry guy!'],
+  [Q, 'Nicely done, Dacius. But those were only scouts. The whole Duck Empire is marching this way.'],
+  [Q, 'I\'m Queen L. Build up your Yard, train a crew, and we take the Sprawl back one hex at a time.'],
+  [D, 'One hex at a time. With RAGE.'],
 ];
 export function intro(again) {
-  let i = 0;
-  const show = () => openSheet('Queen L', `<div class="row"><img src="${buildingCard('throne', 1, 64)}" width="72" height="72" alt=""><p>${LINES[i]}</p></div>`,
-    [{ label: i < LINES.length - 1 ? 'Next' : 'Let\'s go', cls: 'main', fn: () => { i++; if (i < LINES.length) show(); else { closeSheet(); if (!again && S.tut === 0) { S.intro = true; advance(); } } } }]);
-  show();
+  closeSheet();
+  play(OPENING, () => { if (!again && S.tut === 0) { S.intro = true; advance(); } });
 }
 
 function advance() {
@@ -47,6 +53,9 @@ function finish() {
   S.tut = 99; S.nextRaid = Date.now() + 5 * 60e3;
   hide();
   toast('That\'s the basics! Ducks will raid your Yard every so often, so keep your defenses strong.', 'warn');
+  // Chapter 1 starts on its own, so the story is there from the first few minutes
+  const st = S.story || (S.story = { ch: 0, seen: {} });
+  if (st.ch === 0 && !st.seen[0]) { st.seen[0] = 1; setTimeout(() => { if (!sheetOpen()) play(CHAPTERS[0].scene, () => toast('Chapter 1: claim 3 hexes of the Sprawl. Find it under Quests, then Story.')); }, 2500); }
   persist();
 }
 export function skipTut() { finish(); }
@@ -64,7 +73,7 @@ export function tutFrame(scene) {
   if (!s) { if (S.tut !== 0) hide(); return; }
   if ((s.scene || 'yard') !== scene) { hide(); return; }
   const tip = $('#tip'), arrow = $('#arrow'), open = sheetOpen();
-  if (tip.dataset.k !== String(S.tut)) { tip.innerHTML = `${icon('flag', 30)}<div><b>Queen L</b>${s.tip}</div>`; tip.dataset.k = String(S.tut); }
+  if (tip.dataset.k !== String(S.tut)) { tip.innerHTML = `<img class="qface" src="${queenCard(48)}" width="38" height="38" alt=""><div><b>Queen L</b>${s.tip}</div>`; tip.dataset.k = String(S.tut); }
   tip.classList.toggle('low', !!s.low);
   tip.classList.toggle('hidden', open);
   let p = null;

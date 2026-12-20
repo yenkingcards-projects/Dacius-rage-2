@@ -2,7 +2,7 @@
 // Boss lairs on the Sprawl are won here, and skirmishes (Champions menu) are for practice and levels.
 import { cheer } from './holidays.js';
 import { cheerRow } from './merchant.js';
-import { HERO_ORDER, UNIT_ORDER, LAIRS, RES_KEYS } from './data.js';
+import { HERO_ORDER, UNIT_ORDER, LAIRS, VOID_LAIRS, RES_KEYS } from './data.js';
 import { S, persist, gain, heroX, fx as relics, findRelic, hasHero, heroLv, unitLv, lvOf, getWorld, nextSpeed } from './save.js';
 import { Tactics, heroUnit, crewUnit, levelUp, GROUND, KINDS, BW, BH, MAX_TEAM, STATS, STAT_NAME, BRACE, dist } from './tactics.js';
 import { V, toScreen, shake, label, edgeTint } from './view.js';
@@ -21,7 +21,7 @@ export const showdown = { enter, exit, draw, update, tap, onBar, resize: fit, pi
 
 function enter(nav, o) {
   go = nav; ctx = { ...o }; tk = null; done = false; q = []; wait = 0; anim = null; clear(); danger = null; look = null; barKey = ''; xpGot = {};
-  if (o.tile) { const n = Math.max(0, LAIRS.indexOf(o.tile.name)); ctx.level = [4, 7, 11, 15][n]; ctx.boss = o.tile.name; ctx.seed = o.tile.seed; } else { ctx.level = o.skirm; ctx.boss = null; ctx.seed = hash(S.world.seed, 61, o.skirm); }
+  if (o.tile) { const v = VOID_LAIRS.indexOf(o.tile.name), n = Math.max(0, LAIRS.indexOf(o.tile.name)); ctx.level = v >= 0 ? [9, 12, 14, 15][v] : [4, 7, 11, 15][n]; ctx.boss = o.tile.name; ctx.seed = o.tile.seed; } else { ctx.level = o.skirm; ctx.boss = null; ctx.seed = hash(S.world.seed, 61, o.skirm); }
   $('#bar').classList.add('hidden'); $('#selbar').classList.add('hidden'); showHud(false);
   // start from a sensible team: your champions, then one of each of your strongest crew
   team = HERO_ORDER.filter(hasHero).sort((a, b) => heroLv(b) - heroLv(a)).slice(0, 4).map(id => 'h:' + id);

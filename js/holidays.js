@@ -41,7 +41,13 @@ export const HOLIDAYS = {
     ],
   },
 };
-export const SUITS = { santa: { name: 'Santa Suit', desc: 'Red coat, white trim and the hat. Every champion wears it.' }, elf: { name: 'Elf Outfit', desc: 'Green tunic and a hat with a bell. Every champion wears it.' } };
+export const SUITS = { santa: { name: 'Santa Suit', desc: 'Red coat, white trim and the hat. Every champion wears it.' }, elf: { name: 'Elf Outfit', desc: 'Green tunic and a hat with a bell. Every champion wears it.' },
+  captain: { name: 'Sky Captain', desc: 'Blue coat, gold buttons and a peaked cap. Every champion wears it.' },
+  knight: { name: 'Yard Knight', desc: 'Silver armour and a red plume. Every champion wears it.' },
+  royal: { name: 'Royal Rager', desc: 'A purple robe and a little gold crown. Every champion wears it.' },
+  pirate: { name: 'Sea Dog outfit', desc: 'Striped shirt, a red sash and a captain\'s hat. Every champion wears it.' },
+  astro: { name: 'Space Cadet suit', desc: 'A white space suit with a bubble helmet. Every champion wears it.' },
+  chef: { name: 'Grill Master apron', desc: 'A white apron and a tall chef\'s hat. Every champion wears it.' } };
 
 // ---- the calendar ----
 const DAY = 864e5, q = new URLSearchParams(typeof location === 'undefined' ? '' : location.search), force = q.has('debug') ? q.get('holiday') : null;

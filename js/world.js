@@ -1,6 +1,6 @@
 // The Sprawl: a hex world map (axial q, r; flat-top hexes). Tiles come from the world seed, so only
 // what you own is saved. You can raid a hex next to land you hold; 2+ stars claims it.
-import { WORLD_R, LAIRS, RES_KEYS, POST_PAY, POST_PROD, SURROUND } from './data.js';
+import { WORLD_R, LAIRS, VOID_LAIRS, RES_KEYS, POST_PAY, POST_PROD, SURROUND } from './data.js';
 // R: the map's radius. The first Sprawl is WORLD_R; the Void past the black hole is bigger and tougher.
 import { rng, hash } from './rng.js';
 
@@ -25,7 +25,7 @@ export function makeWorld(seed, R = WORLD_R) {
     const rr = rng(hash(seed, q, r)), v = rr(), v2 = rr(), v3 = rr();
     let type = 'camp', res = null, name = null;
     if (d === 0) type = 'home';
-    else if (lairs.has(key(q, r))) { type = 'lair'; name = LAIRS[lairs.get(key(q, r))]; }
+    else if (lairs.has(key(q, r))) { type = 'lair'; name = (big ? VOID_LAIRS : LAIRS)[lairs.get(key(q, r))]; }
     else if (d >= 2 && v < .17) { type = 'outpost'; res = RES_KEYS[Math.floor(v2 * 3)]; }
     else if (d >= 2 && v < .26) type = 'stronghold';
     let L = Math.max(1, Math.min(14, Math.round((big ? 3 + d * 11 / R : d * 1.25) + (v2 - .5) * 1.6)));

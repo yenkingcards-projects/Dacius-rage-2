@@ -394,3 +394,13 @@ button.mini.off { filter: grayscale(.8); opacity: .6; }
 .repline.new { box-shadow: inset 5px 0 0 var(--red); } .repline.new b::after { content: ' · new'; color: var(--red); font-size: 11px; }
 .repline.win .sico { background: #c8f0b8; } .repline.lost .sico { background: #ffc8b8; } .repline.loss .sico { background: #ffe0c0; } .repline.held .sico { background: #c8dcff; } .repline.warn .sico { background: #fff0a8; }
 .repline .sico { width: 40px; height: 40px; border-radius: 10px; border: 2px solid var(--ink); }
+/* Rage Rank: the bar under the Hall badge, the badge on each rank and the road. */
+#hud .lvl { pointer-events: auto; cursor: pointer; }
+.rkbar { display: block; width: 86px; height: 5px; margin-top: 2px; border-radius: 3px; background: rgba(255,255,255,.16); overflow: hidden; } .rkbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffd04a, #ff8a1a); }
+.rbadge { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; font-size: 15px; color: #fff; background: radial-gradient(circle at 35% 30%, #ffd86a, #d88a1a 70%); border: 2.5px solid var(--ink); text-shadow: 0 1px 0 var(--ink); }
+.rbadge.big { width: 54px; height: 54px; font-size: 24px; }
+.rankhead { display: flex; gap: 10px; align-items: center; padding: 4px 2px 8px; } .rankhead > div { flex: 1; }
+.ucard.bigrank { border-color: #c8901a; box-shadow: inset 0 0 0 2px #ffd04a; }
+ul.got { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+/* Ducks barge into a story scene: their picture shakes. */
+#vn.loud .vbox img { animation: vshake .45s ease-in-out; } @keyframes vshake { 0%, 100% { transform: none; } 20% { transform: translateX(-6px) rotate(-4deg); } 40% { transform: translateX(6px) rotate(4deg); } 60% { transform: translateX(-4px) rotate(-2deg); } 80% { transform: translateX(3px); } }

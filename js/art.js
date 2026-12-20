@@ -392,6 +392,35 @@ const DRAW = {
     blob(x - 6, y - 6, 9, '#2f7a2a'); blob(x + 6, y - 6, 9, '#2f7a2a'); blob(x, y - 11, 10, '#3f9a34');
     blob(x - 3, y - 14, 5, '#5ab84a'); blob(x + 5, y - 8, 2, '#e84a5a'); blob(x - 6, y - 4, 2, '#e84a5a'); blob(x + 1, y - 15, 2, '#e84a5a');
   },
+  // ---- decorations bought with Golden Ducks ----
+  statue(p) {
+    p.flat(.1, .1, 1.8, 1.8, 0, '#b8b0a2', null);
+    p.box(.6, .6, .8, .8, 0, 16, '#9c968c', { top: '#c8c0b2' });
+    const g = p.g, [x, y] = p.P(1, 1, 16), st = '#d8d2c4';
+    ell(g, x, y - 18, 10, 14, st, INK, 1.3); circ(g, x, y - 38, 8, st, INK, 1.3);
+    stick(g, x + 8, y - 22, x + 18, y - 40, 3, st); stick(g, x + 18, y - 40, x + 18, y - 52, 2.4, '#b8b2a4');
+    g.fillStyle = '#f0c040'; g.beginPath(); g.moveTo(x - 6, y - 44); g.lineTo(x - 6, y - 50); g.lineTo(x - 3, y - 47); g.lineTo(x, y - 52); g.lineTo(x + 3, y - 47); g.lineTo(x + 6, y - 50); g.lineTo(x + 6, y - 44); g.closePath(); g.fill(); g.strokeStyle = INK; g.lineWidth = 1; g.stroke();
+  },
+  flowers(p) {
+    p.box(.15, .15, .7, .7, 0, 5, '#8a5a32', { top: '#5a3a1e' });
+    const g = p.g, [x, y] = p.P(.5, .5, 5);
+    for (const [dx, dy, c] of [[-6, -6, '#e84a5a'], [5, -8, '#ffd04a'], [0, -12, '#c84ad8'], [-2, -3, '#ff8ab4'], [7, -2, '#5ab4ff']]) { stick(g, x + dx, y + 2, x + dx, y + dy, 1.2, '#3f8a34'); circ(g, x + dx, y + dy, 3.2, c, INK, .8); circ(g, x + dx, y + dy, 1.1, '#fff4d8', null, 0); }
+  },
+  lamp(p) {
+    p.cyl(.5, .5, .14, 0, 3, '#4a4a52');
+    p.cyl(.5, .5, .05, 3, 40, '#2a2a30');
+    const g = p.g, [x, y] = p.P(.5, .5, 44);
+    g.globalAlpha = .3; circ(g, x, y, 12, '#ffe27a', null, 0); g.globalAlpha = 1;
+    g.fillStyle = '#ffe27a'; g.fillRect(x - 4, y - 5, 8, 9); g.strokeStyle = INK; g.lineWidth = 1.2; g.strokeRect(x - 4, y - 5, 8, 9);
+    g.fillStyle = '#2a2a30'; g.beginPath(); g.moveTo(x - 6, y - 5); g.lineTo(x, y - 11); g.lineTo(x + 6, y - 5); g.closePath(); g.fill();
+  },
+  arch(p) {
+    p.flat(.1, .1, 1.8, 1.8, 0, '#9a8a6a', null);
+    for (const [u, v] of [[.35, .9], [1.45, .9]]) p.box(u, v, .2, .2, 0, 38, '#c8b08a', { top: '#e0cca4' });
+    const g = p.g, [a, b] = p.P(.45, 1, 38), [c, d] = p.P(1.55, 1, 38);
+    g.strokeStyle = '#3f8a34'; g.lineWidth = 7; g.beginPath(); g.moveTo(a, b); g.quadraticCurveTo((a + c) / 2, Math.min(b, d) - 26, c, d); g.stroke();
+    for (let i = 0; i <= 6; i++) { const t = i / 6, x = (1 - t) ** 2 * a + 2 * (1 - t) * t * (a + c) / 2 + t * t * c, y = (1 - t) ** 2 * b + 2 * (1 - t) * t * (Math.min(b, d) - 26) + t * t * d; circ(g, x, y - 2, 2.6, ['#e84a5a', '#ffd04a', '#ff8ab4'][i % 3], INK, .7); }
+  },
   stump(p) { p.cyl(.5, .5, .25, 0, 7, '#7a4a26', '#d8a868'); const [x, y] = p.P(.5, .5, 7); p.g.strokeStyle = '#a07040'; p.g.beginPath(); p.g.ellipse(x, y, 5, 2.5, 0, 0, 7); p.g.stroke(); },
   site(p, lv, s) {
     p.flat(.1, .1, s - .2, s - .2, 0, DIRT, null);
@@ -789,6 +818,37 @@ export function heroCard(id, size = 48) {
   const k = 'hero:' + id + size + (HOL.suit || '');
   if (!cache.has(k)) cache.set(k, snap(g => { g.translate(size / 2, size - 3); hero(g, HEROES[id], size / 50, false, 0, .3); }, size, size));
   return cache.get(k);
+}
+// Queen L: a royal purple gown, a gold crown with a red gem, long dark hair and a scepter topped with a duck-free star.
+export function queenCard(size = 48) {
+  const k = 'queen:' + size;
+  if (!cache.has(k)) cache.set(k, snap(g => { g.translate(size / 2, size - 3); queen(g, size / 50); }, size, size));
+  return cache.get(k);
+}
+function queen(g, k) {
+  const gown = '#7a3ab8', lo = shade(gown, -.25), GOLD = '#ffd04a';
+  // hair falls behind the shoulders
+  g.beginPath(); g.ellipse(-.5 * k, -21 * k, 9 * k, 11 * k, 0, 0, 7); g.fillStyle = '#3a2418'; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.4 * k; g.stroke();
+  // gown: a bell from the waist down, with a lighter front panel
+  g.beginPath(); g.moveTo(-6 * k, -15 * k); g.quadraticCurveTo(-13 * k, -5 * k, -15 * k, 0); g.lineTo(15 * k, 0); g.quadraticCurveTo(13 * k, -5 * k, 6 * k, -15 * k); g.closePath();
+  g.fillStyle = gown; g.fill(); g.lineWidth = 1.5 * k; g.stroke();
+  g.beginPath(); g.moveTo(-2.5 * k, -12 * k); g.lineTo(-5 * k, 0); g.lineTo(5 * k, 0); g.lineTo(2.5 * k, -12 * k); g.closePath(); g.fillStyle = '#b07ae8'; g.fill();
+  for (const y of [-8, -4]) { g.fillStyle = GOLD; g.fillRect(-4 * k, y * k, 8 * k, 1.2 * k); }
+  torso(g, k, lo, 12, 8);
+  // a gold sash across the chest
+  g.beginPath(); g.moveTo(-6 * k, -13.5 * k); g.lineTo(4 * k, -6.5 * k); g.lineTo(6 * k, -8 * k); g.lineTo(-4 * k, -15 * k); g.closePath(); g.fillStyle = GOLD; g.fill(); g.lineWidth = 1 * k; g.stroke();
+  face(g, k, -23, '#d9956a', 6.3);
+  // fringe and a little smile
+  g.fillStyle = '#3a2418'; g.beginPath(); g.ellipse(-1 * k, -27.5 * k, 6.8 * k, 3 * k, 0, Math.PI, 0); g.fill();
+  g.strokeStyle = INK; g.lineWidth = 1 * k; g.beginPath(); g.arc(3 * k, -21 * k, 1.8 * k, .2, Math.PI - .4); g.stroke();
+  // crown
+  g.beginPath(); g.moveTo(-5.5 * k, -29 * k); g.lineTo(-6 * k, -35 * k); g.lineTo(-3 * k, -32 * k); g.lineTo(0, -37 * k); g.lineTo(3 * k, -32 * k); g.lineTo(6 * k, -35 * k); g.lineTo(5.5 * k, -29 * k); g.closePath();
+  g.fillStyle = GOLD; g.fill(); g.lineWidth = 1.3 * k; g.stroke();
+  circ(g, 0, -31.5 * k, 1.4 * k, '#e8302a', INK, .8 * k);
+  // scepter in her right hand
+  stick(g, 10 * k, -4 * k, 13 * k, -26 * k, 2.6 * k, INK); stick(g, 10 * k, -4 * k, 13 * k, -26 * k, 1.4 * k, '#c89a2a');
+  star(g, 13.4 * k, -28.5 * k, 3.4 * k, GOLD);
+  circ(g, 9.5 * k, -9 * k, 2.2 * k, '#d9956a', INK, 1 * k);
 }
 export function unitCard(type, size = 40) {
   const k = 'unit:' + type + size;

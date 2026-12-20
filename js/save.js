@@ -30,6 +30,8 @@ function fresh() {
     pb: {}, hole: 0, mapOn: 'home', maps: {}, voidChamp: null, parked: null, lvWins: {}, spill: {}, rally: null, spillAt: 0, eatAt: 0, mix: {},
     // reports: what happened out on the map, newest first. takes/collectAt: when Collect all is ready.
     reports: [], repN: 0, repSeen: 0, takes: 0, collectAt: 0,
+    // Rage Rank (rank.js): rxp is rank points from jobs and rings, rank is the last rank you claimed. perm: lasting bonuses from ranks and rings.
+    rxp: 0, rank: 1, rankSeen: 1, perm: {}, jobs: null, rings: {},
   };
 }
 
@@ -92,7 +94,7 @@ function addDeco(yard, seed, n) {
 }
 export function clearDeco(e) {
   const d = B[e.t];
-  if (d.kind !== 'deco' || !afford(d.clear)) return null;
+  if (d.kind !== 'deco' || d.orn || !afford(d.clear)) return null;
   pay(d.clear);
   S.yard.splice(S.yard.indexOf(e), 1);
   S.stats.cleared = (S.stats.cleared || 0) + 1;
@@ -101,6 +103,19 @@ export function clearDeco(e) {
   return out;
 }
 export const isDeco = e => B[e.t].kind === 'deco';
+export const isOrn = e => !!B[e.t].orn;
+// Decorations you own but have not placed: S.cos.orn[t].
+export const ornLeft = t => ((S.cos.orn || {})[t]) || 0;
+export function placeOrn(t, x, y) {
+  if (!B[t].orn || ornLeft(t) < 1) return null;
+  S.cos.orn[t]--;
+  const e = { id: newId(), t, lv: 1, x, y, buf: 0, last: Date.now() };
+  S.yard.push(e); return e;
+}
+export function putAway(e) {
+  if (!isOrn(e) || !S.yard.includes(e)) return false;
+  S.yard.splice(S.yard.indexOf(e), 1); S.cos.orn = S.cos.orn || {}; S.cos.orn[e.t] = ornLeft(e.t) + 1; return true;
+}
 
 export function persist() { S.nextId = nextId; S.last = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage full or blocked */ } }
 export function reset() { localStorage.removeItem(KEY); S = fresh(); world = null; persist(); }
@@ -134,7 +149,8 @@ export function bonus() {
 }
 
 // ---- relics: what the ones on display add up to (see relics.js) ----
-export const fx = () => relicFx(S.relics, S.relicOn);
+// Relics on display, plus the lasting bonuses from Rage Ranks and finished rings (S.perm).
+export const fx = () => { const o = relicFx(S.relics, S.relicOn), p = S.perm; if (p) for (const k in p) if (k in o) o[k] += p[k]; return o; };
 export const slots = () => relicSlots(hallLv());
 // A relic turns up: a new one, or a level for one you have. Past the top level it pays Golden Ducks instead.
 export function addRelic(id) {
@@ -201,6 +217,7 @@ export function startUpgrade(e) {
   pay(c);
   const t = Math.round(buildTime(e.t, to) * (1 - fx().build));
   if (t <= 0) e.lv = to; else e.up = { to, end: Date.now() + t * 1000, total: t };
+  S.stats.ups = (S.stats.ups || 0) + 1;
   return true;
 }
 
@@ -210,7 +227,7 @@ export function placeNew(t, x, y) {
   pay(c);
   const e = { id: newId(), t, lv: 1, x, y, buf: 0, last: Date.now() };
   if (bt > 0) { e.up = { to: 1, end: Date.now() + bt * 1000, total: bt }; e.fresh = 1; }
-  S.yard.push(e);
+  S.yard.push(e); S.stats.ups = (S.stats.ups || 0) + 1;
   return e;
 }
 
@@ -376,6 +393,9 @@ let atkHook = null;
 export const setAttackHook = f => { atkHook = f; };
 let mapHook = null;
 export const setMapHook = f => { mapHook = f; };
+// Other modules that want a turn on the clock (rank.js). Each returns notes to show.
+const tickHooks = [];
+export const addTickHook = f => { tickHooks.push(f); };
 function marchTick(now, notes) {
   for (const m of S.marches.slice()) {
     if (now < m.eta) continue;
@@ -423,6 +443,7 @@ export function train(u, n = 1, k = null) {
   S.res.snacks -= U[u].cost * n;
   let end = Math.max(Date.now(), q.length ? q[q.length - 1].end : 0);
   for (let i = 0; i < n; i++) { end += step; q.push({ u, end }); }
+  S.stats.trained = (S.stats.trained || 0) + n;
   return n;
 }
 // Battle speed, remembered between fights.
@@ -457,6 +478,7 @@ export function tick(now = Date.now()) {
   S.eatAt = now;
   if (npcTick) for (const n of npcTick(now)) notes.push(n);
   if (mapHook) for (const n of mapHook(now)) notes.push(n);
+  for (const h of tickHooks) for (const n of h(now)) notes.push(n);
   if (!npcTick && now >= S.nextRetake) {
     S.nextRetake = now + 10 * 60e3;
     const roll = retakeRoll(getWorld(), S.world.owned, hash(S.world.seed, now / 60e3 | 0), now);

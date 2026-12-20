@@ -1,11 +1,12 @@
 // Your Yard: build, upgrade, move, collect, clear and train.
 import { GRID, B, U, UNIT_ORDER, SHOP_TABS, UNIT_MAX, cost, buildTime, researchCost, unitMul, RES, boostsFor, boostWorks, siegeAmp, siegeData } from './data.js';
 import { questMenu, questsDue, questOpen } from './quests.js';
-import { S, persist, hallLv, lvOf, countOf, limitOf, roomOf, crewUsed, busy, builders, startUpgrade, rush, rushCost, collect, placeNew, prodX, fx, researchSecs, clearDeco, isDeco, afford, unitLv, unitCap, startResearch, researchRush, rushResearch } from './save.js';
+import { S, persist, hallLv, lvOf, countOf, limitOf, roomOf, crewUsed, busy, builders, startUpgrade, rush, rushCost, collect, placeNew, prodX, fx, researchSecs, clearDeco, isDeco, afford, unitLv, unitCap, startResearch, researchRush, rushResearch, isOrn, placeOrn, putAway } from './save.js';
 import { PRESETS, applyPreset, saveSlot, loadSlot } from './layouts.js';
 import { storyMenu, storyDue, replay } from './story.js';
 import { friendsMenu, friendsPick } from './friends.js';
-import { ducksMenu, ducksPick, dailyDue, missionsMenu, missionsDue } from './ducks.js';
+import { ducksMenu, ducksPick, dailyDue, missionsMenu, missionsDue, setPlaceFn } from './ducks.js';
+import { rankMenu, rankDue, jobsDue } from './rank.js';
 import { champsMenu, champsPick, champReady } from './champs.js';
 import { makeVillage, stepVillage, villagers, drawVillager, drawNight, tapVillager } from './village.js';
 import { V, T, HW, HH, rr, tileFill, drawGround, drawScene, fitYard, tileScreen, toWorld, bar, label, pickAt, pickAll } from './view.js';
@@ -71,13 +72,16 @@ function dotOf(id) {
   if (id === 'ups') return busy() < builders() ? upgradesReady() : 0;
   if (id === 'champs') return champReady() ? '!' : 0;
   if (id === 'missions') return missionsDue();
-  if (id === 'ducks') return dailyDue() ? 1 : 0;
+  if (id === 'ducks') return (dailyDue() ? 1 : 0) + jobsDue();
+  if (id === 'rank') return rankDue();
   if (id === 'story') return storyDue() ? 1 : 0;
   if (id === 'quest') return questsDue();
   if (id === 'events') { const h = holidayButton(); return (ducksHere() ? 1 : 0) + (h && h[2] ? +h[2] || 1 : 0); }
   return 0;
 }
 onHub(a => onBar(a), dotOf);
+// The Duck shop places a decoration you just bought.
+setPlaceFn(t => { closeSheet(); startPlace(t); });
 // Things that come and go: duck raids and holidays.
 function eventsSheet() {
   const here = ducksHere(), hol = holidayButton(), left = (S.nextRaid - Date.now()) / 1000;
@@ -86,8 +90,9 @@ function eventsSheet() {
 }
 export function onBar(a) {
   // the Quests button opens whatever is waiting first
-  if (a === 'quests') return onBar(S.tut < 99 ? 'quest' : ['ducks', 'missions', 'story', 'events', 'quest'].find(dotOf) || 'missions');
+  if (a === 'quests') return onBar(S.tut < 99 ? 'quest' : ['ducks', 'rank', 'missions', 'story', 'events', 'quest'].find(dotOf) || 'missions');
   if (a === 'events') return eventsSheet();
+  if (a === 'rank') return rankMenu();
   if (a === 'reports') return reportsMenu();
   if (a === 'collectall') { if (doCollectAll()) corner(); return; }
   if (a === 'build') { tutNote('shop'); return shop(); }
@@ -120,7 +125,9 @@ export function selbar() {
   const e = sel(), el = $('#selbar');
   if (!e || place) { el.classList.add('hidden'); return; }
   const d = B[e.t], out = [], btn = (a, ic, txt, cls = '') => ({ a, cls, html: ic + txt });
-  if (isDeco(e)) {
+  if (isOrn(e)) {
+    out.push(btn('info', icon('info', 26), 'Info'), btn('move', icon('move', 26), 'Move'), btn('away', icon('chest', 26), 'Put away'));
+  } else if (isDeco(e)) {
     out.push(btn('info', icon('info', 26), 'Info'));
     out.push(btn('clear', icon('axe', 26), `<small>${costHtml(d.clear)}</small>`, afford(d.clear) ? 'up' : 'off'));
   } else {
@@ -161,6 +168,7 @@ export function onSel(a) {
   if (a === 'hunt') return questMenu('hunt', go);
   if (a === 'raid') { tutNote('map'); return go('map'); }
   if (a === 'move') { const t = e.t, id = e.id; selId = null; return startPlace(t, id); }
+  if (a === 'away') { if (putAway(e)) { selId = null; selbar(); corner(); persist(); makeWalkers(); toast(`${B[e.t].name} put away. Place it again from the Duck shop.`); } return; }
   if (a === 'clear') {
     const [sx, sy] = top(e), r = clearDeco(e);
     if (!r) return toast('Not enough Snacks to clear it.');
@@ -232,7 +240,7 @@ export function onPlace(a) {
   if (a === 'no') { place = null; $('#placebar').classList.add('hidden'); corner(); return; }
   if (!fits(place.t, place.x, place.y, place.id)) { sfx('crack'); return toast('It does not fit there.'); }
   if (place.id) { const e = S.yard.find(e => e.id === place.id); e.x = place.x; e.y = place.y; sfx('thud'); pop(e); place = null; $('#placebar').classList.add('hidden'); corner(); persist(); makeWalkers(); return; }
-  const t = place.t, e = placeNew(t, place.x, place.y);
+  const t = place.t, e = B[t].orn ? placeOrn(t, place.x, place.y) : placeNew(t, place.x, place.y);
   if (!e) { toast('Can not build that right now.'); return; }
   sfx('thud'); pop(e); persist(); tutNote('placed:' + t); makeWalkers();
   if (t === 'fence' && countOf('fence') < limitOf('fence') && afford(cost('fence', 1))) {
@@ -324,6 +332,7 @@ function statRows(e, lv, nx) {
 }
 function info(e) {
   const d = B[e.t];
+  if (isOrn(e)) return openSheet(d.name, `<div class="row"><img src="${buildingCard(e.t)}" width="64" height="64" alt=""><p>${d.desc}</p></div><p>A decoration from the Duck shop. Move it anywhere, or put it away to place it later.</p>`);
   if (isDeco(e)) return openSheet(d.name, `<div class="row"><img src="${buildingCard(e.t)}" width="64" height="64" alt=""><p>${d.desc}</p></div><p>Clearing costs ${costHtml(d.clear)}${d.back ? ' and gives back ' + costHtml(d.back, { planks: 1e9, snacks: 1e9 }) : ''}. Sometimes you find a Golden Duck.</p>`);
   let body = `<div class="row"><img src="${buildingCard(e.t, e.lv)}" width="72" height="72" alt=""><div><b>Level ${e.lv}</b> of ${d.max}<br><small>${d.desc}</small></div></div>${statRows(e, e.lv)}`;
   if (e.up) body += `<p class="hl">${e.fresh ? 'Building' : 'Upgrading to level ' + e.up.to}: ${time((e.up.end - Date.now()) / 1000)} left.</p>`;

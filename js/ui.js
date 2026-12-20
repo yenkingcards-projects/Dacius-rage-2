@@ -16,7 +16,7 @@ export function costHtml(c, have = S.res) {
 export const HUBS = {
   shop:  [['build', 'build', 'Build'], ['ups', 'up', 'Upgrade'], ['layout', 'plan', 'Layout'], ['dshop', 'gold', 'Duck shop']],
   crew:  [['crew', 'squad', 'Train'], ['champs', 'champ', 'Champions']],
-  quest: [['missions', 'list', 'Missions'], ['ducks', 'chest', 'Daily'], ['story', 'book', 'Story'], ['quest', 'bow', 'Adventure'], ['events', 'flag', 'Events']],
+  quest: [['missions', 'list', 'Missions'], ['ducks', 'chest', 'Daily'], ['rank', 'star', 'Rank'], ['story', 'book', 'Story'], ['quest', 'bow', 'Adventure'], ['events', 'flag', 'Events']],
   menu:  [['menu', 'cog', 'Settings'], ['friends', 'pals', 'Friends']],
 };
 let hubGo = null, hubDot = () => 0;
@@ -134,10 +134,10 @@ export function banner(html) {
 }
 
 // Top HUD in the Yard (and on the map): level and builders on the left, resource bars on the right.
-export function hud(cap, used, room, busy, hallLv, land) {
+export function hud(cap, used, room, busy, hallLv, land, rk = [1, 0]) {
   const h = $('#hud');
   if (!h.dataset.ready) {
-    h.innerHTML = `<div class="col"><div class="lvl"><div class="badge t" id="h-lv"></div><div><b class="t">Rage Hall</b><small id="h-land"></small></div></div>
+    h.innerHTML = `<div class="col"><div class="lvl"><div class="badge t" id="h-lv"></div><div><b class="t">Rage Hall</b><small id="h-land"></small><span class="rkbar"><i id="h-rk"></i></span></div></div>
         <div class="chip">${icon('hammer', 18)}<b class="t" id="h-bld"></b></div></div>
       <div class="col r">${RES_KEYS.map(k => `<div class="res" id="res-${k}"><i></i><span class="t"></span><em></em>${icon(k, 32)}</div>`).join('')}
         <div class="res" id="res-gold"><i style="background:#f2c03a;width:100%;opacity:.25"></i><span class="t"></span>${icon('gold', 32)}</div>
@@ -156,7 +156,8 @@ export function hud(cap, used, room, busy, hallLv, land) {
   $('#res-crew span').textContent = used + '/' + room;
   $('#res-crew i').style.width = Math.min(100, used / room * 100) + '%';
   $('#h-lv').textContent = hallLv;
-  $('#h-land').textContent = 'Land ' + land;
+  $('#h-land').textContent = 'Rank ' + rk[0] + ' · Land ' + land;
+  $('#h-rk').style.width = Math.min(100, rk[1] * 100) + '%';
   const nb = S.builders || 2; $('#h-bld').textContent = (nb - busy) + '/' + nb + ' builders free';
 }
 export const showHud = on => $('#hud').classList.toggle('hidden', !on);

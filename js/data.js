@@ -77,8 +77,14 @@ export const B = {
               reach: 5, boost: { rate: lv => .08 + .03 * lv }, limit: [0, 0, 0, 1, 1, 1, 1, 2, 2, 2], desc: 'Does the aiming math. Turrets in reach fire faster, and Gadget Garage research is quicker. Your best one also helps in Hold the Line.' },
   lodge:    { name: 'Hunting Lodge', kind: 'army', size: 2, max: 10, hp: lv => 450 * sc(lv, .4), base: { planks: 160, snacks: 120 }, grow: 2, t: 6,
               limit: [0, 1, 1, 1, 1, 1, 1, 1, 1, 1], desc: 'Give each champion a hunting ground and they go out on their own, bring back loot and relics, and buy better gear. Higher levels open new grounds and better gear.' },
+  // Yard decorations: bought with Golden Ducks in the Duck shop and placed anywhere. orn: the price. Ducks ignore them.
+  statue:   { name: 'Golden Duck Statue', kind: 'deco', orn: 60, size: 2, max: 1, hp: () => 1, noBuild: 1, desc: 'A shiny gold duck on a stone base. Pure bragging rights.' },
+  flowers:  { name: 'Flower Bed', kind: 'deco', orn: 12, size: 1, max: 1, hp: () => 1, noBuild: 1, desc: 'Bright flowers in a wooden planter.' },
+  lamp:     { name: 'Garden Lamp', kind: 'deco', orn: 18, size: 1, max: 1, hp: () => 1, noBuild: 1, desc: 'A warm little lamp on an iron post.' },
+  arch:     { name: 'Rage Arch', kind: 'deco', orn: 45, size: 2, max: 1, hp: () => 1, noBuild: 1, desc: 'A stone arch with a Rage flag on top. Walk through it like a champion.' },
 };
 export const DECO = ['rock', 'tree', 'bush', 'stump'];
+export const ORNS = ['flowers', 'lamp', 'arch', 'statue'];
 export const BUILD_ORDER = ['lumber', 'scrap', 'bbq', 'shed', 'lawn', 'bunk', 'garage', 'maptable', 'gerald', 'clap', 'laser', 'paint', 'flak', 'fence', 'fountain', 'amp', 'data', 'lodge'];
 export const SHOP_TABS = { res: { name: 'Resources', list: ['lumber', 'scrap', 'bbq', 'shed'] }, army: { name: 'Army', list: ['lawn', 'bunk', 'garage', 'maptable', 'lodge'] }, def: { name: 'Defense', list: ['gerald', 'clap', 'laser', 'paint', 'flak', 'fence'] }, boost: { name: 'Boosts', list: ['fountain', 'amp', 'data'] } };
 
@@ -206,3 +212,5 @@ export const TILE = {
   lair:       { name: 'Boss Lair', desc: 'A duck boss and their guard. Bring your champions and beat them turn by turn. Big loot and Golden Ducks.' },
 };
 export const LAIRS = ['Sir Quacksalot', 'Baroness Featherfuss', 'Count Honkula', 'The Duck Emperor'];
+// The Void's lair bosses, nearest first. Overgoose Nox, at the edge, gave the Duck Emperor his orders.
+export const VOID_LAIRS = ['Sergeant Squall', 'Madame Molt', 'The Hollow Honker', 'Overgoose Nox'];

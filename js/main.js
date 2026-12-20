@@ -15,6 +15,7 @@ import { intro, tutFrame, skipTut } from './tut.js';
 import './npc.js';
 import { snapshot, welcomeBack, dailyDue, applyCosmetics } from './ducks.js';
 import { popNew, setReportNav } from './reports.js';
+import { rankPts, rankOf, needPts, stepPts } from './rank.js';
 import { wipe } from './ui.js';
 import { snowfall } from './holidayart.js';
 import { syncHoliday } from './merchant.js';
@@ -60,7 +61,7 @@ function boot() {
   const before = snapshot(), notes = tick();
   go('yard');
   refreshHud();
-  $('#hud').addEventListener('click', e => { if (e.target.closest('#res-gold') && curName === 'yard' && !sheetOpen()) { unlock(); sfx('tap'); onBar(dailyDue() ? 'ducks' : 'dshop'); } });
+  $('#hud').addEventListener('click', e => { if (curName !== 'yard' || sheetOpen() || S.tut < 99) return; if (e.target.closest('#res-gold')) { unlock(); sfx('tap'); onBar(dailyDue() ? 'ducks' : 'dshop'); } else if (e.target.closest('.lvl')) { unlock(); sfx('tap'); onBar('rank'); } });
   loadScreen(() => {
     if (S.tut === 0) return intro();
     if (before.away < 10 * 60e3) for (const n of notes) toast(n);
@@ -114,5 +115,5 @@ function loadScreen(done) {
   if (location.search.includes('skipload') || navigator.webdriver) { el.remove(); return done(); }
   requestAnimationFrame(step);
 }
-function refreshHud() { hud(capOf(), crewUsed(false), roomOf(), busy(), hallLv(), bonus().land); }
+function refreshHud() { const p = rankPts(), r = rankOf(p); hud(capOf(), crewUsed(false), roomOf(), busy(), hallLv(), bonus().land, [r, (p - needPts(r)) / stepPts(r)]); }
 boot();

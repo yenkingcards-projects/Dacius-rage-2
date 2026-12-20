@@ -1,13 +1,15 @@
 // Golden Ducks: the daily streak, trophies, and the Golden Duck shop. Golden Ducks are earned in play only.
-import { S, persist, gain, capOf, builders, hallLv, collectReady } from './save.js';
-import { RES_KEYS, RES } from './data.js';
+import { S, persist, gain, capOf, builders, hallLv, collectReady, findRelic, ornLeft } from './save.js';
+import { RES_KEYS, RES, B, ORNS } from './data.js';
+import { RELICS } from './relics.js';
 import { openSheet, closeSheet, toast, banner, burst, flyTo, $, haptic, fmt, time } from './ui.js';
-import { icon, HALL_FLAG } from './art.js';
+import { icon, HALL_FLAG, buildingCard, heroCard, HOL } from './art.js';
 import { sfx } from './audio.js';
 import { storyMenu, chapter } from './story.js';
 import { SUITS } from './holidays.js';
 import { wearSuit } from './merchant.js';
 import { awaySummary, reportsMenu } from './reports.js';
+import { jobsHtml, tapJob, tapWeek } from './rank.js';
 
 const storyClaim = () => S.tut >= 99 && !!chapter() && chapter().done();
 
@@ -62,7 +64,7 @@ function dailyBody() {
   else if (t.saved) note = `You missed yesterday, but your Streak Saver kept your streak going.`;
   else note = `Play every day for more Golden Ducks. Each full week adds <b>+2</b> to every day.`;
   const shield = (t.saved ? 0 : d.shield) > 0 ? `${icon('shield')} Streak Saver ready: miss one day and keep your streak.` : `${icon('shield')} Streak Saver used. Reach Day ${Math.ceil((n + 1) / 7) * 7} to get it back.`;
-  return `<div class="dweek">${tiles.join('')}</div><p class="c">${note}</p><p class="sub c">${shield}</p>`;
+  return `<div class="dweek">${tiles.join('')}</div><p class="c">${note}</p><p class="sub c">${shield}</p>${S.tut >= 99 ? jobsHtml() : ''}`;
 }
 
 // ---- trophies ----
@@ -120,8 +122,17 @@ function claimTrophy(id, btn) {
 
 // ---- the Golden Duck shop ----
 const HUT = [0, 0, 60, 150];
-const FLAGS = { red: ['Classic red', '#e8402a', 0], gold: ['Solid gold', '#f2c03a', 25], purple: ['Royal purple', '#8a4ad0', 15], blue: ['Ocean blue', '#2a8ae8', 15], green: ['Lawn green', '#3ab048', 15] };
+// [name, colour, Golden Ducks, Rage Rank that unlocks it (those are never sold)]
+const FLAGS = { red: ['Classic red', '#e8402a', 0], gold: ['Solid gold', '#f2c03a', 25], purple: ['Royal purple', '#8a4ad0', 15], blue: ['Ocean blue', '#2a8ae8', 15], green: ['Lawn green', '#3ab048', 15],
+  pink: ['Bubblegum pink', '#ff6ab4', 20], black: ['Shadow black', '#2a2a30', 20], sunset: ['Sunset orange', '#ff7a2a', 0, 5], night: ['Midnight', '#2a3a8a', 0, 15], rage: ['Rage red and gold', '#c8201a', 0, 40] };
+// Suits sold here, and the ones only Rage Ranks give.
+const SUIT_SHOP = { pirate: 40, astro: 40, chef: 30 }, SUIT_RANK = { captain: 10, knight: 20, royal: 30 };
+export const RELIC_ROLL = 30;
+let placeFn = null;
+export const setPlaceFn = f => { placeFn = f; };
 const wearing = id => id.startsWith('suit:') && S.cos.suit === id.slice(5);
+// Dacius wearing a suit, for the shop list.
+function suitPic(k) { const was = HOL.suit; HOL.suit = k; const p = heroCard('dacius', 40); HOL.suit = was; return p; }
 export function applyCosmetics() { HALL_FLAG.c = (FLAGS[(S.cos || {}).flag] || FLAGS.red)[1]; }
 const trainLeft = () => S.queue.length ? Math.max(0, (S.queue[S.queue.length - 1].end - Date.now()) / 1000) : 0;
 const trainCost = () => Math.max(1, Math.ceil(trainLeft() / 180));
@@ -134,17 +145,22 @@ function shopItems() {
   items.push({ id: 'train', ico: 'crew', name: 'Finish training now', desc: S.queue.length ? `${S.queue.length} crew in training, ${time(trainLeft())} left.` : 'Nobody is training right now.', cost: S.queue.length ? trainCost() : 0, off: S.queue.length ? '' : 'Empty' });
   const shielded = S.nextRaid - Date.now() > 90 * 60e3;
   items.push({ id: 'shield', ico: 'shield', name: 'Duck Shield', desc: shielded ? `Ducks are kept away for ${time((S.nextRaid - Date.now()) / 1000)}.` : 'No duck raids on your Yard for 2 hours.', cost: 8, off: shielded ? 'On' : '' });
-  for (const [k, [name, , c]] of Object.entries(FLAGS)) {
+  items.push({ id: 'relic', ico: 'relic', name: 'Relic roll', desc: 'A random relic, or a level for one you have. Rare ones turn up more often than in raids.', cost: RELIC_ROLL });
+  for (const t of ORNS) { const n = ornLeft(t); items.push({ id: 'orn:' + t, pic: buildingCard(t, 1, 40), name: B[t].name, desc: B[t].desc + (n ? ` You have ${n} to place.` : ''), cost: B[t].orn, place: n > 0 }); }
+  for (const [k, [name, , c, rank]] of Object.entries(FLAGS)) {
     const own = (S.cos.owned || ['red']).includes(k), on = S.cos.flag === k;
-    items.push({ id: 'flag:' + k, ico: 'flag', col: FLAGS[k][1], name: `Hall flag: ${name}`, desc: on ? 'Flying on your Rage Hall now.' : own ? 'Yours. Tap to fly it.' : 'A new flag for your Rage Hall.', cost: own ? 0 : c, off: on ? 'On' : '', own });
+    items.push({ id: 'flag:' + k, ico: 'flag', col: FLAGS[k][1], name: `Hall flag: ${name}`, desc: on ? 'Flying on your Rage Hall now.' : own ? 'Yours. Tap to fly it.' : rank ? `Unlocks at Rage Rank ${rank}.` : 'A new flag for your Rage Hall.', cost: own ? 0 : c, off: on ? 'On' : !own && rank ? 'Rank ' + rank : '', own });
   }
-  for (const k of S.cos.suits || []) items.push({ id: 'suit:' + k, ico: k, name: SUITS[k].name, desc: S.cos.suit === k ? 'Every champion is wearing it.' : SUITS[k].desc, cost: 0, own: true });
+  for (const k of S.cos.suits || []) items.push({ id: 'suit:' + k, pic: suitPic(k), name: SUITS[k].name, desc: S.cos.suit === k ? 'Every champion is wearing it.' : SUITS[k].desc, cost: 0, own: true });
+  for (const [k, c] of Object.entries(SUIT_SHOP)) if (!(S.cos.suits || []).includes(k)) items.push({ id: 'buysuit:' + k, pic: suitPic(k), name: SUITS[k].name, desc: SUITS[k].desc, cost: c });
+  for (const [k, r] of Object.entries(SUIT_RANK)) if (!(S.cos.suits || []).includes(k)) items.push({ id: 'ranksuit:' + k, pic: suitPic(k), name: SUITS[k].name, desc: `${SUITS[k].desc} Unlocks at Rage Rank ${r}.`, cost: 0, off: 'Rank ' + r });
   return items;
 }
 function shopBody() {
   return `<p class="sub c">You have <b>${S.gold}</b> ${icon('gold')}. Earn more from the daily streak, missions, story, raids and clearing rocks.</p><div class="list">` + shopItems().map(it => {
-    const poor = it.cost > S.gold, btn = it.off ? `<small>${it.off}</small>` : it.own ? `<button class="mini" data-a="p:dk:buy:${it.id}">${wearing(it.id) ? 'Take off' : it.id.startsWith('suit:') ? 'Wear' : 'Use'}</button>` : `<button class="mini gold ${poor ? 'off' : ''}" data-a="p:dk:buy:${it.id}">${it.cost} ${icon('gold')}</button>`;
-    return `<div class="ucard"><span class="sico" ${it.col ? `style="--fc:${it.col}"` : ''}>${it.col ? '<i class="fl"></i>' : icon(it.ico || 'hammer', 30)}</span><div><b>${it.name}</b><br><small>${it.desc}</small></div><div class="r">${btn}</div></div>`;
+    const poor = it.cost > S.gold; let btn = it.off ? `<small>${it.off}</small>` : it.own ? `<button class="mini" data-a="p:dk:buy:${it.id}">${wearing(it.id) ? 'Take off' : it.id.startsWith('suit:') ? 'Wear' : 'Use'}</button>` : `<button class="mini gold ${poor ? 'off' : ''}" data-a="p:dk:buy:${it.id}">${it.cost} ${icon('gold')}</button>`;
+    if (it.place) btn = `<button class="mini" data-a="p:dk:place:${it.id.slice(4)}">Place</button>` + btn;
+    return `<div class="ucard"><span class="sico" ${it.col ? `style="--fc:${it.col}"` : ''}>${it.col ? '<i class="fl"></i>' : it.pic ? `<img src="${it.pic}" width="36" height="36" alt="">` : icon(it.ico || 'hammer', 30)}</span><div><b>${it.name}</b><br><small>${it.desc}</small></div><div class="r">${btn}</div></div>`;
   }).join('') + '</div>';
 }
 function buy(id, btn) {
@@ -163,6 +179,9 @@ function buy(id, btn) {
       else if (id === 'train') { const now = Date.now(); for (const q of S.queue) q.end = now; }
       else if (id === 'shield') S.nextRaid = Math.max(S.nextRaid, Date.now() + 2 * 3600e3);
       else if (id.startsWith('flag:')) { const k = id.split(':')[1]; S.cos.owned = [...new Set([...(S.cos.owned || ['red']), k])]; S.cos.flag = k; applyCosmetics(); }
+      else if (id.startsWith('buysuit:')) { const k = id.split(':')[1]; S.cos.suits = [...new Set([...(S.cos.suits || []), k])]; wearSuit(k); }
+      else if (id === 'relic') { const f = findRelic(.35); persist(); sfx('build'); haptic(2); toast(f.gold ? `That relic was maxed, so you got ${f.gold} Golden Ducks back.` : `${RELICS[f.id].name}${f.fresh ? ': a new relic!' : ' is now level ' + f.lv + '.'}`); return ducksMenu('shop'); }
+      else if (id.startsWith('orn:')) { const t = id.slice(4); S.cos.orn = S.cos.orn || {}; S.cos.orn[t] = ornLeft(t) + 1; persist(); sfx('build'); haptic(2); return placeFn ? placeFn(t) : ducksMenu('shop'); }
       persist(); sfx('build'); haptic(2); toast(`${it.name}: done!`);
       ducksMenu('shop');
     } },
@@ -182,6 +201,9 @@ export function ducksPick(v, el) {
   if (a === 'story') return storyMenu();
   if (a === 'tr') return claimTrophy(b, el);
   if (a === 'buy') return buy(b, el);
+  if (a === 'place') return ornLeft(b) > 0 && placeFn && placeFn(b);
+  if (a === 'job') { tapJob(b, el); return ducksMenu('daily'); }
+  if (a === 'week') { tapWeek(); return ducksMenu('daily'); }
 }
 
 // ---- welcome back: what the Yard did while the game was closed ----

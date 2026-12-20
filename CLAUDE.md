@@ -23,6 +23,8 @@ Plain HTML + Canvas 2D + ES modules. No build step, no npm in the game. Vercel d
 - `js/boons.js` siege data: `POSTS` (what each champion gives a turret they man), `PATHS` (the two final upgrades per turret), `PAIRS` (two kinds of turret within `PAIR_R` help each other), `SPOTS` (Hilltop and Power outlet pads), `BOONS` (pick 1 of 3, only every `BOON_EVERY` waves: cards are meant to be rare). Effects live in `towerDef`/`cast`/`hurt` in `siegesim.js`.
 - `js/tactics.js` (rules, no DOM) and `js/showdown.js` (screen): turn-based Showdowns. Scene `tac`, opts `{tile}` (lair) or `{skirm: n}`.
 - `js/champs.js` champion research and levels. `js/village.js` villagers, day and night.
+- `js/rank.js` Rage Rank (points from stats, a reward per rank, gifts), 3 daily jobs + weekly chest, map ring rewards (+1% production each). Test: `node test/progress.mjs`.
+- Decorations (statue, flowers, lamp, arch) are bought with Golden Ducks: `B[t].orn`, kept in `S.cos.orn`, placed free. Story Act 2 (chapters 8-17) runs on the Void map; its bosses are `VOID_LAIRS`.
 - `js/ducks.js` Missions, Daily, Duck shop. `js/npc.js` rival crews, war parties, garrison fights.
 - `js/train.js` training sheet (Lawn and outpost barracks). `js/plans.js` battle plans (squads of 10). `js/upgrades.js` upgrade manager.
 - Holiday events (Christmas is "Merry Duckmas", 10 to 31 December, every year, by the date on the device). Force with `?debug&holiday=christmas`, hide with `?debug&holiday=off`:
