@@ -322,8 +322,8 @@ button.mini.off { filter: grayscale(.8); opacity: .6; }
 @media (max-width: 350px) { .rb.raid, .rb.home { width: 86px; } .rb.duck, .rb.side { left: 100px; width: 60px; } .rb.crew { right: 98px; width: 60px; } }
 
 /* Holiday events: the Yard button, the merchant's menu, the lair */
-.rb.hol { right: 10px; bottom: calc(180px + env(safe-area-inset-bottom, 0px)); width: 72px; height: 68px; border-radius: 18px; font-size: 11px; background: radial-gradient(circle at 40% 30%, #ff7a6a, #d02a22 60%, #8a1612); } .rb.hol.ready { animation: duckglow 1.4s ease-in-out infinite; }
-.hol .card > .head { background: repeating-linear-gradient(115deg, #d8342a 0 22px, #b8241c 22px 44px); color: #fff; }
+.rb.hol { right: 10px; bottom: calc(180px + env(safe-area-inset-bottom, 0px)); width: 72px; height: 68px; border-radius: 18px; font-size: 11px; background: radial-gradient(circle at 40% 30%, color-mix(in srgb, var(--hol1, #d02a22) 60%, #fff), var(--hol1, #d02a22) 60%, color-mix(in srgb, var(--hol1, #d02a22) 55%, #000)); } .rb.hol.ready { animation: duckglow 1.4s ease-in-out infinite; }
+.hol .card > .head { background: repeating-linear-gradient(115deg, var(--hol1, #d8342a) 0 22px, color-mix(in srgb, var(--hol1, #d8342a) 78%, #000) 22px 44px); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
 .zhur { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; } .zhur > div { flex: 1; position: relative; min-height: 76px; padding: 8px 10px; border: 3px solid var(--ink); border-radius: 14px; background: #fff8e6; color: #3a2614; } .zhur p { margin: 0 0 4px; font-size: 13px; line-height: 1.3; font-style: italic; } .zhur small { font-weight: 800; color: #b8301e; }
 .zface { flex: 0 0 80px; height: 80px; display: grid; place-items: end center; overflow: hidden; border: 3px solid var(--ink); border-radius: 14px; background: radial-gradient(circle at 50% 40%, #6a9ac8, #24406a); } .purse { float: right; display: flex; align-items: center; gap: 3px; } .purse b { font-size: 16px; text-shadow: none; }
 .passbar { gap: 8px; margin-bottom: 8px; } .passbar > div { flex: 1; } .passbar small { color: #6a4e34; font-weight: 700; font-size: 11px; }

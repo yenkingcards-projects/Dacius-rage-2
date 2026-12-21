@@ -17,6 +17,7 @@ export const wearSuit = s => { S.cos.suit = s; HOL.suit = s; persist(); };
 export function syncHoliday() {
   const id = activeHoliday(), T = id && HOLIDAYS[id].theme; HOL.on = !!id; HOL.suit = hasSuit(S.cos.suit) ? S.cos.suit : null;
   HOL.ev = id || ''; HOL.tag = id && id !== 'christmas' ? '_' + id : ''; HOL.snow = id === 'christmas'; HOL.fall = T ? T.fall : ''; HOL.lg = T ? T.lg : null; HOL.yg = T && T.yg || null;
+  if (id && typeof document !== 'undefined') { const st = document.documentElement.style, H = HOLIDAYS[id]; st.setProperty('--hol1', H.col); st.setProperty('--hol2', H.col2); }
 }
 // The round button in the Yard: [icon, name, badge], or null when no event is on.
 export function holidayButton() { const id = activeHoliday(); if (!id) return null; const p = progress(id), n = unclaimed(id) + goalsDue(id); return [HOLIDAYS[id].icon, HOLIDAYS[id].short, n || (p.seen ? '' : '!')]; }
@@ -26,7 +27,7 @@ export function lateGifts() { const out = lateClaims(); if (out.length) { openSh
 // ---- one reward as a picture and a few words ----
 function look(id, r) {
   const H = HOLIDAYS[id];
-  return r.suit ? { pic: s => icon(r.suit, s), n: SUITS[r.suit].name, d: SUITS[r.suit].desc } : r.relic ? { pic: s => relicImg(r.relic, s), n: RELICS[r.relic].name, d: relicDesc(r.relic, Math.min(5, (S.relics[r.relic] || 0) + 1)) }
+  return r.suit ? { pic: s => suitPic(r.suit, s), n: SUITS[r.suit].name, d: SUITS[r.suit].desc } : r.relic ? { pic: s => relicImg(r.relic, s), n: RELICS[r.relic].name, d: relicDesc(r.relic, Math.min(5, (S.relics[r.relic] || 0) + 1)) }
     : r.deco ? { pic: s => icon(B[r.deco].pic, s), n: B[r.deco].name, d: `${B[r.deco].desc} Place it in your Yard from the Duck shop.` }
     : r.cash ? { pic: s => icon(H.cash.icon, s), n: `${r.cash}`, d: `${r.cash} ${H.cash.name} to spend at the cart` } : r.gold ? { pic: s => icon('gold', s), n: `${r.gold}`, d: `${r.gold} Golden Ducks` } : { pic: s => icon('gift', s), n: 'Supplies', d: `${fmt(r.n || crateSize(r))} Planks, Bolts and Snacks, even past your storage` };
 }
