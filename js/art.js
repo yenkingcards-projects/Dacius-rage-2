@@ -879,7 +879,7 @@ function queen(g, k) {
   g.fillStyle = hair; g.beginPath(); g.ellipse(-.5 * k, -27.5 * k, 7 * k, 3.2 * k, 0, Math.PI, 0); g.fill();
   // crown
   g.beginPath(); g.moveTo(-5.5 * k, -29 * k); g.lineTo(-6 * k, -35 * k); g.lineTo(-3 * k, -32 * k); g.lineTo(0, -37 * k); g.lineTo(3 * k, -32 * k); g.lineTo(6 * k, -35 * k); g.lineTo(5.5 * k, -29 * k); g.closePath();
-  g.fillStyle = GOLD; g.fill(); g.lineWidth = 1.3 * k; g.stroke();
+  g.fillStyle = GOLD; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.3 * k; g.stroke();
   circ(g, 0, -31.5 * k, 1.4 * k, '#e0304a', INK, .8 * k);
 }
 export function unitCard(type, size = 40) {
