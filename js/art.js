@@ -776,19 +776,53 @@ function crew(g, u, k, fl, t, step) {
   if (u.pal) { g.fillStyle = '#3ae07a'; g.fillRect(-5 * k, -29 * k, 10 * k, 2 * k); }
 }
 function hero(g, h, k, fl, step, t) {
-  const suit = HOL.suits[HOL.suit], body = suit ? suit.tint[0] : h.color;
+  const L = h.look || {}, suit = HOL.suits[HOL.suit], arm = L.a || h.color, body = suit ? suit.tint[0] : arm, skin = fl ? '#fff' : L.skin || '#eba57c', hair = h.hair;
   // cape
   g.beginPath(); g.moveTo(-6 * k, -16 * k); g.quadraticCurveTo(-10 * k + Math.sin(t * 6) * k, -6 * k, -9 * k, -2 * k); g.lineTo(2 * k, -4 * k); g.lineTo(3 * k, -16 * k); g.closePath();
-  g.fillStyle = shade(h.color, -.25); g.fill(); g.strokeStyle = INK; g.lineWidth = 1.3 * k; g.stroke();
-  if (h.wings) for (const s of [-1, 1]) ell(g, s * 7 * k, -18 * k, 6 * k, 8 * k, '#ff8a1a', INK, 1.2 * k, s * .6);
-  legs(g, k, step, '#2a2a3a');
+  g.fillStyle = shade(arm, -.25); g.fill(); g.strokeStyle = INK; g.lineWidth = 1.3 * k; g.stroke();
+  if (h.wings) wings(g, k, t);
+  legs(g, k, step, L.boots || '#2a2a3a');
   torso(g, k, fl ? '#fff' : body, 13, 12);
+  if (!fl && !suit) { g.fillStyle = L.hi || shade(arm, .2); g.beginPath(); g.ellipse(-3 * k, -15 * k, 3 * k, 1.6 * k, 0, 0, 7); g.fill(); }
   g.fillStyle = suit ? suit.tint[1] : h.trim; g.fillRect(-6.5 * k, -12 * k, 13 * k, 2 * k);
-  face(g, k, -24, fl ? '#fff' : '#eba57c', 6.5);
-  g.fillStyle = h.hair; g.beginPath(); g.ellipse(-1 * k, -29 * k, 7 * k, 3.4 * k, 0, Math.PI, 0); g.fill();
-  if (h.beard) { g.beginPath(); g.ellipse(1 * k, -19 * k, 5.5 * k, 3.5 * k, 0, 0, Math.PI); g.fill(); }
+  if (!fl && !suit) {
+    if (L.paint) { g.fillStyle = shade(arm, -.3); g.fillRect(-4.5 * k, -17.5 * k, 1.6 * k, 11 * k); g.fillRect(3 * k, -17.5 * k, 1.6 * k, 11 * k); for (const [x, y, c] of [[-5, -8, '#ff5ab0'], [4, -14, '#3ac8ff'], [-3, -14, '#ffe23a'], [3.5, -8, '#5ae05a']]) { g.fillStyle = c; g.fillRect(x * k, y * k, 1.8 * k, 1 * k); } }
+    badge(g, k, L, h.trim);
+  }
+  // hair at the back of the head first (a mullet hangs down)
+  if (L.hairStyle === 'mullet') { g.fillStyle = hair; g.beginPath(); g.ellipse(-.5 * k, -22 * k, 7.6 * k, 7 * k, 0, 0, 7); g.fill(); }
+  face(g, k, -24, skin, 6.5);
+  // beard under the hair line
+  if (L.beard) { g.fillStyle = L.stub || hair; g.beginPath(); g.ellipse(1 * k, -20 * k, 5.6 * k, 2.6 * k, 0, 0, Math.PI); g.fill(); }
+  if (L.beard === 'two') for (const x of [-2.5, 4.5]) { g.beginPath(); g.moveTo((x - 2.2) * k, -20 * k); g.lineTo((x + 2.2) * k, -20 * k); g.lineTo(x * k, -14.5 * k); g.closePath(); g.fillStyle = L.stub; g.fill(); g.strokeStyle = INK; g.lineWidth = .8 * k; g.stroke(); }
+  if (L.smile && !fl) { g.strokeStyle = '#7a2a1a'; g.lineWidth = 1.2 * k; g.beginPath(); g.arc(3 * k, -22 * k, 2.2 * k, .2, Math.PI - .2); g.stroke(); }
+  g.fillStyle = hair;
+  if (L.hairStyle === 'buzz') { g.beginPath(); g.ellipse(-.5 * k, -28.5 * k, 6.4 * k, 2.6 * k, 0, Math.PI, 0); g.fill(); }
+  else { g.beginPath(); g.ellipse(-1 * k, -29 * k, 7 * k, 3.4 * k, 0, Math.PI, 0); g.fill(); }
+  if (L.hairStyle === 'spiky') for (const [x, h2] of [[-6, 4], [-3, 5.5], [0.5, 5.5], [4, 4.5]]) { g.beginPath(); g.moveTo((x - 1.8) * k, -30 * k); g.lineTo(x * k, (-30 - h2) * k); g.lineTo((x + 1.8) * k, -30 * k); g.closePath(); g.fill(); }
   if (suit) return suit.wear(g, k);
   star(g, 0, -38 * k, 3 * k, '#ffd04a');
+}
+// the little picture on a hero's chest plate
+function badge(g, k, L, trim) {
+  const e = L.emblem, y = -15.5 * k;
+  if (e === 'cat') { circ(g, 0, y, 2.6 * k, '#fff', INK, .8 * k); for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * 2.4 * k, y - 1 * k); g.lineTo(s * 2 * k, y - 3.8 * k); g.lineTo(s * .6 * k, y - 2.2 * k); g.closePath(); g.fillStyle = '#fff'; g.fill(); } g.fillStyle = INK; g.fillRect(-1.3 * k, y - .5 * k, .8 * k, .8 * k); g.fillRect(.6 * k, y - .5 * k, .8 * k, .8 * k); }
+  else if (e === 'eagle') { g.beginPath(); g.moveTo(-4 * k, y - 1.5 * k); g.lineTo(0, y + .5 * k); g.lineTo(4 * k, y - 1.5 * k); g.lineTo(2 * k, y + 2.5 * k); g.lineTo(0, y + 3.5 * k); g.lineTo(-2 * k, y + 2.5 * k); g.closePath(); g.fillStyle = '#fff'; g.fill(); circ(g, 0, y - 1.6 * k, 1 * k, '#fff', null); }
+  else if (e === 'butterfly') { for (const s of [-1, 1]) { ell(g, s * 1.8 * k, y - .6 * k, 1.8 * k, 1.5 * k, '#ff8a1a', null); ell(g, s * 1.5 * k, y + 1.4 * k, 1.2 * k, 1 * k, '#ff8a1a', null); } g.fillStyle = INK; g.fillRect(-.35 * k, y - 2 * k, .7 * k, 4 * k); }
+  else { circ(g, 0, y, 2.4 * k, trim, INK, .8 * k); circ(g, 0, y, 1.4 * k, e === 'gem' ? L.core || '#4ac8ff' : '#ff6a1a', null); }
+}
+// BBear's monarch wings: black, orange panels, white dots on the rim
+function wings(g, k, t) {
+  const f = 1 - Math.abs(Math.sin(t * 5)) * .12;
+  for (const s of [-1, 1]) {
+    g.save(); g.scale(s * f, 1);
+    g.beginPath(); g.moveTo(1 * k, -17 * k); g.quadraticCurveTo(9 * k, -30 * k, 15 * k, -25 * k); g.quadraticCurveTo(14 * k, -17 * k, 2 * k, -14 * k); g.closePath(); g.fillStyle = '#1a1a1a'; g.fill();
+    g.beginPath(); g.moveTo(2 * k, -14 * k); g.quadraticCurveTo(13 * k, -13 * k, 11 * k, -5 * k); g.quadraticCurveTo(5 * k, -4 * k, 1 * k, -12 * k); g.closePath(); g.fill();
+    g.fillStyle = '#ff9a2a'; g.beginPath(); g.moveTo(3 * k, -17 * k); g.quadraticCurveTo(9 * k, -26 * k, 13 * k, -24 * k); g.quadraticCurveTo(12 * k, -18 * k, 3.5 * k, -15.5 * k); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(3 * k, -13 * k); g.quadraticCurveTo(10 * k, -12.5 * k, 9.5 * k, -7 * k); g.quadraticCurveTo(5.5 * k, -6.5 * k, 3 * k, -11.5 * k); g.closePath(); g.fill();
+    g.fillStyle = '#fff'; for (const [x, y] of [[14, -25], [14.5, -21], [12, -16], [10.5, -9], [8, -5.5]]) g.fillRect(x * k, y * k, .9 * k, .9 * k);
+    g.restore();
+  }
 }
 function duck(g, u, k, fl, t, step) {
   const d = DUCKS[u.type], L = duckLook(u), col = L && L.c || d.color, c = fl ? '#ffffff' : col;
@@ -819,36 +853,34 @@ export function heroCard(id, size = 48) {
   if (!cache.has(k)) cache.set(k, snap(g => { g.translate(size / 2, size - 3); hero(g, HEROES[id], size / 50, false, 0, .3); }, size, size));
   return cache.get(k);
 }
-// Queen L: a royal purple gown, a gold crown with a red gem, long dark hair and a scepter topped with a duck-free star.
+// Queen L, drawn as she looks in Dacius Rage 1: long blonde hair, a blue gown with a white hem, a gold crown with a red gem.
 export function queenCard(size = 48) {
   const k = 'queen:' + size;
   if (!cache.has(k)) cache.set(k, snap(g => { g.translate(size / 2, size - 3); queen(g, size / 50); }, size, size));
   return cache.get(k);
 }
 function queen(g, k) {
-  const gown = '#7a3ab8', lo = shade(gown, -.25), GOLD = '#ffd04a';
-  // hair falls behind the shoulders
-  g.beginPath(); g.ellipse(-.5 * k, -21 * k, 9 * k, 11 * k, 0, 0, 7); g.fillStyle = '#3a2418'; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.4 * k; g.stroke();
-  // gown: a bell from the waist down, with a lighter front panel
-  g.beginPath(); g.moveTo(-6 * k, -15 * k); g.quadraticCurveTo(-13 * k, -5 * k, -15 * k, 0); g.lineTo(15 * k, 0); g.quadraticCurveTo(13 * k, -5 * k, 6 * k, -15 * k); g.closePath();
+  const gown = '#5b7fd6', hair = '#f4d35e', skin = '#f5c8a0', GOLD = '#ffcf3a';
+  // long hair falls behind the shoulders
+  g.beginPath(); g.ellipse(-.5 * k, -20 * k, 9.5 * k, 12 * k, 0, 0, 7); g.fillStyle = hair; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.4 * k; g.stroke();
+  // gown: a bell from the waist down, a light stripe down the front and a white hem
+  g.beginPath(); g.moveTo(-5 * k, -15 * k); g.quadraticCurveTo(-12 * k, -6 * k, -14 * k, 0); g.lineTo(14 * k, 0); g.quadraticCurveTo(12 * k, -6 * k, 5 * k, -15 * k); g.closePath();
   g.fillStyle = gown; g.fill(); g.lineWidth = 1.5 * k; g.stroke();
-  g.beginPath(); g.moveTo(-2.5 * k, -12 * k); g.lineTo(-5 * k, 0); g.lineTo(5 * k, 0); g.lineTo(2.5 * k, -12 * k); g.closePath(); g.fillStyle = '#b07ae8'; g.fill();
-  for (const y of [-8, -4]) { g.fillStyle = GOLD; g.fillRect(-4 * k, y * k, 8 * k, 1.2 * k); }
-  torso(g, k, lo, 12, 8);
-  // a gold sash across the chest
-  g.beginPath(); g.moveTo(-6 * k, -13.5 * k); g.lineTo(4 * k, -6.5 * k); g.lineTo(6 * k, -8 * k); g.lineTo(-4 * k, -15 * k); g.closePath(); g.fillStyle = GOLD; g.fill(); g.lineWidth = 1 * k; g.stroke();
-  face(g, k, -23, '#d9956a', 6.3);
-  // fringe and a little smile
-  g.fillStyle = '#3a2418'; g.beginPath(); g.ellipse(-1 * k, -27.5 * k, 6.8 * k, 3 * k, 0, Math.PI, 0); g.fill();
-  g.strokeStyle = INK; g.lineWidth = 1 * k; g.beginPath(); g.arc(3 * k, -21 * k, 1.8 * k, .2, Math.PI - .4); g.stroke();
+  g.fillStyle = 'rgba(255,255,255,.4)'; g.fillRect(-1.2 * k, -14 * k, 2.4 * k, 12 * k);
+  g.fillStyle = '#fff'; g.fillRect(-13.3 * k, -2.6 * k, 26.6 * k, 2.2 * k);
+  torso(g, k, gown, 11, 8);
+  // bare arms at her sides
+  for (const s of [-1, 1]) { g.fillStyle = skin; g.fillRect((s > 0 ? 5 : -7) * k, -14 * k, 2 * k, 7 * k); }
+  face(g, k, -23, skin, 6.3);
+  // blue eyes over the dots that face() drew, and a smile
+  for (const x of [2, 4.6]) circ(g, x * k, -23.5 * k, 1.1 * k, '#2a4a8a', null);
+  g.strokeStyle = '#c04a5a'; g.lineWidth = 1 * k; g.beginPath(); g.arc(3 * k, -21 * k, 1.8 * k, .2, Math.PI - .4); g.stroke();
+  // blonde fringe
+  g.fillStyle = hair; g.beginPath(); g.ellipse(-.5 * k, -27.5 * k, 7 * k, 3.2 * k, 0, Math.PI, 0); g.fill();
   // crown
   g.beginPath(); g.moveTo(-5.5 * k, -29 * k); g.lineTo(-6 * k, -35 * k); g.lineTo(-3 * k, -32 * k); g.lineTo(0, -37 * k); g.lineTo(3 * k, -32 * k); g.lineTo(6 * k, -35 * k); g.lineTo(5.5 * k, -29 * k); g.closePath();
   g.fillStyle = GOLD; g.fill(); g.lineWidth = 1.3 * k; g.stroke();
-  circ(g, 0, -31.5 * k, 1.4 * k, '#e8302a', INK, .8 * k);
-  // scepter in her right hand
-  stick(g, 10 * k, -4 * k, 13 * k, -26 * k, 2.6 * k, INK); stick(g, 10 * k, -4 * k, 13 * k, -26 * k, 1.4 * k, '#c89a2a');
-  star(g, 13.4 * k, -28.5 * k, 3.4 * k, GOLD);
-  circ(g, 9.5 * k, -9 * k, 2.2 * k, '#d9956a', INK, 1 * k);
+  circ(g, 0, -31.5 * k, 1.4 * k, '#e0304a', INK, .8 * k);
 }
 export function unitCard(type, size = 40) {
   const k = 'unit:' + type + size;
