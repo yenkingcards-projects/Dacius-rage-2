@@ -9,6 +9,7 @@ import { hash } from './rng.js';
 import { openSheet, toast, banner, burst, flyTo, haptic, fmt, $ } from './ui.js';
 import { icon } from './art.js';
 import { sfx } from './audio.js';
+import { cheer as holCheer, activeHoliday, HOLIDAYS } from './holidays.js';
 
 const st = () => S.stats;
 // [stat, points each]
@@ -144,7 +145,7 @@ export function jobsHtml() {
       <div class="r">${ok ? `<button class="mini gold" data-a="p:dk:job:${id}">Claim</button>` : got ? icon('rduck', 24) : `<small>${JOB_PAY.gold} ${icon('gold')}</small>`}</div></div>`;
   }).join('');
   const wok = !J.wgot && J.wn >= WEEK_NEED;
-  return `<h4 class="c">Today's jobs</h4><p class="sub c">Each pays ${JOB_PAY.gold} ${icon('gold')}, ${JOB_PAY.rxp} rank points and a small crate. New jobs every day.</p><div class="list">${rows}
+  return `<h4 class="c">Today's jobs</h4><p class="sub c">Each pays ${JOB_PAY.gold} ${icon('gold')}, ${JOB_PAY.rxp} rank points and a small crate. New jobs every day.${(h => h ? ` During ${HOLIDAYS[h].short}, each also pays ${HOLIDAYS[h].xp.name} and ${HOLIDAYS[h].cash.name}.` : '')(activeHoliday())}</p><div class="list">${rows}
     <div class="ucard ${wok ? 'claim' : ''} ${J.wgot ? 'maxed' : ''}">${icon('chest', 36)}<div><b>Weekly chest</b><br><small>${J.wgot ? 'Opened. A new one starts on Monday.' : `Finish ${WEEK_NEED} jobs this week: ${Math.min(J.wn, WEEK_NEED)} / ${WEEK_NEED}`}</small>${J.wgot ? '' : `<div class="meter"><i style="width:${Math.min(100, J.wn / WEEK_NEED * 100)}%"></i></div>`}</div>
     <div class="r">${wok ? '<button class="mini gold" data-a="p:dk:week">Open</button>' : J.wgot ? icon('rduck', 24) : `<small>${WEEK_PAY.gold} ${icon('gold')} + relic</small>`}</div></div></div>`;
 }
@@ -152,7 +153,7 @@ export function jobsHtml() {
 export function claimJob(id) {
   const J = jobs(); if (!J.ids.includes(id) || J.got[id] || jobLeft(J, id) > 0) return null;
   J.got[id] = 1; J.wn++;
-  const got = payOut(JOB_PAY); persist(); return got;
+  const got = payOut(JOB_PAY); holCheer('job', true); persist(); return got;
 }
 export function claimWeek() {
   const J = jobs(); if (J.wgot || J.wn < WEEK_NEED) return null;

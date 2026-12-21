@@ -4,6 +4,7 @@
 import { B, U, DUCKS, HEROES, HERO_STATS, GRID, unitMul, heroMul } from './data.js';
 import { rng } from './rng.js';
 import { BOONS, PATHS, PAIRS, PAIR_R, SPOTS } from './boons.js';
+import { EV } from './events.js';
 
 export const DT = 1 / 30, MAXT = 4, FLAG = 10, TEAM = 3, POWER_CD = 25;
 // Costs are Rage Coins, earned by bonking ducks. hall: Rage Hall level that unlocks the turret.
@@ -34,13 +35,24 @@ const ROADS = [
 // The bosses of the Christmas Lair, one per room. type: the duck underneath. Each winds up its own trick (cry) and
 // any champion power next to it stops that. What the tricks do is in trick() below.
 export const LAIR = {
-  ginger:  { name: 'General Gingersnap', type: 'honker', hp: 8, armor: .6, cry: 'ICING!', done: 'Turrets iced!', tip: 'He is baked hard. Any champion power next to him cracks his crust for good. His icing glues up turrets.' },
-  nut:     { name: 'King Crunch', type: 'knight', hp: 5, cry: 'TO ARMS!', done: 'Toy soldiers!', tip: 'He calls four toy soldiers out of nowhere. Stop the call with a champion power.' },
-  frost:   { name: 'Big Frost', type: 'honker', hp: 10, cry: 'DEEP BREATH!', done: 'Champions frozen!', tip: 'His breath freezes every champion near him. Step back or stop it. He falls apart into snow ducks.' },
-  tree:    { name: 'Tannenboom', type: 'knight', hp: 6, cry: 'TREE LIGHTS!', done: 'Ducks healed!', tip: 'His lights heal and shield every duck around him. Save a power for it.' },
-  krumpus: { name: 'The Krumpus', type: 'knight', hp: 9, spd: 1.25, cry: 'NAUGHTY LIST!', done: 'Coins stolen!', tip: 'He steals a quarter of your coins and rushes ahead. Hurt him enough and he calls his friends.' },
+  ginger:  { mx: 'crust', name: 'General Gingersnap', type: 'honker', hp: 8, armor: .6, cry: 'ICING!', done: 'Turrets iced!', tip: 'He is baked hard. Any champion power next to him cracks his crust for good. His icing glues up turrets.' },
+  nut:     { mx: 'call', name: 'King Crunch', type: 'knight', hp: 5, cry: 'TO ARMS!', done: 'Toy soldiers!', tip: 'He calls four toy soldiers out of nowhere. Stop the call with a champion power.' },
+  frost:   { mx: 'freeze', name: 'Big Frost', type: 'honker', hp: 10, cry: 'DEEP BREATH!', done: 'Champions frozen!', tip: 'His breath freezes every champion near him. Step back or stop it. He falls apart into snow ducks.' },
+  tree:    { mx: 'heal', name: 'Tannenboom', type: 'knight', hp: 6, cry: 'TREE LIGHTS!', done: 'Ducks healed!', tip: 'His lights heal and shield every duck around him. Save a power for it.' },
+  krumpus: { mx: 'steal', name: 'The Krumpus', type: 'knight', hp: 9, spd: 1.25, cry: 'NAUGHTY LIST!', done: 'Coins stolen!', tip: 'He steals a quarter of your coins and rushes ahead. Hurt him enough and he calls his friends.' },
 };
 export const LAIR_ORDER = Object.keys(LAIR);
+// The other months' lairs: five bosses each from events.js, each doing one of the five tricks above (mx).
+const MECH = {
+  crust:  { type: 'honker', hp: 8, armor: .6, done: 'Turrets jammed!', tip: n => `${n} is wrapped in a hard shell. Any champion power next to it cracks the shell for good. Its trick jams turrets close by.` },
+  call:   { type: 'knight', hp: 5, done: 'Helpers!', tip: n => `${n} calls four helpers out of nowhere. Stop the call with a champion power.` },
+  freeze: { type: 'honker', hp: 10, done: 'Champions frozen!', tip: n => `${n} freezes every champion close by. Step back or stop it. It falls apart into little ducks.` },
+  heal:   { type: 'knight', hp: 6, done: 'Ducks healed!', tip: n => `${n} heals and shields every duck around it. Save a power for it.` },
+  steal:  { type: 'knight', hp: 9, spd: 1.25, done: 'Coins stolen!', tip: n => `${n} steals a quarter of your coins and rushes ahead. Hurt it enough and it calls friends.` },
+};
+for (const [ev, e] of Object.entries(EV)) for (const [id, name, mx, cry] of e.bosses) { const M = MECH[mx]; LAIR[id] = { ...M, mx, ev, name, cry, tip: M.tip(name) }; }
+// The five rooms of an event's lair, in order.
+export const lairOrder = ev => EV[ev] ? EV[ev].bosses.map(b => b[0]) : LAIR_ORDER;
 
 export function makeRoad(seed) {
   const r = rng(seed); r(); r();
@@ -81,13 +93,13 @@ export function coverage(road, p, range) { let n = 0; for (let d = .25; d < road
 export const waveCount = level => Math.min(10, 5 + Math.floor(level / 3));
 // room: in a lair, 0 to 4. Rooms are short: four waves (five in the last), and the room's boss leads the last one.
 export const roomWaves = room => room >= 4 ? 5 : 4;
-export function makeWave(level, n, seed, room = null) {
+export function makeWave(level, n, seed, room = null, ev = null) {
   const r = rng(seed * 31 + n * 977 + 5), kinds = ['waddler']; r(); r();
   if (n >= 1) kinds.push('gunner'); if (level + n >= 4) kinds.push('honker'); if (level + n >= 5) kinds.push('drake'); if (level + n >= 7) kinds.push('tosser'); if (level + n >= 10) kinds.push('knight');
   const last = n === (room === null ? waveCount(level) : roomWaves(room)) - 1, main = kinds[Math.floor(r() * kinds.length)], out = [];
   let pow = (5 + level * 1.15) * (1 + .36 * n) * (last ? 1.25 : 1);
   while (pow > 0) { const t = r() < .55 ? main : kinds[Math.floor(r() * kinds.length)]; out.push(t); pow -= VALUE[t]; }
-  if (last && room !== null) out.splice(Math.floor(out.length / 3), 0, 'x:' + LAIR_ORDER[room]);
+  if (last && room !== null) out.splice(Math.floor(out.length / 3), 0, 'x:' + lairOrder(ev)[room]);
   else if (last && isBossLevel(level)) out.splice(Math.floor(out.length / 2), 0, 'boss');
   return out;
 }
@@ -114,12 +126,12 @@ export class Siege {
     for (const k in this.garrison || {}) for (let n = 0; n < this.garrison[k]; n++, i++) if (i < 24) this.crew.push(this.mkCrew(k, spot + (i % 8) * .9 - 3, (i % 3 - 1) * .55));
     this.heroes = this.team.slice(0, TEAM).map((c, n) => this.mkCrew('hero', this.road.total * (.75 - n * .1), 0, c));
     this.crew.push(...this.heroes);
-    for (const b of BOONS) for (let k = 0; k < (carry[b.id] || 0); k++) { this.boons[b.id] = k + 1; if (['buff', 'xm_eggnog', 'xm_house'].includes(b.id)) b.now(this); }
+    for (const b of BOONS) for (let k = 0; k < (carry[b.id] || 0); k++) { this.boons[b.id] = k + 1; if (b.now && (b.id === 'buff' || b.holiday)) b.now(this); }
     this.leaks = {}; for (const f of this.forts) if (this.pads[f.i] && TOWERS[f.t]) this.put(f.i, f.t, f.lv).fort = true; this.refresh();
     if (o.lives) this.lives = Math.min(this.maxLives, o.lives);
     this.hook();
   }
-  mk(n) { return makeWave(this.level, n, this.seed, this.room); }
+  mk(n) { return makeWave(this.level, n, this.seed, this.room, this.holiday); }
   // Holiday boons you hold, sorted by what they react to.
   hook() { const l = BOONS.filter(b => b.holiday && this.has(b.id)); this.hooks = {}; for (const k of ['tick', 'wave', 'cast', 'kill', 'leak', 'shot', 'mul']) this.hooks[k] = l.filter(b => b[k]); }
   fire(k, ...a) { for (const b of this.hooks[k]) b[k](this, this.has(b.id), ...a); }
@@ -196,7 +208,7 @@ export class Siege {
     this.fire('cast', h); this.sounds.push('power'); this.fx.push({ k: 'ring', x: h.x, y: h.y, r: R, ttl: .6, max: .6, c: HEROES[id].color });
     const near = this.ducks.filter(u => !u.dead && Math.hypot(u.x - h.x, u.y - h.y) < R);
     // any power stops a boss that is winding up its honk, and cracks a gingerbread crust
-    for (const u of k === 'hack' ? this.ducks : near) if (u.xb === 'ginger' && u.armor > 0 && !u.dead) { u.armor = 0; this.ev.push({ k: 'say', x: u.x, y: u.y, txt: 'CRUMBLED!', c: '#ffd04a' }); this.fx.push({ k: 'splat', x: u.x, y: u.y, r: 2, ttl: .5, max: .5, c: '#c8783a' }); }
+    for (const u of k === 'hack' ? this.ducks : near) if (u.mx === 'crust' && u.armor > 0 && !u.dead) { u.armor = 0; this.ev.push({ k: 'say', x: u.x, y: u.y, txt: 'CRUMBLED!', c: '#ffd04a' }); this.fx.push({ k: 'splat', x: u.x, y: u.y, r: 2, ttl: .5, max: .5, c: '#c8783a' }); }
     for (const u of k === 'hack' ? this.ducks : near) if (u.boss && u.tele > 0 && !u.dead) { u.tele = 0; u.honk = 10; u.stun = 3; u.weak = 5; this.ev.push({ k: 'stop', x: u.x, y: u.y }); }
     if (k === 'rage') this.buff = Math.max(this.buff, up ? 16 : 8);
     else if (k === 'clap') for (const u of near) { u.stun = Math.max(u.stun, 4); if (up) { if (!u.boss) u.d = Math.max(0, u.d - 2.5); this.place(u); this.hurt(u, 170 * m, h); } }
@@ -271,7 +283,7 @@ export class Siege {
   spawn(kind) {
     const xb = kind.startsWith('x:') ? kind.slice(2) : '', X = LAIR[xb], gold = kind === 'gold', boss = !!X || kind === 'boss', type = gold ? 'waddler' : X ? X.type : boss ? this.level >= 10 ? 'knight' : 'honker' : kind, hpm = this.mul * (gold ? 4 : X ? X.hp : boss ? type === 'knight' ? 5 : 8 : 1);
     const d = DUCKS[type], off = (this.r() - .5) * 1.1;
-    this.ducks.push({ type, side: 'duck', d: 0, off, x: 0, y: 0, boss, xb, gold, hp: d.hp * hpm, max: d.hp * hpm, dmg: (boss ? 2 : 1) * d.dmg * (1 + .1 * (this.level - 1)), rate: d.rate, range: d.range, spd: d.spd * (X && X.spd || 1) * (boss ? .45 : gold ? .95 : .62), fly: !!d.fly, armor: X ? X.armor || .3 : d.armor || 0, shield: 0, half: false, cd: 0, slow: 0, glue: 0, mark: 0, weak: 0, burn: 0, burnD: 0, stun: 0, honk: 7, tele: 0, foe: null, ox: this.r() - .5, walk: 0, hit: 0, dead: false });
+    this.ducks.push({ type, side: 'duck', d: 0, off, x: 0, y: 0, boss, xb, mx: X ? X.mx : '', gold, hp: d.hp * hpm, max: d.hp * hpm, dmg: (boss ? 2 : 1) * d.dmg * (1 + .1 * (this.level - 1)), rate: d.rate, range: d.range, spd: d.spd * (X && X.spd || 1) * (boss ? .45 : gold ? .95 : .62), fly: !!d.fly, armor: X ? X.armor || .3 : d.armor || 0, shield: 0, half: false, cd: 0, slow: 0, glue: 0, mark: 0, weak: 0, burn: 0, burnD: 0, stun: 0, honk: 7, tele: 0, foe: null, ox: this.r() - .5, walk: 0, hit: 0, dead: false });
     this.place(this.ducks[this.ducks.length - 1]); if (gold) this.ev.push({ k: 'gold' });
   }
   // A duck that joins in the middle of the road, next to whoever called it.
@@ -280,11 +292,11 @@ export class Siege {
   trick(u) {
     const X = LAIR[u.xb], near = (o, r = HONK_R) => Math.hypot(o.x - u.x, o.y - u.y) < r;
     this.fx.push({ k: 'honk', x2: u.x, y2: u.y, r: HONK_R, ttl: .5, max: .5 }); this.sounds.push('honk'); this.ev.push({ k: 'honk', x: u.x, y: u.y, txt: X.done });
-    if (u.xb === 'ginger') { for (const p of this.pads) if (p.b && Math.hypot(p.x + 1 - u.x, p.y + 1 - u.y) < HONK_R) p.b.jam = 6; }
-    else if (u.xb === 'nut') for (let i = 0; i < 4; i++) this.join('waddler', u.d + 1.5 - i, 1.6).toy = 1;
-    else if (u.xb === 'frost') { for (const c of this.crew) if (!c.dead && c.post === null && near(c)) { c.stun = 5; c.hp -= c.max * .1; if (c.hp < 1) c.hp = 1; } }
-    else if (u.xb === 'tree') { for (const o of this.ducks) if (!o.dead && near(o)) { o.hp = Math.min(o.max, o.hp + o.max * (o === u ? .06 : .5)); o.shield = o === u ? 1.5 : 4; } }
-    else if (u.xb === 'krumpus') { const n = Math.floor(this.coins * .25); this.coins -= n; u.d = Math.min(this.road.total - 4, u.d + 3); this.place(u); if (n) this.ev.push({ k: 'say', x: u.x, y: u.y, txt: `-${n} coins`, c: '#ffb0a0' }); }
+    if (u.mx === 'crust') { for (const p of this.pads) if (p.b && Math.hypot(p.x + 1 - u.x, p.y + 1 - u.y) < HONK_R) p.b.jam = 6; }
+    else if (u.mx === 'call') for (let i = 0; i < 4; i++) this.join('waddler', u.d + 1.5 - i, 1.6).toy = 1;
+    else if (u.mx === 'freeze') { for (const c of this.crew) if (!c.dead && c.post === null && near(c)) { c.stun = 5; c.hp -= c.max * .1; if (c.hp < 1) c.hp = 1; } }
+    else if (u.mx === 'heal') { for (const o of this.ducks) if (!o.dead && near(o)) { o.hp = Math.min(o.max, o.hp + o.max * (o === u ? .06 : .5)); o.shield = o === u ? 1.5 : 4; } }
+    else if (u.mx === 'steal') { const n = Math.floor(this.coins * .25); this.coins -= n; u.d = Math.min(this.road.total - 4, u.d + 3); this.place(u); if (n) this.ev.push({ k: 'say', x: u.x, y: u.y, txt: `-${n} coins`, c: '#ffb0a0' }); }
   }
   place(u) { const [x, y, dx, dy] = at(this.road, u.d); u.x = x - dy * u.off; u.y = y + dx * u.off; }
   // Tap the Golden Duck to bonk it yourself.
@@ -292,7 +304,7 @@ export class Siege {
   duck(u) {
     if (u.dead) { u.hit -= DT; return; }
     if (u.hit > 0) u.hit -= DT; if (u.cd > 0) u.cd -= DT; if (u.slow > 0) u.slow -= DT; if (u.glue > 0) u.glue -= DT; if (u.mark > 0) u.mark -= DT; if (u.weak > 0) u.weak -= DT; if (u.shield > 0) u.shield -= DT;
-    if (u.xb === 'krumpus' && !u.half && u.hp < u.max * .5) { u.half = true; for (let i = 0; i < 3; i++) this.join('drake', u.d - 1 - i * .7); this.ev.push({ k: 'say', x: u.x, y: u.y, txt: 'Get them!', c: '#ff8a6a' }); this.sounds.push('alarm'); }
+    if (u.mx === 'steal' && !u.half && u.hp < u.max * .5) { u.half = true; for (let i = 0; i < 3; i++) this.join('drake', u.d - 1 - i * .7); this.ev.push({ k: 'say', x: u.x, y: u.y, txt: 'Get them!', c: '#ff8a6a' }); this.sounds.push('alarm'); }
     if (u.burn > 0) { u.burn -= DT; u.hp -= u.burnD * DT; if (u.hp <= 0) { u.hp = .01; return this.hurt(u, 99); } }
     if (u.stun > 0) { u.stun -= DT; return; }
     if (u.boss) { // a big honk jams the turrets around it, unless a champion power stops it
@@ -301,7 +313,7 @@ export class Siege {
         if (u.xb) { u.honk = 9; this.trick(u); return; }
         u.honk = 10; this.fx.push({ k: 'honk', x2: u.x, y2: u.y, r: HONK_R, ttl: .5, max: .5 }); this.sounds.push('honk'); this.ev.push({ k: 'honk', x: u.x, y: u.y });
         for (const p of this.pads) if (p.b && Math.hypot(p.x + 1 - u.x, p.y + 1 - u.y) < HONK_R) p.b.jam = 5;
-      } else if ((u.honk -= DT) <= 0 && (u.xb && u.xb !== 'ginger' || this.pads.some(p => p.b && Math.hypot(p.x + 1 - u.x, p.y + 1 - u.y) < HONK_R - 1))) { u.tele = HONK_T; this.sounds.push('alarm'); this.ev.push({ k: 'tele', x: u.x, y: u.y, txt: u.xb ? LAIR[u.xb].cry : '' }); return; }
+      } else if ((u.honk -= DT) <= 0 && (u.xb && u.mx !== 'crust' || this.pads.some(p => p.b && Math.hypot(p.x + 1 - u.x, p.y + 1 - u.y) < HONK_R - 1))) { u.tele = HONK_T; this.sounds.push('alarm'); this.ev.push({ k: 'tele', x: u.x, y: u.y, txt: u.xb ? LAIR[u.xb].cry : '' }); return; }
     }
     if (!u.fly && !u.gold) {
       let f = null, bd = Math.max(1.1, u.range);
@@ -381,7 +393,7 @@ export class Siege {
       this.kills++; const v = u.gold ? 0 : VALUE[u.type]; this.rage = Math.min(this.rageMax, this.rage + (u.boss ? VALUE.boss : v));
       let c = u.gold ? 60 + this.level * 8 : u.boss ? 60 : 4 + v * 3;
       c *= (1 + .3 * this.has('bounty')) * (src && src.hero ? 1.5 : man && man.hid === 'thrillhouse' ? 2 : 1); // a champion's own bonk pays half again
-      if (u.xb === 'frost') for (let i = 0; i < 4; i++) this.join('waddler', u.d - i * .6).snow = 1;
+      if (u.mx === 'freeze') for (let i = 0; i < 4; i++) this.join('waddler', u.d - i * .6).snow = 1;
       if (this.gear.pop) for (const o of this.ducks) if (!o.dead && !o.gold && Math.hypot(o.x - u.x, o.y - u.y) < 1.6) this.hb.q.push([o, Math.min(u.max, 900 * this.mul) * this.gear.pop / this.mul]);
       this.fire('kill', u);
       c = Math.round(c) + (src && src.path === 'golden' ? 6 : 0); this.coins += c; this.ev.push({ k: 'coin', x: u.x, y: u.y, n: c, gold: u.gold });

@@ -18,6 +18,7 @@ import { trainMenu } from './train.js';
 import { planSheet } from './plans.js';
 import { upgradesMenu, upgradesReady } from './upgrades.js';
 import { merchantMenu, holidayButton, lateGifts } from './merchant.js';
+import { YEAR, HOLIDAYS, activeHoliday } from './holidays.js';
 import { drawCart, drawPortal } from './holidayart.js';
 import { reportsMenu, reportsBtn, collectBtn, doCollectAll } from './reports.js';
 
@@ -82,11 +83,18 @@ function dotOf(id) {
 onHub(a => onBar(a), dotOf);
 // The Duck shop places a decoration you just bought.
 setPlaceFn(t => { closeSheet(); startPlace(t); });
+// Every event in the year, the one running now marked.
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function yearRows() {
+  const on = activeHoliday(), d = ([m, n]) => MON[m - 1] + ' ' + n;
+  return YEAR.map(id => { const h = HOLIDAYS[id]; return `<div class="ucard ${id === on ? 'claim' : ''}">${icon(h.icon, 32)}<div><b>${h.name}</b>${id === on ? ' <small>(on now)</small>' : ''}<br><small>${d(h.from)} to ${d(h.to)}</small></div></div>`; }).join('');
+}
 // Things that come and go: duck raids and holidays.
 function eventsSheet() {
   const here = ducksHere(), hol = holidayButton(), left = (S.nextRaid - Date.now()) / 1000;
   openSheet('Events', `<div class="list"><div class="ucard ${here ? 'claim' : ''}">${icon('duck', 48)}<div><b>Duck raid</b><br><small>${here ? 'They are right outside! Your defenses do the fighting.' : `All quiet. Expect the next one in about ${time(left)}.`} Every duck bonked pays out, and keeping them out earns a Golden Duck.</small></div>${here ? '<div class="r"><button class="mini main" data-a="p:duck">Fight</button></div>' : ''}</div>
-    ${hol ? `<div class="ucard ${hol[2] ? 'claim' : ''}">${icon(hol[0], 48)}<div><b>${hol[1]}</b><br><small>Rewards, wares and the lair. Only here for a little while.</small></div><div class="r"><button class="mini main" data-a="p:holiday">Open</button></div></div>` : ''}</div>`, [], { wide: true, hub: 'quest:events', pick: v => { closeSheet(); onBar(v); } });
+    ${hol ? `<div class="ucard ${hol[2] ? 'claim' : ''}">${icon(hol[0], 48)}<div><b>${hol[1]}</b><br><small>Rewards, wares and the lair. Only here for a little while.</small></div><div class="r"><button class="mini main" data-a="p:holiday">Open</button></div></div>` : ''}</div>
+    <h3>All year</h3><div class="list">${yearRows()}</div>`, [], { wide: true, hub: 'quest:events', pick: v => { closeSheet(); onBar(v); } });
 }
 export function onBar(a) {
   // the Quests button opens whatever is waiting first

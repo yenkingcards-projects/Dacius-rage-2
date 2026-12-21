@@ -146,9 +146,11 @@ function makeGround(theme) {
   const ox = n * HW, oy = 40; // tile (-M, -M) top corner at (ox, oy)
   const P = (i, j) => [ox + (i - j) * HW, oy + (i + j) * HH];
   const dia = (i, j, w, h, col) => { const [a, b] = P(i, j), [c2, d] = P(i + w, j), [e, f] = P(i + w, j + h), [k, l] = P(i, j + h); g.fillStyle = col; g.beginPath(); g.moveTo(a, b); g.lineTo(c2, d); g.lineTo(e, f); g.lineTo(k, l); g.closePath(); g.fill(); };
-  const lair = theme === 'lair', snow = lair || HOL.on; // an event with snow covers every lawn; the lair is ice at night
-  const out = lair ? ['#4a6488', '#465f82'] : snow ? ['#c2d2e0', '#b9cadb'] : theme === 'duck' ? ['#4f7a35', '#527e37'] : ['#477a32', '#4a7e34'];
-  const inn = lair ? ['#8fb0d0', '#86a7c9'] : snow ? ['#dfe9f2', '#d5e2ee'] : theme === 'duck' ? ['#8fb85a', '#88b255'] : ['#7cbd4f', '#76b74b'];
+  // Duckmas covers every lawn in snow and its lair is ice at night. Other events bring their own lair floor, and a few recolour the Yard.
+  const evg = theme === 'lair' && !HOL.snow ? HOL.lg : theme === 'home' && HOL.on ? HOL.yg : null;
+  const lair = theme === 'lair' && HOL.snow, snow = HOL.snow;
+  const out = evg ? evg[0] : lair ? ['#4a6488', '#465f82'] : snow ? ['#c2d2e0', '#b9cadb'] : theme === 'duck' ? ['#4f7a35', '#527e37'] : ['#477a32', '#4a7e34'];
+  const inn = evg ? evg[1] : lair ? ['#8fb0d0', '#86a7c9'] : snow ? ['#dfe9f2', '#d5e2ee'] : theme === 'duck' ? ['#8fb85a', '#88b255'] : ['#7cbd4f', '#76b74b'];
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const ti = i - M, tj = j - M, inside = ti >= 0 && tj >= 0 && ti < GRID && tj < GRID;
     const ch = ((ti >> 1) + (tj >> 1)) & 1;
@@ -206,8 +208,9 @@ export function edgeTint(c) {
 }
 export function drawGround(theme = 'home') {
   const g = V.g;
-  const key = theme + (HOL.on ? '*' : ''); if (!ground || groundKey !== key) { ground = makeGround(theme); groundKey = key; }
-  g.fillStyle = theme === 'lair' ? '#34496a' : HOL.on ? '#9db2c6' : '#2c5020'; g.fillRect(0, 0, V.W, V.H); edgeTint(g.fillStyle);
+  const key = theme + (HOL.on ? '*' + HOL.ev : ''); if (!ground || groundKey !== key) { ground = makeGround(theme); groundKey = key; }
+  const evg = theme === 'lair' && !HOL.snow ? HOL.lg : theme === 'home' && HOL.on ? HOL.yg : null;
+  g.fillStyle = evg ? evg[2] : theme === 'lair' ? '#34496a' : HOL.snow ? '#9db2c6' : '#2c5020'; g.fillRect(0, 0, V.W, V.H); edgeTint(g.fillStyle);
   const [x, y] = tileScreen(-M, -M), z = V.cam.z / GS;
   g.imageSmoothingEnabled = true;
   g.drawImage(ground, x - ground.ox * z, y - ground.oy * z, ground.width * z, ground.height * z);

@@ -18,6 +18,7 @@ import { popNew, setReportNav } from './reports.js';
 import { rankPts, rankOf, needPts, stepPts } from './rank.js';
 import { wipe } from './ui.js';
 import { snowfall } from './holidayart.js';
+import { fall } from './eventart.js';
 import { syncHoliday } from './merchant.js';
 import { HOL } from './art.js';
 
@@ -75,7 +76,7 @@ function boot() {
     stepShake(dt);
     if (cur.update) cur.update(dt);
     const g = V.g; g.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
-    cur.draw(); if (HOL.on || cur.snow) snowfall(g, V.W, V.H, V.t);
+    cur.draw(); if (HOL.snow || cur.snow) snowfall(g, V.W, V.H, V.t); else if (HOL.on) fall(g, V.W, V.H, V.t, HOL.fall);
     if (DEBUG) { fpsN++; if ((fpsT += dt) >= .5) { fps = Math.round(fpsN / fpsT); fpsN = 0; fpsT = 0; } g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(V.W - 70, 4, 66, 20); g.fillStyle = fps >= 55 ? '#7aff8a' : fps >= 40 ? '#ffd04a' : '#ff6a4a'; g.font = 'bold 12px system-ui'; g.fillText(fps + ' fps', V.W - 62, 18); }
     if ((fast += dt) > .1) { fast = 0; tutFrame(curName); }
     if ((slow += dt) > .5) {

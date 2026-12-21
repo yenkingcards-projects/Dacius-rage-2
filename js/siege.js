@@ -2,7 +2,7 @@
 // marching on it or for practice: every win raises the outpost a level (more income, more room, harder next time).
 import { B, RES_KEYS, HEROES, HERO_ORDER, DUCKS, DUCK_ORDER, SKIP_NEED, POST_PAY, FORT, skipCost } from './data.js';
 import { S, persist, hallLv, lvOf, gain, getWorld, hasHero, heroLv, postLv, armyPower, siegeGear, heroX, findRelic, addRelic, nextSpeed, canSkip, skipPost, skipWins, afford, fortsAt, fortSlots, fortBack, buildFort, upFort, dropFort } from './save.js';
-import { Siege, DT, TOWERS, TOWER_ORDER, MAXT, TEAM, HONK_R, HONK_T, isBossLevel, LAIR, LAIR_ORDER, versus, classOf } from './siegesim.js';
+import { Siege, DT, TOWERS, TOWER_ORDER, MAXT, TEAM, HONK_R, HONK_T, isBossLevel, LAIR, lairOrder, versus, classOf } from './siegesim.js';
 import { BOONS, PATHS, POSTS, SPOTS } from './boons.js';
 import { champXp } from './champs.js';
 import { V, T, drawGround, drawScene, fitYard, tileScreen, tileFill, footprint, shake, label, HW, HH } from './view.js';
@@ -18,7 +18,7 @@ import { HOLIDAYS, ROOMS, activeHoliday, cheer, checkRun, startRoom, endRoom, la
 import { cheerRow, candles, merchantMenu } from './merchant.js';
 
 let go = null, ctx = null, sg = null, acc = 0, speed = 1, sel = null, barKey = '', done = false, paused = false, who = '', asked = false;
-export const siege = { get sg() { return sg; }, enter, exit, draw, update, tap, onBar, pick: id => { if (sg || !HEROES[id]) return; if (!hasHero(id)) return toast('Research this champion first.'); const t = crewOf(), i = t.indexOf(id); if (i >= 0) { if (t.length > 1) t.splice(i, 1); } else { if (t.length >= TEAM) t.shift(); t.push(id); } S.tdTeam = t; prep(); }, get snow() { return !!(ctx && ctx.lair); }, get building() { return !!(ctx && ctx.fort); } };
+export const siege = { get sg() { return sg; }, enter, exit, draw, update, tap, onBar, pick: id => { if (sg || !HEROES[id]) return; if (!hasHero(id)) return toast('Research this champion first.'); const t = crewOf(), i = t.indexOf(id); if (i >= 0) { if (t.length > 1) t.splice(i, 1); } else { if (t.length >= TEAM) t.shift(); t.push(id); } S.tdTeam = t; prep(); }, get snow() { return !!(ctx && ctx.lair === 'christmas'); }, get building() { return !!(ctx && ctx.fort); } };
 
 // Your siege team: who you picked last time, or your best champions.
 const crewOf = () => { const t = S.tdTeam.filter(hasHero).slice(0, TEAM); return t.length ? t : HERO_ORDER.filter(hasHero).sort((a, b) => heroLv(b) - heroLv(a)).slice(0, TEAM); };
@@ -77,7 +77,7 @@ function open() {
 function exit() { sg = null; $('#bbar').className = 'hidden'; $('#btop').classList.add('hidden'); showHud(true); }
 // A lair room: who is waiting, your tries, your team.
 function lairPrep() {
-  const id = ctx.lair, H = HOLIDAYS[id], r = checkRun(id), key = LAIR_ORDER[ctx.room], X = LAIR[key], team = crewOf(), mine = Object.keys(r.boons).map(k => BOONS.find(b => b.id === k)).filter(Boolean);
+  const id = ctx.lair, H = HOLIDAYS[id], r = checkRun(id), key = lairOrder(id)[ctx.room], X = LAIR[key], team = crewOf(), mine = Object.keys(r.boons).map(k => BOONS.find(b => b.id === k)).filter(Boolean);
   let left = false; const back = () => { if (!left) { left = true; closeSheet(); home(); } };
   openSheet(`${H.lair} · room ${ctx.room + 1} of ${ROOMS}`, `<div class="lairx"><img src="${duckCard(X.type, 110, key)}" width="110" height="110" alt=""><div><b>${X.name}</b><br><small>${X.tip}</small><br>${candles(r.lit)}</div></div>
     ${mine.length ? `<p class="c"><small>Boons with you</small><br>${mine.map(b => boonPic(b, 28)).join(' ')}</p>` : ''}<p><b>Champions</b> · ${team.length} of ${Math.min(TEAM, S.heroes.length)}</p><div class="grid heroes">${champCards(team)}</div>`,
@@ -193,7 +193,7 @@ function update(dt) {
     if (e.k === 'wave') banner(e.n === sg.waves ? 'Last wave!' : `Wave ${e.n}`);
     else if (e.k === 'allin') banner('ALL IN!');
     else if (e.k === 'gold') { toast(`${icon('gold', 18)} A Golden Duck! Tap it before it gets away.`); sfx('cheer'); }
-    else if (e.k === 'tele' && sg.warned !== (sg.warned = 1)) toast(e.txt ? `${LAIR[LAIR_ORDER[ctx.room]].name} is up to something! Use a champion power next to him.` : 'The boss is about to HONK! Use a champion power next to it.', 'warn');
+    else if (e.k === 'tele' && sg.warned !== (sg.warned = 1)) toast(e.txt ? `${LAIR[lairOrder(ctx.lair)[ctx.room]].name} is up to something! Use a champion power next to it.` : 'The boss is about to HONK! Use a champion power next to it.', 'warn');
     else { const [x, y] = tileScreen(e.x, e.y, 24);
       if (e.k === 'tele') floatText(x, y - 40, e.txt || 'HONK coming!', '#ff8a6a');
       else if (e.k === 'say') floatText(x, y - 24, e.txt, e.c);
@@ -210,13 +210,13 @@ function update(dt) {
 }
 // A lair room is over: on to the next, try again, or out of candles.
 function lairResults() {
-  const id = ctx.lair, H = HOLIDAYS[id], win = sg.win, X = LAIR[LAIR_ORDER[ctx.room]], first = !progress(id).wins; let gold = 0, rel = null;
+  const id = ctx.lair, H = HOLIDAYS[id], win = sg.win, O = lairOrder(id), X = LAIR[O[ctx.room]], first = !progress(id).wins; let gold = 0, rel = null;
   S.stats.ducks += sg.kills; for (const h of sg.heroes) champXp(h.hid, win ? Math.min(60, 20 + ctx.level * 2) : 8);
   const e = endRoom(id, win, sg), rw = win ? gain(postReward(ctx.level)) : null;
   if (e.clear) { gold = first ? 10 : 4; S.gold += gold; const l = H.shop.filter(i => i.relic).map(i => i.relic); rel = addRelic(l.sort((a, b) => (S.relics[a] || 0) - (S.relics[b] || 0))[0]); } // the one you need most
   const paid = cheer('lair', win, { tried: sg.wave > 2, clear: e.clear }); persist();
   $('#bbar').className = 'hidden';
-  openSheet(e.clear ? `${H.lair} cleared!` : win ? `${X.name} is bonked!` : e.over ? 'The candles are out' : 'They broke through', `<div class="lairx"><img src="${duckCard(X.type, 96, LAIR_ORDER[ctx.room])}" width="96" height="96" alt="" class="${win ? 'ko' : ''}"><div>${e.clear ? '<b>All five rooms!</b><br><small>The lair fills up again, a little harder than before.</small>' : win ? `<b>Room ${ctx.room + 2}: ${LAIR[LAIR_ORDER[ctx.room + 1]].name}</b><br><small>is waiting. Your flag got 4 back.</small>` : e.over ? '<b>Back to room 1.</b><br><small>The candles are lit again. Upgrade turrets or bring relics, then have another go.</small>' : `<b>${e.lit} ${e.lit === 1 ? 'try' : 'tries'} left</b><br><small>${X.tip}</small>`}${e.clear || e.over ? '' : '<br>' + candles(e.lit)}</div></div>
+  openSheet(e.clear ? `${H.lair} cleared!` : win ? `${X.name} is bonked!` : e.over ? 'The candles are out' : 'They broke through', `<div class="lairx"><img src="${duckCard(X.type, 96, O[ctx.room])}" width="96" height="96" alt="" class="${win ? 'ko' : ''}"><div>${e.clear ? '<b>All five rooms!</b><br><small>The lair fills up again, a little harder than before.</small>' : win ? `<b>Room ${ctx.room + 2}: ${LAIR[O[ctx.room + 1]].name}</b><br><small>is waiting. Your flag got 4 back.</small>` : e.over ? '<b>Back to room 1.</b><br><small>The candles are lit again. Upgrade turrets or bring relics, then have another go.</small>' : `<b>${e.lit} ${e.lit === 1 ? 'try' : 'tries'} left</b><br><small>${X.tip}</small>`}${e.clear || e.over ? '' : '<br>' + candles(e.lit)}</div></div>
     ${rw ? `<div class="lootrow">${RES_KEYS.map(r => `<span>${icon(r, 26)} ${fmt(rw[r] || 0)}</span>`).join('')}${gold ? `<span>${icon('gold', 26)} ${gold}</span>` : ''}</div>` : ''}${cheerRow(paid)}${rel ? relicRow(rel) : ''}`,
     [{ label: 'Back to Yard', cls: e.clear ? 'main' : '', fn: () => { closeSheet(); home(); } }, ...(e.clear ? [] : [{ label: win ? 'Next room' : 'Try again', cls: 'main', fn: () => { closeSheet(); go('td', { lair: id }); } }])], { cls: 'results' + (win ? '' : ' lose') });
   if (win) sfx('cheer');
@@ -257,7 +257,7 @@ const list = [];
 function draw() {
   drawGround(ctx && ctx.lair ? 'lair' : 'duck'); if (!sg) return;
   const g = V.g, z = V.cam.z;
-  tileFill(sg.road.tiles, ctx.lair ? '#c4d8ec' : '#c9a06a'); 
+  tileFill(sg.road.tiles, ctx.lair === 'christmas' ? '#c4d8ec' : '#c9a06a'); 
   // arrows on the road until the first wave, so you can see which way they come
   const { pts } = sg.road;
   g.strokeStyle = 'rgba(255,240,200,.45)'; g.lineWidth = 4 * z; g.setLineDash([12 * z, 14 * z]); g.lineDashOffset = -V.t * 26 * z; g.beginPath(); pts.forEach(([x, y], i) => { const [a, b] = tileScreen(x, y); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke(); g.setLineDash([]);

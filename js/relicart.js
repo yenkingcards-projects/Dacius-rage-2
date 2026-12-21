@@ -1,5 +1,5 @@
 // Pictures of the relics, drawn at 96px, and the "you found a relic" row for result screens.
-import { hp, hc, hl } from './art.js';
+import { hp, hc, hl, iconCanvas } from './art.js';
 import { RELICS, FAMS, RAR, relicDesc } from './relics.js';
 
 const ink = '#1b0d06';
@@ -40,7 +40,7 @@ const DRAW = {
 };
 const cache = new Map();
 export function relicImg(id, size = 52) {
-  if (!cache.has(id)) { const c = document.createElement('canvas'); c.width = c.height = 96; DRAW[id](c.getContext('2d')); cache.set(id, c.toDataURL()); }
+  if (!cache.has(id)) { const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d'); if (DRAW[id]) DRAW[id](g); else g.drawImage(iconCanvas(id), 0, 0); cache.set(id, c.toDataURL()); }
   return `<img class="ic hi" src="${cache.get(id)}" width="${size}" height="${size}" alt="">`;
 }
 export const relicFrame = id => `--rc:${RAR[RELICS[id].rar][1]}`;

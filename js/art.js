@@ -5,8 +5,9 @@ import { B, HEROES, DUCKS } from './data.js';
 // The Rage Hall's flag colour (a Golden Duck shop cosmetic).
 export const HALL_FLAG = { c: '#e8402a' };
 // Holiday looks, filled in by holidayart.js. suit: what champions wear (null = their own clothes). on: an event is running.
-export const HOL = { suit: null, on: false, suits: {}, ducks: {}, fx: null };
-const duckLook = u => HOL.ducks[u.xb || (u.toy ? 'toy' : u.snow ? 'snow' : HOL.on ? 'hat' : '')];
+export const HOL = { suit: null, on: false, suits: {}, ducks: {}, fx: null, ev: '', tag: '', snow: false, fall: '', lg: null, yg: null };
+// tag is '' at Duckmas and '_' + the event's id the rest of the year, so ducks pick up that month's hats.
+const duckLook = u => HOL.ducks[u.xb || (u.toy ? 'toy' + HOL.tag : u.snow ? 'snow' + HOL.tag : HOL.on ? 'hat' + HOL.tag : '')];
 
 export const HWI = 32, HHI = 16;   // half a tile's width and height on screen at zoom 1
 const RS = 2;                      // sprite resolution (canvas px per screen px)
@@ -104,7 +105,7 @@ export function buildingSprite(t, lv = 1) {
   const dress = t !== 'site' && s > 1 && B[t].max > 6, gem = dress && GEM[Math.min(10, lv)];
   if (dress) levelPad(p, lv, s, gem);
   if (dress) levelPost(p, lv, .14, .14, gem);
-  (DRAW[t] || DRAW.site)(p, lv, s);
+  (DRAW[t] || (B[t].pic ? q => trophy(q, B[t].pic) : DRAW.site))(p, lv, s);
   if (dress) { levelPost(p, lv, s - .12, .12, gem); levelPost(p, lv, s - .12, s - .12, gem); if (lv >= 6) levelBanner(p, lv, .12, s - .12, gem); else levelPost(p, lv, .12, s - .12, gem); }
   // shadow + thick outline + body
   const out = mk(W * RS, H * RS), o = out.getContext('2d');
@@ -159,6 +160,11 @@ function levelShine(g, b, s, L, z, t) {
 }
 
 const STONE = '#9c968c', DIRT = '#a8855a';
+// An event decoration: its picture standing on a little stone plinth.
+function trophy(p, pic) {
+  p.cyl(.5, .5, .36, 0, 4, '#8a909c'); p.cyl(.5, .5, .3, 4, 8, '#b8bec8');
+  const [x, y] = p.P(.5, .5, 8); p.g.drawImage(iconCanvas(pic), x - 24, y - 44, 48, 48);
+}
 const DRAW = {
   hall(p, lv) {
     const T = tier(lv), wall = ['#cf9157', '#bdb5a6', '#ece5d6'][T], roof = lv >= 7 ? ['#1f8ab8', '#5a3ac8', '#c83a88', '#d8a020'][lv - 7] || '#d8a020' : lv >= 6 ? '#7a3ab0' : lv >= 5 ? '#c8302a' : ['#c8432c', '#b8382a'][T] || '#c8432c';
@@ -651,7 +657,7 @@ const USC = 2, uCache = new Map();
 const BIG = { bruiser: 1.35, gearbot: .95, tank: 1.45, kite: 1.1 };
 function unitBig(u) { return u.hero ? 1.4 : u.side === 'duck' ? (DUCKS[u.type].big ? 1.35 : 1) : (BIG[u.type] || 1); }
 function unitSprite(u, heroId, frame, big) {
-  const key = (u.hero ? 'h' + heroId + (HOL.suit || '') : u.side[0] + u.type + (u.side === 'duck' ? (u.xb || '') + (u.toy ? 't' : u.snow ? 's' : '') + (HOL.on ? '!' : '') : '')) + (u.pal ? 'p' : '') + frame;
+  const key = (u.hero ? 'h' + heroId + (HOL.suit || '') : u.side[0] + u.type + (u.side === 'duck' ? (u.xb || '') + (u.toy ? 't' : u.snow ? 's' : '') + (HOL.on ? '!' + HOL.tag : '') : '')) + (u.pal ? 'p' : '') + frame;
   let c = uCache.get(key);
   if (c) return c;
   const w = Math.ceil(56 * big), h = Math.ceil(64 * big);
@@ -888,7 +894,7 @@ export function unitCard(type, size = 40) {
   return cache.get(k);
 }
 export function duckCard(type, size = 40, xb = '') {
-  const k = 'duck:' + type + size + xb + (HOL.on ? '!' : '');
+  const k = 'duck:' + type + size + xb + (HOL.on ? '!' + HOL.tag : '');
   if (!cache.has(k)) cache.set(k, snap(g => { g.translate(size / 2 - 3, size - 4); duck(g, { type, xb, ox: 0 }, size / (xb ? 43 : HOL.on ? 36 : 32), false, .3, 0); }, size, size));
   return cache.get(k);
 }

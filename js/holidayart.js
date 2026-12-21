@@ -1,6 +1,8 @@
 // Holiday pictures: 96px icons, the suits champions wear, lair bosses, the merchant and his cart, the portal, snow.
 // Drawing only. art.js asks HOL for the looks, so it never has to know about events.
 import { hp, hc, hl, HI_DRAW, HOL, iconCanvas, star } from './art.js';
+import { EV } from './events.js';
+import { vendor } from './eventart.js';
 
 const ink = '#1b0d06', INK = '#20140c';
 const ov = (g, x, y, rx, ry, c, w = 5, rot = 0) => { g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, 7); if (c) { g.fillStyle = c; g.fill(); } if (w) { g.lineWidth = w; g.strokeStyle = ink; g.stroke(); } };
@@ -65,21 +67,23 @@ function zhur(g, x, y, k, t) {
 }
 
 // ---- the cart: a market wagon under a striped roof, piled with presents. The still part is drawn once. ----
-let cartPic = null;
+const carts = {}; // one cart picture per event
 const CW = 190, CH = 170, box = (g, x, y, w, h, c, b) => { R(g, x, y, w, h, c, 3, 3); g.fillStyle = b; g.fillRect(x + w / 2 - 2, y + 1, 4, h - 2); g.fillRect(x + 1, y + h * .4, w - 2, 4); bow(g, x + w / 2, y, b, .34); };
-function cartSprite() {
+function cartSprite(ev) {
+  const T = EV[ev] && EV[ev].theme, [ra, rb] = T ? T.roof : [RED, '#fff'], [g1, g2, g3] = T ? T.gifts : ['#5ab4ff', GRN, RED];
   const c = document.createElement('canvas'); c.width = CW * 2; c.height = CH * 2; const g = c.getContext('2d'); g.scale(2, 2);
   g.fillStyle = 'rgba(30,40,70,.25)'; g.beginPath(); g.ellipse(95, 150, 84, 15, 0, 0, 7); g.fill();
   for (const x of [40, 150]) { R(g, x - 3, 50, 6, 70, '#6a3a1e', 3, 2); }
   R(g, 34, 60, 122, 52, '#3a2216', 3, 3); // the dark inside
-  box(g, 44, 92, 20, 20, '#5ab4ff', '#fff'); box(g, 128, 88, 22, 24, GRN, GLD);
+  box(g, 44, 92, 20, 20, g1, '#fff'); box(g, 128, 88, 22, 24, g2, GLD);
   R(g, 24, 108, 142, 30, '#a0582a', 3, 5); g.fillStyle = '#c8783a'; g.fillRect(27, 111, 136, 8); for (const x of [58, 95, 132]) { g.fillStyle = '#7a3e1a'; g.fillRect(x, 111, 2.5, 25); }
   for (const x of [52, 138]) { hc(g, x, 140, 17, '#7a4622', 3.5); hc(g, x, 140, 11, '#c88a50', 2); for (let i = 0; i < 3; i++) { const a = i * 1.047; ln(g, [[x - Math.cos(a) * 15, 140 - Math.sin(a) * 15], [x + Math.cos(a) * 15, 140 + Math.sin(a) * 15]], '#7a4622', 3.5); } hc(g, x, 140, 4, GLD, 2.5); }
   // striped roof with snow on it
-  const top = [[40, 22], [150, 22], [176, 58], [14, 58]]; hp(g, top, '#fff', 3); g.save(); g.beginPath(); top.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.clip(); for (let i = 0; i < 9; i += 2) { const a = 14 + i * 18, b = 40 + i * 12.2; g.fillStyle = RED; g.beginPath(); g.moveTo(b, 22); g.lineTo(b + 12.2, 22); g.lineTo(a + 18, 58); g.lineTo(a, 58); g.closePath(); g.fill(); } g.restore(); hp(g, top, null, 3);
-  for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(23 + i * 18, 58, 9, 0, Math.PI); g.closePath(); g.fillStyle = i % 2 ? '#fff' : RED; g.fill(); g.lineWidth = 2.5; g.strokeStyle = ink; g.stroke(); }
-  path(g, 'M36 24C40 8 60 14 70 10C84 4 100 12 112 9C130 5 150 10 154 24C146 34 138 24 128 30C116 36 108 26 96 30C84 34 78 26 66 30C54 34 44 34 36 24Z', SNOW, 3);
-  box(g, 4, 128, 26, 24, RED, GLD); box(g, 14, 112, 16, 16, '#b06ad8', '#fff');
+  const top = [[40, 22], [150, 22], [176, 58], [14, 58]]; hp(g, top, rb, 3); g.save(); g.beginPath(); top.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.clip(); for (let i = 0; i < 9; i += 2) { const a = 14 + i * 18, b = 40 + i * 12.2; g.fillStyle = ra; g.beginPath(); g.moveTo(b, 22); g.lineTo(b + 12.2, 22); g.lineTo(a + 18, 58); g.lineTo(a, 58); g.closePath(); g.fill(); } g.restore(); hp(g, top, null, 3);
+  for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(23 + i * 18, 58, 9, 0, Math.PI); g.closePath(); g.fillStyle = i % 2 ? rb : ra; g.fill(); g.lineWidth = 2.5; g.strokeStyle = ink; g.stroke(); }
+  if (!T) path(g, 'M36 24C40 8 60 14 70 10C84 4 100 12 112 9C130 5 150 10 154 24C146 34 138 24 128 30C116 36 108 26 96 30C84 34 78 26 66 30C54 34 44 34 36 24Z', SNOW, 3);
+  else g.drawImage(iconCanvas(EV[ev].icon), 71, -6, 48, 48); // the event's sign on the roof
+  box(g, 4, 128, 26, 24, g3, GLD); box(g, 14, 112, 16, 16, T ? g1 : '#b06ad8', '#fff');
   return c;
 }
 const BULB = ['#ff5a4a', '#ffd24c', '#6ad86a', '#5ab4ff'];
@@ -89,20 +93,22 @@ export function bulbs(g, x1, y1, x2, y2, n, sag, z, t) {
   for (let i = 0; i < n; i++) { const p = (i + .5) / n, x = x1 + (x2 - x1) * p, y = y1 + (y2 - y1) * p + Math.sin(p * Math.PI) * sag + 2 * z, on = Math.floor(t * 1.6 + i) % 2, c = BULB[i % 4]; if (on) { g.globalAlpha = .35; g.fillStyle = c; g.beginPath(); g.arc(x, y, 6 * z, 0, 7); g.fill(); g.globalAlpha = 1; } g.fillStyle = INK; g.beginPath(); g.arc(x, y, 3.4 * z, 0, 7); g.fill(); g.fillStyle = on ? c : '#fff4d8'; g.beginPath(); g.arc(x, y, 2.4 * z, 0, 7); g.fill(); }
 }
 export function drawCart(g, x, y, z, t) {
-  cartPic = cartPic || cartSprite(); const X = x - 95 * z, Y = y - 142 * z;
-  g.drawImage(cartPic, X, Y, CW * z, CH * z);
-  g.save(); g.beginPath(); g.rect(X + 36 * z, Y + 58 * z, 118 * z, 50 * z); g.clip(); zhur(g, X + 96 * z, Y + 122 * z + Math.sin(t * 1.5) * 1.2 * z, 1.25 * z, t); g.restore();
+  const ev = EV[HOL.ev] ? HOL.ev : 'christmas', pic = carts[ev] = carts[ev] || cartSprite(ev), X = x - 95 * z, Y = y - 142 * z;
+  g.drawImage(pic, X, Y, CW * z, CH * z);
+  g.save(); g.beginPath(); g.rect(X + 36 * z, Y + 58 * z, 118 * z, 50 * z); g.clip(); if (EV[ev]) vendor(g, X + 96 * z, Y + 120 * z, 1.25 * z, t, ev); else zhur(g, X + 96 * z, Y + 122 * z + Math.sin(t * 1.5) * 1.2 * z, 1.25 * z, t); g.restore();
   bulbs(g, X + 16 * z, Y + 64 * z, X + 174 * z, Y + 64 * z, 9, 9 * z, z, t);
 }
 export function drawPortal(g, x, y, z, t) {
   const P = (d, c, w = 3) => { const p = new Path2D(d); if (c) { g.fillStyle = c; g.fill(p); } if (w) { g.lineWidth = w; g.lineJoin = 'round'; g.strokeStyle = ink; g.stroke(p); } };
   g.save(); g.translate(x, y); g.scale(z, z);
   g.fillStyle = 'rgba(30,40,70,.25)'; g.beginPath(); g.ellipse(0, 2, 50, 13, 0, 0, 7); g.fill();
-  P('M-46 0L-46 -56C-46 -118 46 -118 46 -56L46 0Z', GRN); P('M-30 0L-30 -54C-30 -92 30 -92 30 -54L30 0Z', '#16306a');
+  const T = EV[HOL.ev] && EV[HOL.ev].theme, sw = T ? T.swirl : ['#5ab4ff', '#c8f0ff', '#8a7aff'];
+  P('M-46 0L-46 -56C-46 -118 46 -118 46 -56L46 0Z', T ? T.arch : GRN); P('M-30 0L-30 -54C-30 -92 30 -92 30 -54L30 0Z', T ? T.inner : '#16306a');
   g.save(); g.beginPath(); g.rect(-29, -84, 58, 83); g.clip();
-  for (let k = 0; k < 3; k++) { g.beginPath(); for (let i = 0; i < 34; i++) { const a = i * .26 + k * 2.09 - t * 1.6, r = i * 1.25; g.lineTo(Math.cos(a) * r, -42 + Math.sin(a) * r * 1.25); } g.lineWidth = 4; g.strokeStyle = ['#5ab4ff', '#c8f0ff', '#8a7aff'][k]; g.globalAlpha = .75; g.stroke(); } g.restore(); g.globalAlpha = 1;
+  for (let k = 0; k < 3; k++) { g.beginPath(); for (let i = 0; i < 34; i++) { const a = i * .26 + k * 2.09 - t * 1.6, r = i * 1.25; g.lineTo(Math.cos(a) * r, -42 + Math.sin(a) * r * 1.25); } g.lineWidth = 4; g.strokeStyle = sw[k]; g.globalAlpha = .75; g.stroke(); } g.restore(); g.globalAlpha = 1;
   for (let i = 0; i < 11; i++) { const p = i / 10, a = Math.PI * (1 - p), X = i < 2 ? -38 : i > 8 ? 38 : Math.cos(Math.PI * (1 - (i - 2) / 6)) * 38, Y = i < 2 ? -10 - i * 24 : i > 8 ? -10 - (10 - i) * 24 : -56 - Math.sin(Math.PI * (i - 2) / 6) * 43, on = Math.floor(t * 1.6 + i) % 2; if (on) { g.globalAlpha = .35; hc(g, X, Y, 8, BULB[i % 4], 0); g.globalAlpha = 1; } hc(g, X, Y, 4.2, on ? BULB[i % 4] : RED, 2); }
-  bow(g, 0, -100, RED, .75); P('M-56 6C-54 -8 -30 -4 -26 2C-10 -2 12 -2 26 2C32 -6 54 -8 56 6C40 12 -40 12 -56 6Z', SNOW, 2.5);
+  if (T) { g.drawImage(iconCanvas(EV[HOL.ev].icon), -17, -122, 34, 34); P('M-54 6L-50 -4L50 -4L54 6C30 10 -30 10 -54 6Z', '#9a9488', 2.5); } // its sign, on stone steps
+  else { bow(g, 0, -100, RED, .75); P('M-56 6C-54 -8 -30 -4 -26 2C-10 -2 12 -2 26 2C32 -6 54 -8 56 6C40 12 -40 12 -56 6Z', SNOW, 2.5); }
   g.restore();
 }
 
@@ -112,7 +118,7 @@ const capK = (g, k, c, brim, pom) => { // a floppy hat on a champion's head
   g.beginPath(); g.arc(-10 * k, -35 * k, 2.7 * k, 0, 7); g.fillStyle = pom; g.fill(); g.lineWidth = 1.1 * k; g.stroke();
   g.beginPath(); g.ellipse(0, -28.6 * k, 8.6 * k, 2.5 * k, 0, 0, 7); g.fillStyle = brim; g.fill(); g.stroke();
 };
-HOL.suits = {
+Object.assign(HOL.suits, {
   santa: { tint: ['#d8342a', '#ffffff'], wear(g, k) { g.fillStyle = INK; g.fillRect(-6.5 * k, -10 * k, 13 * k, 2.4 * k); g.fillStyle = GLD; g.fillRect(-1.6 * k, -10.4 * k, 3.4 * k, 3.2 * k); capK(g, k, '#e03c32', '#fff', '#fff'); } },
   elf: { tint: ['#3aa04a', '#e03c32'], wear(g, k) { g.fillStyle = '#fff4d8'; for (const x of [-5, -1.6, 1.8]) { g.beginPath(); g.moveTo(x * k, -18 * k); g.lineTo((x + 3.4) * k, -18 * k); g.lineTo((x + 1.7) * k, -14.5 * k); g.fill(); } capK(g, k, '#2c9a4a', '#e03c32', GLD); } },
   captain: { tint: ['#2a5ac8', GLD], wear(g, k) { g.fillStyle = GLD; for (const y of [-14, -9]) { g.beginPath(); g.arc(0, y * k, 1.3 * k, 0, 7); g.fill(); } sp(g, k, [[-7, -28], [7, -28], [8, -33], [-8, -33]], '#1e3a8a'); sp(g, k, [[-8, -28], [9, -28], [11, -26], [-6, -26]], INK); g.fillStyle = GLD; g.fillRect(-1.5 * k, -32 * k, 3 * k, 2.4 * k); } },
@@ -121,7 +127,7 @@ HOL.suits = {
   pirate: { tint: ['#f4ece0', '#e03c32'], wear(g, k) { g.fillStyle = '#2a4ac0'; for (const y of [-15, -11, -7]) g.fillRect(-6 * k, y * k, 12 * k, 1.5 * k); sp(g, k, [[-10, -28], [10, -28], [6, -35], [0, -32], [-6, -35]], '#24242c'); g.fillStyle = '#fff'; g.beginPath(); g.arc(0, -31 * k, 1.4 * k, 0, 7); g.fill(); } },
   astro: { tint: ['#f2f4f8', '#ff7a2a'], wear(g, k) { sp(g, k, [[-4, -14], [4, -14], [4, -9], [-4, -9]], '#5ab4ff'); g.beginPath(); g.arc(0, -24 * k, 9 * k, 0, 7); g.fillStyle = 'rgba(170,220,255,.35)'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.6 * k; g.stroke(); g.beginPath(); g.arc(-3.5 * k, -27.5 * k, 2 * k, 0, 7); g.fillStyle = 'rgba(255,255,255,.7)'; g.fill(); } },
   chef: { tint: ['#fafafa', '#e03c32'], wear(g, k) { sp(g, k, [[-5, -16], [5, -16], [6, -4], [-6, -4]], '#fff'); sp(g, k, [[-5.5, -29], [5.5, -29], [5.5, -32], [-5.5, -32]], '#fff'); for (const x of [-4, 0, 4]) { g.beginPath(); g.arc(x * k, -35 * k, 3.6 * k, 0, 7); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.1 * k; g.stroke(); } } },
-};
+});
 // a filled outline in champion units, for the suits above
 function sp(g, k, pts, c) { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x * k, y * k) : g.moveTo(x * k, y * k)); g.closePath(); g.fillStyle = c; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.2 * k; g.lineJoin = 'round'; g.stroke(); }
 
@@ -129,7 +135,7 @@ function sp(g, k, pts, c) { g.beginPath(); pts.forEach(([x, y], i) => i ? g.line
 const dk = (g, k, pts, c, w = 1.2) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x * k, y * k) : g.moveTo(x * k, y * k)); g.closePath(); g.fillStyle = c; g.fill(); if (w) { g.strokeStyle = INK; g.lineWidth = w * k; g.lineJoin = 'round'; g.stroke(); } };
 const dot = (g, k, x, y, r, c, w = 1) => { g.beginPath(); g.arc(x * k, y * k, r * k, 0, 7); g.fillStyle = c; g.fill(); if (w) { g.strokeStyle = INK; g.lineWidth = w * k; g.stroke(); } };
 const dl = (g, k, pts, c, w) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x * k, y * k) : g.moveTo(x * k, y * k)); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = c; g.lineWidth = w * k; g.stroke(); };
-HOL.ducks = {
+Object.assign(HOL.ducks, {
   ginger: { c: '#b8703a', wear(g, k) { dl(g, k, [[-8, -12], [-6, -9.5], [-4, -12], [-2, -9.5], [0, -12], [2, -9.5], [4, -12], [6, -9.5]], '#fff', 1.3); for (const x of [-4, 0, 4]) dot(g, k, x, -6.5, 1.1, [RED, GRN, GLD][(x + 4) / 4], .6); dl(g, k, [[1, -16], [5, -15], [9, -16.5]], '#fff', 1.2); dk(g, k, [[-2, -25], [12, -25], [13, -28], [5, -32], [-3, -28]], '#c8302a'); dot(g, k, 5, -28, 1.7, GLD, .8); dk(g, k, [[-2, -25], [13, -25], [14, -23.6], [-3, -23.6]], INK, 0); } },
   nut: { c: '#f4ece0', wear(g, k) { dk(g, k, [[-8, -15], [8, -15], [8, -5], [-8, -5]], '#2a4ac0'); dl(g, k, [[-4, -14], [4, -6]], '#fff', 1.4); dl(g, k, [[4, -14], [-4, -6]], '#fff', 1.4); dl(g, k, [[-7.6, -9.6], [7.6, -9.6]], GLD, 1.4); dk(g, k, [[2, -17], [12, -17.4], [11, -12.5], [3, -13]], '#fff'); dk(g, k, [[-1, -25], [11, -25], [11, -34], [8, -31], [5, -36], [2, -31], [-1, -34]], GLD); dot(g, k, 5, -27.5, 1.3, RED, .7); dl(g, k, [[6, -18.2], [13, -18.2]], INK, 1); } },
   frost: { c: '#f2f9ff', wear(g, k) { for (const x of [-4, 0, 4]) dot(g, k, x, -9, 1.2, '#24242c', 0); dk(g, k, [[10, -20.5], [18, -18.6], [10, -17.2]], '#ff8a1a'); dl(g, k, [[-1, -15], [9, -14.4]], RED, 2.6); dl(g, k, [[-1, -15], [-5, -9]], RED, 2.4); dk(g, k, [[-2, -25], [12, -25], [12, -26.6], [9.5, -26.6], [9.5, -35], [.5, -35], [.5, -26.6], [-2, -26.6]], '#24242c'); dl(g, k, [[1, -28], [9, -28]], '#5ab4ff', 1.8); dl(g, k, [[-8, -12], [-14, -18], [-17, -17]], '#7a4622', 1.6); dl(g, k, [[-14, -18], [-14, -22]], '#7a4622', 1.4); } },
@@ -138,13 +144,14 @@ HOL.ducks = {
   snow: { c: '#eef7ff', wear(g, k) { dl(g, k, [[0, -15], [9, -14.6]], '#5ab4ff', 2.2); } },
   toy: { c: '#e8c48a', wear(g, k) { dk(g, k, [[-7, -14], [6, -14], [6, -6], [-7, -6]], RED); dl(g, k, [[-6, -10], [5, -10]], '#fff', 1.2); dk(g, k, [[0, -25], [10, -25], [10, -33], [0, -33]], '#24242c'); dl(g, k, [[1, -26.5], [9, -26.5]], GLD, 1.6); } },
   hat: { c: null, wear(g, k) { dk(g, k, [[-.5, -24.5], [2, -32], [-3, -30], [5, -34], [10, -25]], RED, 1); dot(g, k, -3.4, -29.6, 1.8, '#fff', .8); dl(g, k, [[0, -25], [9.6, -25]], INK, 3.6); dl(g, k, [[0, -25], [9.6, -25]], '#fff', 2.2); } },
-};
+});
 
 // ---- fight effects that only holiday boons use: raid.js fx() hands over the kinds it does not know ----
 // toss: a thing flies in an arc. sleigh: a silhouette crosses the sky.
 HOL.fx = (g, f, z, P, W) => {
   const p = 1 - f.ttl / f.max; g.globalAlpha = 1;
   if (f.k === 'toss') { const [x1, y1] = P(f.x1, f.y1, 20), [x2, y2] = P(f.x2, f.y2, 8), s = (f.pic === 'icicle' ? 24 : 18) * z, drop = f.pic === 'icicle', x = x1 + (x2 - x1) * p, y = drop ? y2 - 90 * z * (1 - p) : y1 + (y2 - y1) * p - Math.sin(p * Math.PI) * 44 * z; g.save(); g.translate(x, y); if (!drop) g.rotate(p * 9); g.drawImage(iconCanvas(f.pic), -s / 2, -s / 2, s, s); g.restore(); }
+  else if (f.k === 'sleigh' && f.pic && f.pic !== 'sleigh') { const x = -90 + (W + 180) * p, y = 190 - Math.sin(p * Math.PI) * 60; g.save(); g.translate(x, y); g.rotate(Math.sin(p * 20) * .15); g.drawImage(iconCanvas(f.pic), -40, -40, 80, 80); g.restore(); } // another month's flyover: its own picture crosses the sky
   else if (f.k === 'sleigh') { const x = -90 + (W + 180) * p, y = 190 - Math.sin(p * Math.PI) * 60; g.drawImage(iconCanvas('sleigh'), x - 36, y - 36, 72, 72); for (let i = 0; i < 3; i++) { const a = x + 70 + i * 34, b = y + 8 + Math.sin(p * 30 + i) * 4; g.save(); g.translate(a, b); g.scale(1.5, 1.5); hc(g, 0, 0, 7, '#ffe27a', 2); hc(g, 8, -7, 5, '#ffe27a', 2); hp(g, [[12, -8], [18, -6], [12, -4]], '#ff8a1a', 1.5); hc(g, 9.5, -8, 1, ink, 0); if (i === 2) { g.globalAlpha = .4; hc(g, 18, -6, 6, '#ff4a3a', 0); g.globalAlpha = 1; hc(g, 18, -6, 2.6, '#ff4a3a', 1); } g.restore(); } g.strokeStyle = GLD; g.lineWidth = 2; g.beginPath(); g.moveTo(x + 32, y + 6); g.lineTo(x + 140, y + 8); g.stroke(); }
 };
 

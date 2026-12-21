@@ -8,7 +8,7 @@ import { rng } from '../js/rng.js';
 const ok = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1; } };
 const on = (m, d, h = 12) => season('christmas', new Date(2027, m - 1, d, h)).on;
 ok(!on(12, 9, 23) && on(12, 10, 0) && on(12, 31, 23) && !on(1, 1, 0) && !on(7, 4), 'dates');
-const H = HOLIDAYS.christmas, total = H.pass.reduce((a, _, i) => a + TIER_XP(i), 0), fest = BOONS.filter(b => b.holiday);
+const H = HOLIDAYS.christmas, total = H.pass.reduce((a, _, i) => a + TIER_XP(i), 0), fest = BOONS.filter(b => b.holiday === 'christmas');
 ok(H.pass.length === 20 && fest.length === 20 && new Set(fest.map(b => b.name)).size === 20, '20 tiers, 20 boons');
 for (const r of [...H.pass, ...H.shop]) if (r.relic) ok(RELICS[r.relic] && RELICS[r.relic].holiday, 'relic ' + r.relic);
 const r = rng(4); for (let i = 0; i < 9000; i++) ok(!RELICS[rollRelic(r)].holiday, 'holiday relic in a random find');

@@ -8,6 +8,7 @@
 //   coins flag       Hold the Line: extra Rage Coins, extra flag health      quiver  arrows in archery   hunt  hunting loot
 //   snow pop ring    Hold the Line: every 6th shot is a snowball, bonked ducks pop, ALL IN fills faster
 // holiday: only comes from that event's pass and merchant, never from a random find. It works all year.
+import { EV } from './events.js';
 const pc = v => Math.round(v * 100) + '%';
 export const FAMS = {
   music:  { name: 'The Band', col: '#e8402a', fx: { dmg: .15, rate: .1 }, desc: 'Turrets hit 15% harder and fire 10% faster' },
@@ -44,6 +45,17 @@ export const RELICS = {
   jinglebell:  { name: 'Big Jingle Bell', fam: 'north', holiday: 'christmas', rar: 2, fx: { ring: .07 }, desc: v => `Hold the Line: ALL IN fills ${pc(v.ring)} faster` },
   candycane:   { name: 'Candy Cane Blade', fam: 'north', holiday: 'christmas', rar: 3, fx: { champ: .05, loot: .03 }, desc: v => `Champions get ${pc(v.champ)} more health and damage, ${pc(v.loot)} more loot` },
 };
+// The other months' relics and set bonuses come from events.js. Their words are made from what they do.
+const WORDS = { dmg: v => `turrets deal ${pc(v)} more damage`, rate: v => `turrets fire ${pc(v)} faster`, range: v => `turrets reach ${pc(v)} farther`, burn: v => `turret hits burn for ${pc(v)} extra damage`,
+  chill: v => `every 8th turret shot freezes ducks for ${v.toFixed(1)}s`, prod: v => `${pc(v)} more of everything made`, planks: v => `${pc(v)} more Planks`, bolts: v => `${pc(v)} more Bolts`, snacks: v => `${pc(v)} more Snacks`,
+  cap: v => `storage holds ${pc(v)} more`, build: v => `builds finish ${pc(v)} quicker`, train: v => `crew train ${pc(v)} quicker`, research: v => `Garage research is ${pc(v)} quicker`, march: v => `troops march ${pc(v)} quicker`,
+  crew: v => `crew get ${pc(v)} more health and damage`, champ: v => `champions get ${pc(v)} more health and damage`, loot: v => `${pc(v)} more loot from raids and ambushes`, hunt: v => `${pc(v)} more loot from hunts`,
+  coins: v => `Hold the Line: ${Math.round(v)} more coins`, flag: v => `${Math.round(v)} more flag health`, quiver: v => `${Math.round(v)} more arrow${v > 1 ? 's' : ''} in archery` };
+export const fxWords = v => { const t = Object.keys(v).map(k => WORDS[k](v[k])).join(', '); return t[0].toUpperCase() + t.slice(1); };
+for (const [ev, e] of Object.entries(EV)) {
+  FAMS['ev_' + ev] = { name: e.fam.name, col: e.col, holiday: ev, fx: e.fam.fx, desc: fxWords(e.fam.fx) };
+  for (const [id, name, rar, fx] of e.relics) RELICS[id] = { name, fam: 'ev_' + ev, holiday: ev, rar, fx, desc: fxWords };
+}
 export const RELIC_ORDER = Object.keys(RELICS), RELIC_MAX = 5, SET = 3;
 export const RAR = { 1: ['Common', '#8a7a68'], 2: ['Rare', '#3a7ae0'], 3: ['Epic', '#9a4ad0'] };
 // How many you can display at once: 3, then one more at Hall 4, 6, 8 and 10.

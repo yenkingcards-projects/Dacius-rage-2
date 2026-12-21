@@ -8,6 +8,7 @@ import { key, unkey, surround, canRaid } from './world.js';
 import { rivalOf, flatUntil, claimed, possumAt, RIVALS } from './npc.js';
 import { hash } from './rng.js';
 import { makeCamp, lootTotal } from './camp.js';
+import { cheer } from './holidays.js';
 
 export function campFor(t) { return makeCamp(t.L, t.type === 'home' ? 'camp' : t.type, t.seed, t.res || 'planks'); }
 // Hex as it plays right now: rival forts are a level tougher, flattened camps much weaker.
@@ -48,6 +49,7 @@ export function claimHex(k) {
   const pb = possumAt(k);
   S.world.owned[k] = Date.now(); claimed(k); S.takes = (S.takes || 0) + 1;
   if (pb) S.pb[k] = pb;
+  cheer('claim', true); // an event pays a little for every hex
 }
 // ---- auto attacks: a hex level goes on autopilot once you have beaten it (or tougher) by hand AUTO_NEED times ----
 export const autoWins = L => { let n = 0; for (const l in S.lvWins || {}) if (+l >= L) n += S.lvWins[l]; return n; };

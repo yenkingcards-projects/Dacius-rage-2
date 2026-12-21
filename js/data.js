@@ -82,9 +82,23 @@ export const B = {
   flowers:  { name: 'Flower Bed', kind: 'deco', orn: 12, size: 1, max: 1, hp: () => 1, noBuild: 1, desc: 'Bright flowers in a wooden planter.' },
   lamp:     { name: 'Garden Lamp', kind: 'deco', orn: 18, size: 1, max: 1, hp: () => 1, noBuild: 1, desc: 'A warm little lamp on an iron post.' },
   arch:     { name: 'Rage Arch', kind: 'deco', orn: 45, size: 2, max: 1, hp: () => 1, noBuild: 1, desc: 'Two stone posts under an arch of flowers. Walk through it like a champion.' },
+  // one Yard decoration for each monthly event, from its reward pass or the merchant (drawn from its icon)
+  d_xtree: { name: "Duckmas Tree", kind: 'deco', orn: 40, size: 1, max: 1, hp: () => 1, noBuild: 1, desc: "Lights, baubles and a gold star. Zhür says it is not suspicious. From Duckmas.", pic: 'xtree', ev: 'christmas' },
+  d_cake: { name: "Giant Party Cake", kind: 'deco', orn: 40, size: 1, max: 1, hp: () => 1, noBuild: 1, desc: "Two candles, one for each beard. From Twobeard's Birthday Bash.", pic: 'tb_cake', ev: 'twobeard' },
+  d_heart: { name: "Big Heart", kind: 'deco', orn: 40, size: 1, max: 1, hp: () => 1, noBuild: 1, desc: "A heart the size of a duck, on a little stand. From Love in the Air.", pic: 'lv_heart', ev: 'love' },
+  d_pot: { name: "Pot of Gold", kind: 'deco', orn: 40, size: 1, max: 1, hp: () => 1, noBuild: 1, desc: "Full to the top. Nobody counts it twice. From The Luck of the Irish.", pic: 'ir_pot', ev: 'irish' },
+  d_teacup: { name: "Giant Teacup", kind: 'deco', orn: 40, size: 1, max: 1, hp: () => 1, noBuild: 1, desc: "Big enough to sit in. Please do not. From The Queen's Birthday.", pic: 'qn_teacup', ev: 'queen' },
+  d_ragecake: { name: "Rage Day Cake", kind: 'deco', orn: 40, size: 1, max: 1, hp: () => 1, noBuild: 1, desc: "It is on fire. That is how Dacius likes it. From Dacius Rage Birthday Extravaganza.", pic: 'rf_cake', ev: 'ragefest' },
+  d_grill: { name: "Backyard Grill", kind: 'deco', orn: 40, size: 1, max: 1, hp: () => 1, noBuild: 1, desc: "Always lit. The smell brings the whole crew. From The Great Grill-Off.", pic: 'gr_grill', ev: 'grill' },
+  d_rocket: { name: "Rocket Stand", kind: 'deco', orn: 40, size: 1, max: 1, hp: () => 1, noBuild: 1, desc: "Ready to launch. Any minute now. From The Starfire Festival.", pic: 'sf_rocket', ev: 'starfire' },
+  d_ferris: { name: "Little Ferris Wheel", kind: 'deco', orn: 40, size: 1, max: 1, hp: () => 1, noBuild: 1, desc: "It turns. That is the whole trick. From The County Fair.", pic: 'mw_ferris', ev: 'midway' },
+  d_apple: { name: "Giant Apple", kind: 'deco', orn: 40, size: 1, max: 1, hp: () => 1, noBuild: 1, desc: "For the teacher. A very big teacher. From Recess Rumble.", pic: 'rc_apple', ev: 'recess' },
+  d_pumpkin: { name: "Jack-o'-Lantern", kind: 'deco', orn: 40, size: 1, max: 1, hp: () => 1, noBuild: 1, desc: "It smiles at the ducks. They do not smile back. From Spooky Season.", pic: 'hn_pumpkin', ev: 'haunt' },
+  d_horn: { name: "Harvest Horn", kind: 'deco', orn: 40, size: 1, max: 1, hp: () => 1, noBuild: 1, desc: "A horn of plenty, always full. From The Great Gobble.", pic: 'gb_cornucopia', ev: 'gobble' },
 };
 export const DECO = ['rock', 'tree', 'bush', 'stump'];
 export const ORNS = ['flowers', 'lamp', 'arch', 'statue'];
+export const EV_DECO = Object.keys(B).filter(t => B[t].ev);
 export const BUILD_ORDER = ['lumber', 'scrap', 'bbq', 'shed', 'lawn', 'bunk', 'garage', 'maptable', 'gerald', 'clap', 'laser', 'paint', 'flak', 'fence', 'fountain', 'amp', 'data', 'lodge'];
 export const SHOP_TABS = { res: { name: 'Resources', list: ['lumber', 'scrap', 'bbq', 'shed'] }, army: { name: 'Army', list: ['lawn', 'bunk', 'garage', 'maptable', 'lodge'] }, def: { name: 'Defense', list: ['gerald', 'clap', 'laser', 'paint', 'flak', 'fence'] }, boost: { name: 'Boosts', list: ['fountain', 'amp', 'data'] } };
 

@@ -1,6 +1,6 @@
 // Golden Ducks: the daily streak, trophies, and the Golden Duck shop. Golden Ducks are earned in play only.
 import { S, persist, gain, capOf, builders, hallLv, collectReady, findRelic, ornLeft } from './save.js';
-import { RES_KEYS, RES, B, ORNS } from './data.js';
+import { RES_KEYS, RES, B, ORNS, EV_DECO } from './data.js';
 import { RELICS } from './relics.js';
 import { openSheet, closeSheet, toast, banner, burst, flyTo, $, haptic, fmt, time } from './ui.js';
 import { icon, HALL_FLAG, buildingCard, heroCard, HOL } from './art.js';
@@ -147,6 +147,8 @@ function shopItems() {
   items.push({ id: 'shield', ico: 'shield', name: 'Duck Shield', desc: shielded ? `Ducks are kept away for ${time((S.nextRaid - Date.now()) / 1000)}.` : 'No duck raids on your Yard for 2 hours.', cost: 8, off: shielded ? 'On' : '' });
   items.push({ id: 'relic', ico: 'relic', name: 'Relic roll', desc: 'A random relic, or a level for one you have. Rare ones turn up more often than in raids.', cost: RELIC_ROLL });
   for (const t of ORNS) { const n = ornLeft(t); items.push({ id: 'orn:' + t, pic: buildingCard(t, 1, 40), name: B[t].name, desc: B[t].desc + (n ? ` You have ${n} to place.` : ''), cost: B[t].orn, place: n > 0 }); }
+  // event decorations: this month's is for sale while it runs, and any you own can be placed all year
+  for (const t of EV_DECO) { const n = ornLeft(t), now = HOL.on && HOL.ev === B[t].ev; if (!n && !now) continue; items.push({ id: 'orn:' + t, pic: buildingCard(t, 1, 40), name: B[t].name, desc: B[t].desc + (n ? ` You have ${n} to place.` : ''), cost: B[t].orn, place: n > 0, off: now ? '' : 'Event only' }); }
   for (const [k, [name, , c, rank]] of Object.entries(FLAGS)) {
     const own = (S.cos.owned || ['red']).includes(k), on = S.cos.flag === k;
     items.push({ id: 'flag:' + k, ico: 'flag', col: FLAGS[k][1], name: `Hall flag: ${name}`, desc: on ? 'Flying on your Rage Hall now.' : own ? 'Yours. Tap to fly it.' : rank ? `Unlocks at Rage Rank ${rank}.` : 'A new flag for your Rage Hall.', cost: own ? 0 : c, off: on ? 'On' : !own && rank ? 'Rank ' + rank : '', own });

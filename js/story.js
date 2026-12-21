@@ -5,7 +5,7 @@
 import { S, persist, lvOf, gain, unitLv, findRelic } from './save.js';
 import { UNIT_ORDER, WORLD_R } from './data.js';
 import { makeWorld } from './world.js';
-import { heroCard, queenCard, duckCard, icon } from './art.js';
+import { heroCard, queenCard, duckCard, icon, iconCanvas } from './art.js';
 import { openSheet, closeSheet, costHtml, banner, $ } from './ui.js';
 import { sfx } from './audio.js';
 
@@ -77,6 +77,7 @@ export const storyDue = () => S.tut >= 99 && (!!chapter() && (!st().seen[st().ch
 
 function portrait(who) {
   const [id] = who;
+  if (id.startsWith('icon:')) return iconCanvas(id.slice(5)).toDataURL(); // an event's merchant
   if (id === 'queen') return queenCard(96);
   if (id.startsWith('duck')) return duckCard(id.split(':')[1] || 'knight', 96);
   if (id === 'rac' || id === 'gno' || id === 'pos') return duckCard('tosser', 96);
