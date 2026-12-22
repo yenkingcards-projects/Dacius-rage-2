@@ -71,16 +71,20 @@ function boot() {
   let last = performance.now(), slow = 0, fast = 0, fps = 60, fpsN = 0, fpsT = 0;
   const DEBUG = location.search.includes('debug');
   let wasDue = S.nextRaid <= Date.now();
+  // Each frame asks for the next one first, and every part runs in its own try, so one bad frame can never
+  // stop the game (a stopped loop looks like a frozen screen that ignores taps).
+  const safe = (f, what) => { try { f(); } catch (e) { oops(e, what); } };
   const loop = now => {
+    requestAnimationFrame(loop);
     const dt = Math.min(.1, (now - last) / 1000); last = now; V.t += dt;
-    stepShake(dt);
-    if (cur.update) cur.update(dt);
+    safe(() => stepShake(dt), 'shake');
+    if (cur.update) safe(() => cur.update(dt), curName + ' update');
     const g = V.g; g.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
-    cur.draw(); if (HOL.snow || cur.snow) snowfall(g, V.W, V.H, V.t); else if (HOL.on) fall(g, V.W, V.H, V.t, HOL.fall);
+    safe(() => { cur.draw(); if (HOL.snow || cur.snow) snowfall(g, V.W, V.H, V.t); else if (HOL.on) fall(g, V.W, V.H, V.t, HOL.fall); }, curName + ' draw');
     if (DEBUG) { fpsN++; if ((fpsT += dt) >= .5) { fps = Math.round(fpsN / fpsT); fpsN = 0; fpsT = 0; } g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(V.W - 70, 4, 66, 20); g.fillStyle = fps >= 55 ? '#7aff8a' : fps >= 40 ? '#ffd04a' : '#ff6a4a'; g.font = 'bold 12px system-ui'; g.fillText(fps + ' fps', V.W - 62, 18); }
-    if ((fast += dt) > .1) { fast = 0; tutFrame(curName); }
-    if ((slow += dt) > .5) {
-      slow = 0; syncHoliday();
+    if ((fast += dt) > .1) { fast = 0; safe(() => tutFrame(curName), 'tutorial'); }
+    if ((slow += dt) > .5) safe(() => {
+      slow = 0; unstick(); syncHoliday();
       if (S.tut < 99) S.nextRaid = Math.max(S.nextRaid, Date.now() + 5 * 60e3);
       const due = S.nextRaid <= Date.now();
       for (const n of tick()) { toast(n); sfx('build'); }
@@ -89,8 +93,7 @@ function boot() {
       if (curName === 'yard' && !sheetOpen() && $('#placebar').classList.contains('hidden')) { corner(); selbar(); }
       if (due && !wasDue && curName === 'yard') { sfx('alarm'); banner(`${icon('duck', 44)}<br>Duck raid!`); toast('They are gathering outside your Yard. Tap them when you are ready.', 'warn'); }
       wasDue = due;
-    }
-    requestAnimationFrame(loop);
+    }, 'half-second tick');
   };
   requestAnimationFrame(loop);
   setInterval(persist, 5000);
@@ -115,6 +118,21 @@ function loadScreen(done) {
   };
   if (location.search.includes('skipload') || navigator.webdriver) { el.remove(); return done(); }
   requestAnimationFrame(step);
+}
+// Something broke in a frame: note it (the last few stay on this device for fixing later) and carry on.
+let oopsN = 0;
+function oops(e, what) {
+  if (oopsN++ > 50) return; console.error('[DR2]', what, e);
+  try { const k = 'dr2-errors', l = JSON.parse(localStorage.getItem(k) || '[]'); l.push([new Date().toISOString(), what, String(e && e.message || e), String(e && e.stack || '').split('\n').slice(0, 3).join(' | ')]); localStorage.setItem(k, JSON.stringify(l.slice(-8))); } catch {}
+}
+addEventListener('error', e => oops(e.error || e.message, 'page'));
+addEventListener('unhandledrejection', e => oops(e.reason, 'promise'));
+// Safety net, twice a second: clear any dimmed layer that has nothing on it, so it can never swallow taps.
+function unstick() {
+  const sh = $('#shade'), sheet = $('#sheet');
+  if (sh && !sh.classList.contains('hidden') && sheet && sheet.classList.contains('hidden')) sh.classList.add('hidden');
+  const vn = $('#vn'); if (vn && vn.className === 'show' && !vn.querySelector('.vbox')) vn.className = '';
+  document.querySelectorAll('.sheet.leaving').forEach(g => { if ((g.dataset.born = g.dataset.born || Date.now()) < Date.now() - 1500) g.remove(); });
 }
 function refreshHud() { const p = rankPts(), r = rankOf(p); hud(capOf(), crewUsed(false), roomOf(), busy(), hallLv(), bonus().land, [r, (p - needPts(r)) / stepPts(r)]); }
 boot();

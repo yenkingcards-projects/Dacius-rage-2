@@ -73,8 +73,8 @@ ok(marchOn({ [srcs[0]]: { hooper: 20 }, [srcs[1]]: { hooper: 20 } }, key(tgt.q, 
 const grp = S.marches.slice(nm); ok(grp.length === 2 && grp[0].grp && grp[0].grp === grp[1].grp && grp[0].eta === grp[1].eta, 'they leave together and arrive together');
 const nr = S.repN; notes = tick(grp[0].eta + 10); ok(S.repN === nr + 1 && S.reports[0].from === 2 && S.reports[0].sent.hooper === 40, 'one fight, one report: ' + JSON.stringify(S.reports[0]));
 // 5d. the army eats Snacks every hour
-S.res.snacks = 5000; S.eatAt = tt; const eat = eatRate(), land = (bonus().income.snacks || 0) * 3600;
-tick(tt + 3600e3); const want = (land ? Math.min(capOf(), 5000 + land) : 5000) - eat;
+const s0 = Math.min(5000, capOf()); S.res.snacks = s0; S.eatAt = tt; const eat = eatRate(), land = (bonus().income.snacks || 0) * 3600;
+tick(tt + 3600e3); const want = Math.min(capOf(), s0 + land) - eat;
 // a full BBQ Pit's extra snacks feed the army first (S.fedBy), so a full store can stay full
 const fedBy = S.fedBy || 0, want2 = Math.min(capOf(), want + fedBy);
 console.log(`army eats ${Math.round(eat)} Snacks an hour; full grills fed ${Math.round(fedBy)}; snacks ${Math.round(S.res.snacks)} (expected about ${Math.round(want2)})`);

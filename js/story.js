@@ -91,9 +91,13 @@ export function play(lines, done) {
   if (!el) { el = document.createElement('div'); el.id = 'vn'; document.body.appendChild(el); }
   el.innerHTML = `<div class="vbg"></div><div class="vbox"><img alt=""><div class="vt"><b></b><p></p><small>Tap to continue</small></div></div><button class="vskip t">Skip</button>`;
   el.className = 'show';
+  const me = el.dataset.run = String(+(el.dataset.run || 0) + 1);
   const img = el.querySelector('img'), nm = el.querySelector('b'), p = el.querySelector('p');
-  const finish = () => { clearInterval(timer); el.className = 'hide'; setTimeout(() => { el.className = ''; el.innerHTML = ''; }, 300); done && done(); };
+  // a new scene that starts during the fade keeps its own screen (the old fade must not wipe it)
+  let over = false;
+  const finish = () => { if (over) return; over = true; clearInterval(timer); el.className = 'hide'; setTimeout(() => { if (el.dataset.run === me) { el.className = ''; el.innerHTML = ''; } }, 300); done && done(); };
   const show = () => {
+    if (!lines[i]) return finish();
     const [who, text] = lines[i];
     img.src = portrait(who); nm.textContent = who[1]; full = text; shown = 0; p.textContent = '';
     // ducks barge in: a quack and a shake
@@ -104,6 +108,7 @@ export function play(lines, done) {
     timer = setInterval(() => { shown += 2; p.textContent = full.slice(0, shown); if (shown % 6 === 0) sfx('tick'); if (shown >= full.length) clearInterval(timer); }, 28);
   };
   el.onclick = e => {
+    if (over) return;
     if (e.target.closest('.vskip')) return finish();
     if (shown < full.length) { shown = full.length; p.textContent = full; clearInterval(timer); return; }
     if (++i < lines.length) show(); else finish();

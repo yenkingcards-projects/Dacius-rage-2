@@ -127,14 +127,15 @@ const SCENES = {
 };
 
 function frame(now) {
+  if (!el || !sc) return;
   const t = (now - t0) / 1000;
   while (fired < sc.beats.length && sc.beats[fired][0] <= t) sfx(sc.beats[fired++][1]);
-  sc.draw(Math.min(t, sc.len));
+  try { sc.draw(Math.min(t, sc.len)); } catch (e) { console.error('[DR2] rift', e); return showCards(); }
   if (t >= sc.len) return showCards();
   raf = requestAnimationFrame(frame);
 }
 function showCards() {
-  cancelAnimationFrame(raf); fired = sc.beats.length;
+  cancelAnimationFrame(raf); if (!el) return; fired = sc.beats.length;
   if (el.querySelector('.rcards')) return;
   const box = document.createElement('div'); box.className = 'rcards';
   box.innerHTML = sc.cards.map(([ic, b, s], i) => `<div class="rcard" style="animation-delay:${i * .18}s">${icon(ic, 40)}<div><b>${b}</b><br><small>${s}</small></div></div>`).join('') + `<button class="rgo t" style="animation-delay:${sc.cards.length * .18}s">${sc.btn}</button>`;
@@ -153,7 +154,7 @@ export function playRift(kind, o, done) {
   [heroCard(o.lead || 'dacius', 96), ...HERO_ORDER.map(id => heroCard(id, 56))].forEach(pic);
   el.onclick = e => {
     if (e.target.closest('.rgo') || e.target.closest('.vskip')) return close();
-    if (!el.querySelector('.rcards')) { sc.draw(sc.len); showCards(); }
+    if (!el.querySelector('.rcards')) { try { sc.draw(sc.len); } catch {} showCards(); }
   };
   window.addEventListener('resize', size);
   raf = requestAnimationFrame(frame);

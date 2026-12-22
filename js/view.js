@@ -31,8 +31,13 @@ export function initView(cv) {
   soon(); setInterval(measure, 2000);
   const pts = new Map();
   let drag = null, pinch = null, claimed = false;
+  // iPhone can lose a finger's lift (an alert, a swipe home, a sheet opening mid-touch). A stale finger left in
+  // pts made every later tap look like the second finger of a pinch, so nothing could be tapped. Clear it all
+  // whenever a fresh first finger lands, the capture is lost, or the page goes to the background.
+  const reset = () => { pts.clear(); pinch = null; drag = null; if (claimed && V.scene && V.scene.up) try { V.scene.up(false); } catch {} claimed = false; };
   cv.addEventListener('pointerdown', e => {
-    cv.setPointerCapture && cv.setPointerCapture(e.pointerId);
+    if (e.isPrimary !== false && pts.size && !pts.has(e.pointerId)) reset();
+    try { cv.setPointerCapture && cv.setPointerCapture(e.pointerId); } catch {}
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pts.size === 2) {
       const [a, b] = [...pts.values()];
@@ -70,7 +75,9 @@ export function initView(cv) {
     drag = null;
   };
   cv.addEventListener('pointerup', up);
-  cv.addEventListener('pointercancel', up);
+  cv.addEventListener('pointercancel', e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (claimed && V.scene && V.scene.up) V.scene.up(false); claimed = false; drag = null; });
+  cv.addEventListener('lostpointercapture', e => { if (pts.has(e.pointerId)) { pts.delete(e.pointerId); if (!pts.size) reset(); } });
+  addEventListener('blur', reset); document.addEventListener('visibilitychange', () => { if (document.hidden) reset(); });
   cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, V.cam.z * (e.deltaY < 0 ? 1.12 : 1 / 1.12)); }, { passive: false });
 }
 
