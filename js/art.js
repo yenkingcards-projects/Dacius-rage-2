@@ -804,6 +804,7 @@ function hero(g, h, k, fl, step, t) {
   if (L.smile && !fl) { g.strokeStyle = '#7a2a1a'; g.lineWidth = 1.2 * k; g.beginPath(); g.arc(3 * k, -22 * k, 2.2 * k, .2, Math.PI - .2); g.stroke(); }
   g.fillStyle = hair;
   if (L.hairStyle === 'buzz') { g.beginPath(); g.ellipse(-.5 * k, -28.5 * k, 6.4 * k, 2.6 * k, 0, Math.PI, 0); g.fill(); }
+  else if (L.hairStyle === 'bald') { g.fillStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.ellipse(-2 * k, -28.2 * k, 2.2 * k, 1.1 * k, -.4, 0, 7); g.fill(); }
   else { g.beginPath(); g.ellipse(-1 * k, -29 * k, 7 * k, 3.4 * k, 0, Math.PI, 0); g.fill(); }
   if (L.hairStyle === 'spiky') for (const [x, h2] of [[-6, 4], [-3, 5.5], [0.5, 5.5], [4, 4.5]]) { g.beginPath(); g.moveTo((x - 1.8) * k, -30 * k); g.lineTo(x * k, (-30 - h2) * k); g.lineTo((x + 1.8) * k, -30 * k); g.closePath(); g.fill(); }
   if (suit) return suit.wear(g, k);
