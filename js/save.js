@@ -56,7 +56,7 @@ export function swapMap(id, make) {
   for (const k of MAP_KEYS) S[k] = next[k] !== undefined && next[k] !== null ? next[k] : BLANK[k] === undefined ? null : JSON.parse(JSON.stringify(BLANK[k]));
   S.mapOn = id; world = null;
   // the map you left keeps paying, at what it was worth when you left
-  S.parked = landBonus(makeWorld(cur.world.seed, cur.world.R || WORLD_R), cur.world.owned, lvOf('maptable') || 1, cur.posts, cur.pb || {});
+  S.parked = voidPay(landBonus(makeWorld(cur.world.seed, cur.world.R || WORLD_R), cur.world.owned, lvOf('maptable') || 1, cur.posts, cur.pb || {}), cur.world.R);
   return true;
 }
 
@@ -141,8 +141,11 @@ export function crewUsed(withQueue = true) {
 export const busy = () => S.yard.filter(e => e.up).length;
 export const builders = () => S.builders || BUILDERS;
 export const buildings = () => S.yard.filter(e => B[e.t].kind !== 'deco');
+// Land in the Void pays VOID_PAY times as much as land on the Sprawl.
+export const VOID_PAY = 2;
+function voidPay(b, R) { if ((R || WORLD_R) > WORLD_R) for (const r in b.income) b.income[r] *= VOID_PAY; return b; }
 export function bonus() {
-  const b = landBonus(getWorld(), S.world.owned, lvOf('maptable') || 1, S.posts, S.pb), p = S.parked;
+  const b = voidPay(landBonus(getWorld(), S.world.owned, lvOf('maptable') || 1, S.posts, S.pb), S.world.R), p = S.parked;
   if (!p) return b;
   const income = { ...b.income }; for (const r in p.income) income[r] = (income[r] || 0) + p.income[r];
   return { land: b.land + p.land, prod: Math.min(1.2, b.prod + p.prod), income };
@@ -320,10 +323,11 @@ export function walk(from, to, units, quiet = false) {
   const now = Date.now();
   S.marches.push({ id: 'm' + newId(), from, to, back: to === HOME, units, ...(quiet ? { sp: 1 } : {}), t0: now, eta: now + marchTime(from, to) * 1000 * (1 - fx().march) * (1 - (perk().spd || 0)) });
 }
-// ---- feeding the army: every crew member eats EAT Snacks an hour for each room they take ----
+// ---- feeding the army: troops out on your land eat EAT Snacks an hour for each room they take.
+// Crew at home in your Yard eat for free, and BBQ Pits that are full feed the army before your stores do. ----
 export const EAT = 1;
 export function armyRoomAll() {
-  let n = armyRoom(S.crew);
+  let n = 0;
   for (const k in S.garrison) n += armyRoom(S.garrison[k]);
   for (const m of S.marches) n += armyRoom(m.units);
   for (const id in S.maps) { const o = S.maps[id]; for (const k in o.garrison || {}) n += armyRoom(o.garrison[k]); for (const m of o.marches || []) n += armyRoom(m.units); }
@@ -336,6 +340,8 @@ export function snackRate() {
   for (const e of S.yard) { const d = B[e.t]; if (d.kind === 'prod' && d.res === 'snacks' && !e.fresh) n += d.rate(e.lv) * prodX(e, b.prod) * 3600; }
   return Math.round(n);
 }
+// Hours until your Snacks run out at this rate, or 0 if they never do.
+export function snackHours() { const net = snackRate() - eatRate(); return net >= 0 ? 0 : S.res.snacks / -net; }
 export const trainStep = (u, k = null) => U[u].time * (1 - fx().train) / (k ? BARR.fast(barrLv(k)) : 1);
 // ---- overflow: land over its room sends the extra to your nearest land with space, a little every minute,
 // so a full spill takes about an hour ----
@@ -457,12 +463,14 @@ export function nextSpeed() { S.speed = S.speed >= 4 ? 1 : S.speed * 2; persist(
 // Advance the Yard clock. Returns notes worth showing (finished builds, land news).
 export function tick(now = Date.now()) {
   const notes = [], b = bonus(), cap = capOf();
+  let fed = 0; // Snacks a full grill hands straight to the army
   for (const e of S.yard) {
     if (e.up && now >= e.up.end) { e.lv = e.up.to; delete e.up; notes.push(B[e.t].name + (e.fresh ? ' is built' : ' is now level ' + e.lv)); delete e.fresh; }
     const d = B[e.t];
     if (d.kind === 'prod' && !e.fresh) {
-      const dt = Math.max(0, now - (e.last || now)) / 1000;
-      e.buf = Math.min(d.buf(e.lv), (e.buf || 0) + d.rate(e.lv) * prodX(e, b.prod) * dt);
+      const dt = Math.min(8 * 3600, Math.max(0, now - (e.last || now)) / 1000), made = d.rate(e.lv) * prodX(e, b.prod) * dt, room = Math.max(0, d.buf(e.lv) - (e.buf || 0));
+      if (d.res === 'snacks') fed += Math.max(0, made - room);
+      e.buf = Math.min(d.buf(e.lv), (e.buf || 0) + made);
     }
     e.last = now;
   }
@@ -483,7 +491,7 @@ export function tick(now = Date.now()) {
   if (doneAt.length) notes.push(doneAt.length > 1 ? `Training done at ${doneAt.length} outposts. Their barracks are free.` : 'Training done at an outpost. Its barracks are free.');
   marchTick(now, notes); spillTick(now); huntTick(now, notes);
   // the army eats, a little at a time
-  if (S.eatAt) { const h = Math.min(8, Math.max(0, now - S.eatAt) / 3600e3); S.res.snacks = Math.max(0, S.res.snacks - eatRate() * h); }
+  if (S.eatAt) { const h = Math.min(8, Math.max(0, now - S.eatAt) / 3600e3), need = eatRate() * h; S.fedBy = Math.min(need, fed); S.res.snacks = Math.max(0, S.res.snacks - Math.max(0, need - fed)); }
   S.eatAt = now;
   if (npcTick) for (const n of npcTick(now)) notes.push(n);
   if (mapHook) for (const n of mapHook(now)) notes.push(n);

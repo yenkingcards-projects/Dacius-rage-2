@@ -75,8 +75,14 @@ const nr = S.repN; notes = tick(grp[0].eta + 10); ok(S.repN === nr + 1 && S.repo
 // 5d. the army eats Snacks every hour
 S.res.snacks = 5000; S.eatAt = tt; const eat = eatRate(), land = (bonus().income.snacks || 0) * 3600;
 tick(tt + 3600e3); const want = (land ? Math.min(capOf(), 5000 + land) : 5000) - eat;
-console.log(`army eats ${Math.round(eat)} Snacks an hour; snacks ${Math.round(S.res.snacks)} (expected about ${Math.round(want)})`);
-ok(eat > 0 && Math.abs(S.res.snacks - want) < eat * .2 + 5, 'upkeep paid');
+// a full BBQ Pit's extra snacks feed the army first (S.fedBy), so a full store can stay full
+const fedBy = S.fedBy || 0, want2 = Math.min(capOf(), want + fedBy);
+console.log(`army eats ${Math.round(eat)} Snacks an hour; full grills fed ${Math.round(fedBy)}; snacks ${Math.round(S.res.snacks)} (expected about ${Math.round(want2)})`);
+ok(eat > 0 && fedBy <= eat + 1 && Math.abs(S.res.snacks - want2) < eat * .2 + 5, 'upkeep paid');
+// a big army out on the land eats more than the grills make, so the store drains
+{ const k0 = srcs[0], had = S.garrison[k0]; S.garrison[k0] = { hooper: 4000 }; const t1 = tt + 3600e3; S.res.snacks = 1000; S.eatAt = t1; const e2 = eatRate(); tick(t1 + 3600e3);
+  console.log(`big army eats ${Math.round(e2)} an hour; grills fed ${Math.round(S.fedBy || 0)}; snacks 1000 -> ${Math.round(S.res.snacks)}`);
+  ok(e2 > (S.fedBy || 0) && S.res.snacks < 1000, 'a big army drains snacks'); S.garrison[k0] = had; }
 // 6. the black hole: only when every claimable hex is yours, and only once
 ok(!S.hole, 'no hole yet');
 for (const t of W.values()) if (t.land !== 'lake') S.world.owned[key(t.q, t.r)] = now0;

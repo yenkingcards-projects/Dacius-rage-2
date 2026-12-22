@@ -6,7 +6,7 @@ import { rng } from './rng.js';
 import { BOONS, PATHS, PAIRS, PAIR_R, SPOTS } from './boons.js';
 import { EV } from './events.js';
 
-export const DT = 1 / 30, MAXT = 4, FLAG = 10, TEAM = 3, POWER_CD = 25;
+export const DT = 1 / 30, LEASH = 4, MAXT = 4, FLAG = 10, TEAM = 3, POWER_CD = 25;
 // Costs are Rage Coins, earned by bonking ducks. hall: Rage Hall level that unlocks the turret.
 // vs: damage against small ducks, big ones (Honk Brutes, Duck Knights, bosses) and flyers. 1 if not set.
 export const TOWERS = {
@@ -141,7 +141,7 @@ export class Siege {
     const hero = type === 'hero', u = hero ? { ...HERO_STATS, range: Math.max(1, HEROES[champ.id].range) } : U[type];
     const m = hero ? (1 + .08 * (this.lawn - 1)) * heroMul(champ.lv) * (champ.x || 1) : (1 + .06 * (this.lawn - 1)) * unitMul(this.levels[type]) * 1.6 * (1 + this.gear.crew); // dug in
     const [x, y, dx, dy] = at(this.road, d), px = x - dy * off, py = y + dx * off;
-    return { type, side: 'crew', hero, hid: hero ? champ.id : '', lv: hero ? champ.lv : 1, x: px, y: py, hx: px, hy: py, hp: u.hp * m, max: u.hp * m, dmg: u.dmg * m, heal: (u.heal || 0) * m, rate: u.rate, range: u.range, splash: u.splash || 0, spd: u.spd, fly: !!u.fly, cd: 0, ox: this.r() - .5, walk: 0, hit: 0, dead: false, down: 0, shield: 0, pcd: 0, post: null, to: null, dealt: 0 };
+    return { type, side: 'crew', hero, hid: hero ? champ.id : '', lv: hero ? champ.lv : 1, x: px, y: py, hx: px, hy: py, bd: d, off, rest: 0, hp: u.hp * m, max: u.hp * m, dmg: u.dmg * m, heal: (u.heal || 0) * m, rate: u.rate, range: u.range, splash: u.splash || 0, spd: u.spd, fly: !!u.fly, cd: 0, ox: this.r() - .5, walk: 0, hit: 0, dead: false, down: 0, shield: 0, pcd: 0, post: null, to: null, dealt: 0 };
   }
   // ---- turrets ----
   // The pairs a turret on this pad is part of: [{ ...pair, pad }]
@@ -336,12 +336,20 @@ export class Siege {
       if (Math.hypot(u.hx - u.x, u.hy - u.y) > .15) return this.go(u, u.hx, u.hy);
       const b = this.pads[u.to].b; u.post = u.to; u.to = null; b.man = u; b.flash = .2; this.refresh(); this.sounds.push('rally'); this.ev.push({ k: 'post', x: u.x, y: u.y, id: u.hid }); return;
     }
+    // crew think for themselves: meet the duck closest to your flag, fall back when hurt, keep shooters behind the line
+    if (!u.hero) {
+      if (this.n % 6 === 0) this.think(u);
+      if (u.rest) { u.hp = Math.min(u.max, u.hp + u.max * .03 * DT); if (Math.hypot(u.hx - u.x, u.hy - u.y) > .1) return this.go(u, u.hx, u.hy); }
+    }
     if (u.heal) { if (u.cd <= 0) for (const c of this.crew) if (!c.dead && c.hp < c.max && Math.hypot(c.x - u.x, c.y - u.y) < u.range) { c.hp = Math.min(c.max, c.hp + u.heal); u.cd = u.rate; } if (u.cd === u.rate) this.fx.push({ k: 'heal', x: u.x, y: u.y, r: u.range, ttl: .5, max: .5 }); }
     else {
-      let f = null, bd = Math.max(2.2, u.range + .4), moving = u.hero && Math.hypot(u.hx - u.x, u.hy - u.y) > 1.5;
-      if (!moving) for (const c of this.ducks) if (!c.dead && (!c.fly || u.fly || u.range > 1.5 || u.hero)) { const q = Math.hypot(c.x - u.hx, c.y - u.hy); if (q < bd) { bd = q; f = c; } }
+      let f = null, bd = u.rest ? u.range + .2 : Math.max(2.2, u.range + .4), moving = u.hero && Math.hypot(u.hx - u.x, u.hy - u.y) > 1.5, best = -1e9;
+      // the duck nearest your flag first; shooters also like finishing off hurt ones
+      if (!moving) for (const c of this.ducks) if (!c.dead && (!c.fly || u.fly || u.range > 1.5 || u.hero)) { const q = Math.hypot(c.x - u.hx, c.y - u.hy); if (q < bd) { const w = u.hero ? -q : c.d - q * .3 + (u.range > 1.5 ? (1 - c.hp / c.max) * 1.5 : 0) + (c.boss ? 1 : 0); if (w > best) { best = w; f = c; } } }
       if (f) {
         const q = Math.hypot(f.x - u.x, f.y - u.y);
+        // a shooter with a duck in its face steps back toward the flag before it shoots again
+        if (!u.hero && u.range > 1.5 && !f.fly && q < .8 && u.cd > 0) { const [rd] = nearestOnRoad(this.road, u.x, u.y), [bx, by, ddx, ddy] = at(this.road, Math.min(this.road.total - .5, rd + 1.4)); return this.go(u, bx - ddy * u.off * 1.6, by + ddx * u.off * 1.6); }
         if (q > u.range + .2) return this.go(u, f.x, f.y);
         if (u.cd <= 0) {
           u.cd = u.rate; const dmg = u.dmg * (this.buff > 0 ? 2 : 1), lob = u.splash && u.range > 1.5;
@@ -352,6 +360,23 @@ export class Siege {
       }
     }
     if (Math.hypot(u.hx - u.x, u.hy - u.y) > .1) this.go(u, u.hx, u.hy);
+  }
+  // Where a crew member wants to stand. Home is their spot on the road; they range up to LEASH tiles from it
+  // to meet ducks, medics follow whoever is most hurt, and anyone under 30% health falls back until they are 75% again.
+  think(u) {
+    const R = this.road, L = LEASH, base = u.bd, melee = !u.heal && u.range <= 1.5;
+    if (!u.pal) { if (!u.rest && u.hp < u.max * .3) { u.rest = 1; if (this.t - (this.fbAt || -9) > 3) { this.fbAt = this.t; this.ev.push({ k: 'say', x: u.x, y: u.y, txt: 'Fall back!', c: '#b0ffb0' }); } } else if (u.rest && u.hp >= u.max * .75) u.rest = 0; }
+    let hd = base, side = u.off;
+    if (u.rest) { hd = base + 2.5; side = u.off + (u.off < 0 ? -.9 : .9); }
+    else if (u.heal) {
+      let w = null, low = .92; for (const c of this.crew) if (c !== u && !c.dead && c.post === null && c.hp / c.max < low && Math.hypot(c.x - u.x, c.y - u.y) < 7) { low = c.hp / c.max; w = c; }
+      if (w) hd = nearestOnRoad(R, w.x, w.y)[0] + .9;
+    } else {
+      let t = null; for (const c of this.ducks) if (!c.dead && !c.gold && (!c.fly || u.fly || u.range > 1.5) && c.d > base - L - 1.5 && c.d < base + L && (!t || c.d > t.d)) t = c;
+      if (t) hd = t.d + (melee ? 0 : 1.5);
+    }
+    hd = Math.max(.5, Math.min(R.total - .5, Math.max(base - L, Math.min(base + L + (u.rest ? 3 : 0), hd))));
+    const [x, y, dx, dy] = at(R, hd); u.hx = x - dy * side; u.hy = y + dx * side;
   }
   go(u, x, y) { const dx = x - u.x, dy = y - u.y, d = Math.hypot(dx, dy), v = u.spd * (u.hero ? 1.9 : 1) * DT; const k = Math.min(1, v / Math.max(d, .001)); u.x += dx * k; u.y += dy * k; u.walk += v * 6; }
   tower(b) {

@@ -60,15 +60,15 @@ export function troopMaker(k = null, o = {}) {
   function fits(u) { const x = used(u); return Math.max(0, Math.min(Math.floor((room - x.r) / U[u].house), Math.floor((S.res.snacks - x.c) / U[u].cost))); }
   const maxOf = u => Math.min(Math.floor(room / U[u].house), Math.floor(S.res.snacks / U[u].cost));
   const sum = () => {
-    const x = used(), eat = eatRate(), inc = snackRate(), after = eat + x.r * EAT;
+    const x = used(), eat = eatRate(), inc = snackRate(), after = eat + (k ? x.r * EAT : 0);
     return `<div class="stat"><span>Training cost</span><b>${icon('snacks', 16)} ${fmt(x.c)}</b></div>
       <div class="stat"><span>Training time</span><b>${time(x.t)}</b></div>
       <div class="stat"><span>Room</span><b>${x.r} of ${room} used</b></div>
       <div class="stat"><span>Army eats</span><b>${fmt(eat)} → ${fmt(after)} Snacks/hr</b></div>
       <div class="stat"><span>Snacks coming in</span><b>${fmt(inc)}/hr</b></div>
-      ${after > inc ? '<p class="hl">Your army would eat more Snacks than you make. Upgrade BBQ Pits or claim more land.</p>' : ''}`;
+      ${after > inc ? '<p class="hl">Your army out on the Sprawl would eat more Snacks than you make. Upgrade BBQ Pits or claim more land.</p>' : k ? '' : '<p class="sub">Crew in your Yard eat for free. They only eat once they head out to your land.</p>'}`;
   };
-  const row = u => `<div class="ucard slide"><img src="${unitCard(u, 40)}" width="40" height="40" alt=""><div><b>${U[u].name}</b> <small id="mk-n-${u}">${mix[u]}</small> <small class="sub">${icon('snacks', 12)} ${U[u].cost} · ${icon('crew', 12)} ${U[u].house} · eats ${U[u].house * EAT}/hr</small><input type="range" min="0" max="${Math.max(1, maxOf(u))}" step="1" value="${mix[u]}" data-sl="${u}" aria-label="${U[u].name}" ${maxOf(u) ? '' : 'disabled'}></div></div>`;
+  const row = u => `<div class="ucard slide"><img src="${unitCard(u, 40)}" width="40" height="40" alt=""><div><b>${U[u].name}</b> <small id="mk-n-${u}">${mix[u]}</small> <small class="sub">${icon('snacks', 12)} ${U[u].cost} · ${icon('crew', 12)} ${U[u].house} · ${k ? `eats ${U[u].house * EAT}/hr` : 'eats free at home'}</small><input type="range" min="0" max="${Math.max(1, maxOf(u))}" step="1" value="${mix[u]}" data-sl="${u}" aria-label="${U[u].name}" ${maxOf(u) ? '' : 'disabled'}></div></div>`;
   const count = () => open.reduce((n, u) => n + mix[u], 0);
   openSheet(k ? 'Troop Maker · barracks' : 'Troop Maker', `<p class="sub">Slide to set how many of each to train. ${icon('snacks')} <b>${fmt(S.res.snacks)}</b> on hand.</p>${room ? '' : `<p class="hl">${k ? 'This land is full. Send some crew out first.' : 'Your bunks are full. Send crew out to your land, or build a Bunkhouse.'}</p>`}<div id="mk-sum">${sum()}</div><div class="list">${open.map(row).join('')}</div>`, [
     { label: 'Back', fn: () => (o.back ? o.back() : trainMenu(k)) },

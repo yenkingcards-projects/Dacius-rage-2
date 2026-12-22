@@ -1,7 +1,7 @@
 // The Outposts board: every hex you hold on one sheet, what needs you first at the top, and one-tap jobs
 // across all of them: train everywhere, send defenders, gather everyone at the rally point.
 import { U, UNIT_ORDER, RES } from './data.js';
-import { S, persist, getWorld, armyRoom, armyPower, garrisonCap, marchingTo, sendMarch, barrLv, holdPower, HOME, armyAt, marchTime, roomLeft, queueAt, isRally, rallyAll, lvOf, train, eatRate, snackRate, overBy, postLv } from './save.js';
+import { S, persist, getWorld, armyRoom, armyPower, garrisonCap, marchingTo, sendMarch, barrLv, holdPower, HOME, armyAt, marchTime, roomLeft, queueAt, isRally, rallyAll, lvOf, train, eatRate, snackRate, snackHours, overBy, postLv } from './save.js';
 import { npc } from './npc.js';
 import { TERRAIN } from './world.js';
 import { openSheet, closeSheet, toast, time, fmt } from './ui.js';
@@ -97,7 +97,7 @@ export function outpostsMenu(o = {}) {
     S.rally ? `<div class="ucard row2 job">${icon('flag', 36)}<div><b>Gather at ${nameOf(S.rally)}</b><br><small>${free ? `${free} crew free to join your big army.` : 'Everyone free is already there.'}</small></div><div class="r"><button class="mini ${free ? 'main' : 'off'}" data-a="p:gather">Gather</button></div></div>` : '',
   ].join('');
   const head = `<div class="stats3"><div><small>Land</small><b>${list.length + 1}</b></div><div><small>Army</small><b>${fmt(army)}</b></div><div class="${net < 0 ? 'bad' : 'good'}"><small>Snacks/hr</small><b>${net < 0 ? '' : '+'}${fmt(net)}</b></div></div>
-    <p class="sub c">Make ${fmt(inc)} · army eats ${fmt(eat)}${net < 0 ? ' · <b>Your army eats more than you make.</b>' : ''}</p>`;
+    <p class="sub c">Make ${fmt(inc)} · troops out here eat ${fmt(eat)}${net < 0 ? ` · <b>Snacks last about ${time(snackHours() * 3600)}.</b>` : ''}<br><small>Crew at home eat free. Full BBQ Pits feed the army first.</small></p>`;
   openSheet('Outposts', `${head}${jobs}${rows.length ? `<p><b>Your land</b> <small>needs you first at the top</small></p><div class="list">${rows.map(r => r.html).join('')}</div>` : '<p class="sub">Take some land on the Sprawl and it shows up here.</p>'}`, [], {
     wide: true, key: 'posts', pick: v => {
       if (v.startsWith('go:')) { closeSheet(); return o.onGo && o.onGo(v.slice(3)); }

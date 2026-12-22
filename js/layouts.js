@@ -12,6 +12,9 @@ export const PRESETS = {
   turtle: { name: 'Turtle Shell', desc: 'Rage Hall in the middle, every defense packed around it, fences all the way round. Hard to get two ducks on.' },
   keeper: { name: 'Loot Keeper', desc: 'Storage and resource buildings in the middle under the guns. Raiders leave with less.' },
   spread: { name: 'Spread Out', desc: 'Everything spaced apart with defenses covering each other. Splash attacks hit less.' },
+  corners: { name: 'Four Corners', desc: 'Four turret nests in the corners, each with a store to guard. Raiders get shot from every side.' },
+  compact: { name: 'Tight Pack', desc: 'Everything squeezed into one small block with fences hugging it. Short walks for every turret.' },
+  decoy: { name: 'Bait Field', desc: 'Resource buildings out front as bait. Raiders stop to grab them while the turrets inside do the work.' },
 };
 
 // Free-space grid with the deco (rocks, trees) and anything already placed marked.
@@ -37,8 +40,8 @@ function near(o, x, y, s) {
 }
 
 // Set every listed building down at its wished-for spot. Returns how many moved.
-function settle(wish) {
-  const lift = new Set(wish.map(w => w.e.id)), o = board(lift);
+function settle(wish, also = []) {
+  const lift = new Set([...wish, ...also].map(w => w.e ? w.e.id : w.id)), o = board(lift);
   let moved = 0;
   for (const w of wish) {
     const s = B[w.e.t].size, p = near(o, w.x, w.y, s) || [w.e.x, w.e.y];
@@ -87,7 +90,27 @@ export function applyPreset(kind) {
     fences.forEach((e, i) => { const s = spots[i % spots.length]; wish.push({ e, x: s[0], y: s[1] }); });
     return settle(wish);
   }
-  if (kind === 'turtle') {
+  if (kind === 'compact') {
+    // pack outward from the Hall: defenses first so they end up in the middle of the block
+    for (const e of [...defs, ...store, ...prod, ...army]) wish.push({ e, x: C - B[e.t].size / 2, y: C - B[e.t].size / 2 });
+    const moved = settle(wish, fences), placed = wish.map(w => w.e);
+    if (!fences.length) return moved;
+    let a = N, b = 0; for (const e of placed) { a = Math.min(a, e.x, e.y); b = Math.max(b, e.x + B[e.t].size, e.y + B[e.t].size); }
+    const lo = Math.max(1, a - 1), hi = Math.min(N - 2, b), spots = [];
+    for (let x = lo; x <= hi; x++) spots.push([x, lo], [x, hi]); for (let y = lo + 1; y < hi; y++) spots.push([lo, y], [hi, y]);
+    const step = Math.max(1, spots.length / fences.length);
+    return moved + settle(fences.map((e, i) => { const p = spots[Math.floor(i * step) % spots.length]; return { e, x: p[0], y: p[1] }; }));
+  }
+  if (kind === 'corners') {
+    // four nests: defenses dealt round the corners, a store in each, everything else in a cross through the middle
+    const nest = [[5, 5], [N - 7, 5], [5, N - 7], [N - 7, N - 7]];
+    defs.forEach((e, i) => { const [x, y] = nest[i % 4], k = Math.floor(i / 4), s = B[e.t].size; wish.push({ e, x: x + (k % 2) * 3 - s / 2, y: y + Math.floor(k / 2) * 3 - s / 2 }); });
+    store.forEach((e, i) => { const [x, y] = nest[i % 4]; wish.push({ e, x: x + (x < C ? 2 : -3), y: y + (y < C ? 2 : -3) }); });
+    [...prod, ...army].forEach((e, i) => { const s = B[e.t].size, arm = i % 4, d = 4 + Math.floor(i / 4) * 2.6; wish.push({ e, x: C - s / 2 + [d, -d, 0, 0][arm], y: C - s / 2 + [0, 0, d, -d][arm] }); });
+    box = 10;
+  } else if (kind === 'decoy') {
+    ring(defs, 4.4, .3); ring(store, 6.4, .9); ring(army, 8.2, .5); ring(prod, 9.8, 0); box = 7.4;
+  } else if (kind === 'turtle') {
     ring(defs, 4.2, .4); ring(store, 7.2, .2); ring(prod, 8.2, 1); ring(army, 9.3, .6); box = 6;
   } else if (kind === 'keeper') {
     ring(store, 3.6, .8); ring(prod, 5, .2); ring(defs, 7, .5); ring(army, 9.4, .1); box = 8;

@@ -4,12 +4,14 @@ import { S, getWorld, bonus, persist, armyRoom, armyPower, garrisonCap, marching
 import { key, unkey, canRaid, visible, ownedNb, surround, hexDist, TERRAIN, NB, seenKeys } from './world.js';
 import { npc, RIVALS, flatUntil, where, patrols, possumAt } from './npc.js';
 import { lootTotal } from './camp.js';
-import { campFor, liveTile, foePower, atkPower, marchable, marchOn, autoOK, autoWins, holeHex, enterVoid, leaveVoid, voidSize, claimable, cleared, tileName } from './conquer.js';
+import { campFor, liveTile, foePower, atkPower, marchable, marchOn, autoOK, autoWins, holeHex, enterVoid, leaveVoid, voidSize, riftOpen, RIFT_PROD, RIFT_GOLD, claimable, cleared, tileName } from './conquer.js';
 export { campFor, liveTile };
 import { V, toScreen, edgeTint } from './view.js';
 import { openSheet, closeSheet, costHtml, toast, $, time } from './ui.js';
 import { icon, iconCanvas, unitCard, heroCard } from './art.js';
 import { sfx } from './audio.js';
+import { playRift, riftPlaying } from './rift.js';
+import { RELICS } from './relics.js';
 import { trainMenu, troopMaker } from './train.js';
 import { reportsMenu, reportsBtn, collectBtn, doCollectAll } from './reports.js';
 import { outpostsMenu, threats, defendPlan } from './outposts.js';
@@ -30,7 +32,20 @@ function enter(nav) {
   V.bounds = { x0: -ext, y0: -ext, x1: ext, y1: ext };
   tipBar();
   $('#bar').classList.remove('hidden');
+  riftCheck();
 }
+// The first time the whole Sprawl is yours, the sky tears open: play the big scene once and pay the reward.
+function riftCheck() {
+  if (!S.hole || (S.rift && S.rift.open) || inVoid() || riftPlaying()) return;
+  riftOpen(); persist();
+  playRift('open', riftOpts(), () => { tipBar(); holeSheet(); });
+}
+const riftOpts = (o = {}) => ({ lead: S.voidChamp || S.heroes[0] || 'dacius', size: voidSize(), prod: Math.round(RIFT_PROD * 100), ...o });
+const relicName = id => id && RELICS[id] ? `the ${RELICS[id].name} relic` : '';
+const replays = () => [
+  ...(S.rift && S.rift.open ? [{ label: 'Watch the black hole open', fn: () => { closeSheet(); playRift('open', riftOpts()); } }] : []),
+  ...(S.rift && S.rift.dive ? [{ label: 'Watch the jump again', fn: () => { closeSheet(); playRift('dive', riftOpts()); } }] : []),
+];
 let tipAt = 0;
 function tipBar() {
   if (sendFrom) {
@@ -118,6 +133,7 @@ function drawMarch(g, m, now, s, z) {
 }
 
 function draw() {
+  if (S.hole && !(S.rift && S.rift.open)) riftCheck();
   const g = V.g, z = V.cam.z, W = getWorld(), owned = S.world.owned;
   g.fillStyle = '#16202a'; g.fillRect(0, 0, V.W, V.H); edgeTint('#16202a');
   const s = HS * z;
@@ -433,20 +449,22 @@ function info(t0) {
 
 // ---- the black hole ----
 function holeSheet() {
-  if (inVoid()) return openSheet('Back to the Sprawl?', '<p>Your land here stays yours and keeps paying while you are away.</p>', [{ label: `${icon('hole', 22)} Back to the Sprawl`, cls: 'main', fn: () => jump('home') }]);
+  if (inVoid()) return openSheet('Back to the Sprawl?', '<p>Your land here stays yours and keeps paying double while you are away.</p>', [{ label: `${icon('hole', 22)} Back to the Sprawl`, cls: 'main', fn: () => jump('home') }, ...replays()]);
   if (!S.hole) return openSheet('The edge of the Sprawl', `<p>Claim every hex to see what happens. ${cleared()}/${claimable()}</p>`);
-  if (S.voidChamp) return openSheet('The Black Hole', '<p>The Void is on the other side. Your land here keeps paying while you are away.</p>', [{ label: `${icon('hole', 22)} Jump in`, cls: 'main', fn: () => jump('void') }]);
+  if (S.voidChamp) return openSheet('The Black Hole', '<p>The Void is on the other side, where every hex pays double. Your land here keeps paying while you are away.</p>', [{ label: `${icon('hole', 22)} Jump in`, cls: 'main', fn: () => jump('void') }, ...replays()]);
   pickChamp(S.heroes[0]);
 }
 // First jump: choose who leads you into the Void. The rest of the champions are already there, grabbing land.
 function pickChamp(on) {
   const cards = HERO_ORDER.filter(hasHero).map(id => `<button class="hcard ${id === on ? 'on' : ''}" data-a="p:${id}"><img src="${heroCard(id, 48)}" width="48" height="48" alt=""><b>${HEROES[id].name}</b><small>${PERKS[id].desc}</small></button>`).join('');
-  openSheet('A black hole!', `<p>It leads to the Void: a Sprawl ${voidSize()}x as big. The other champions are already there, taking land from the ducks, possums and raccoons.</p><p><b>Who leads you in?</b> <small>You pick once.</small></p><div class="grid heroes">${cards}</div>`,
+  openSheet('A black hole!', `<p>It leads to the Void: a land ${voidSize()}x as big, where every hex pays double. The other champions are already there, taking land from the ducks, possums and raccoons. A Rift Chest waits on the other side.</p><p><b>Who leads you in?</b> <small>You pick once.</small></p><div class="grid heroes">${cards}</div>`,
     [{ label: `${icon('hole', 22)} Jump in with ${HEROES[on].name}`, cls: 'main', fn: () => jump('void', on) }], { wide: true, key: 'pickchamp', pick: v => pickChamp(v) });
 }
 function jump(to, champ) {
   closeSheet();
+  const fresh = to === 'void' && !(S.rift && S.rift.dive);
   if (to === 'void' ? !enterVoid(champ) : !leaveVoid()) return;
   persist(); sfx('star'); stopSend(); go('map');
+  if (fresh) playRift('dive', riftOpts({ chest: RIFT_GOLD, relic: relicName(S.rift.got) }));
   toast(to === 'void' ? (S.mapOn === 'void' && Object.keys(S.world.owned).length < 2 ? `Welcome to the Void, led by ${HEROES[S.voidChamp].name}. Send troops out from the black hole.` : 'Back in the Void.') : 'Back on the Sprawl.');
 }

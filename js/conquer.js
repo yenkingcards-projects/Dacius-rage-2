@@ -2,8 +2,8 @@
 // When they get there they fight for it: their strength (times how surrounded the hex is) against the
 // hex's. Win and they move in, so they can march on again from there. Lose and the rest walk back.
 // Also: the black hole that opens once the whole first Sprawl is yours, and the Void behind it.
-import { FOE, foeOf, MARCH, POSSUM_B, VOID_R, WORLD_R, LAIRS, U, AUTO_NEED } from './data.js';
-import { S, getWorld, armyPower, armyRoom, walk, setAttackHook, setMapHook, gain, perk, swapMap, inVoid, HOME, sendMarch, report } from './save.js';
+import { FOE, foeOf, MARCH, POSSUM_B, VOID_R, WORLD_R, LAIRS, U, AUTO_NEED, RES_KEYS } from './data.js';
+import { S, getWorld, armyPower, armyRoom, walk, setAttackHook, setMapHook, gain, perk, swapMap, inVoid, HOME, sendMarch, report, findRelic, capOf } from './save.js';
 import { key, unkey, surround, canRaid } from './world.js';
 import { rivalOf, flatUntil, claimed, possumAt, RIVALS } from './npc.js';
 import { hash } from './rng.js';
@@ -108,7 +108,7 @@ export const cleared = () => Object.keys(S.world.owned).length;
 function holeTick(now) {
   if (S.hole || inVoid() || cleared() < claimable()) return [];
   S.hole = now;
-  return ['A black hole opened on the Sprawl! Tap it to see where it goes.'];
+  return ['A black hole tore open the sky over the Sprawl!'];
 }
 setMapHook(holeTick);
 // Where it swirls: the Duck Emperor's old lair at the edge of the map.
@@ -120,8 +120,23 @@ export function holeHex() {
 export function enterVoid(champ) {
   if (!S.hole) return false;
   if (!S.voidChamp) S.voidChamp = champ || 'dacius';
+  riftChest();
   swapMap('void', () => ({ world: { seed: hash(S.world.seed, 7777), owned: { [HOME]: Date.now() }, R: VOID_R }, garrison: {}, marches: [], posts: {}, barr: {}, forts: {}, npc: null, pb: {} }));
   return true;
 }
 export const leaveVoid = () => swapMap('home');
+// The two black hole rewards, each paid once (old saves get theirs the next time they see the scene).
+// Opening it: the whole Sprawl is yours, so everything makes RIFT_PROD more for good.
+export const RIFT_PROD = .1, RIFT_GOLD = 30;
+export function riftOpen() {
+  const r = S.rift || (S.rift = {}); if (r.open || !S.hole) return false;
+  r.open = Date.now(); S.perm = S.perm || {}; S.perm.prod = (S.perm.prod || 0) + RIFT_PROD; return true;
+}
+// The first dive through: a chest of Golden Ducks, a relic and full stores.
+export function riftChest() {
+  const r = S.rift || (S.rift = {}); if (r.dive) return null;
+  r.dive = Date.now(); S.gold += RIFT_GOLD; const relic = findRelic(.5), cap = capOf(); r.got = relic ? relic.id : null;
+  for (const k of RES_KEYS) S.res[k] = Math.max(S.res[k], cap);
+  return relic;
+}
 export const voidSize = () => Math.round(((3 * VOID_R * (VOID_R + 1) + 1) / (3 * WORLD_R * (WORLD_R + 1) + 1)) * 10) / 10;

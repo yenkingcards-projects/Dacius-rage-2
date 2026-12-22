@@ -413,3 +413,15 @@ button.mini.off { filter: grayscale(.8); opacity: .6; }
 ul.got { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
 /* Ducks barge into a story scene: their picture shakes. */
 #vn.loud .vbox img { animation: vshake .45s ease-in-out; } @keyframes vshake { 0%, 100% { transform: none; } 20% { transform: translateX(-6px) rotate(-4deg); } 40% { transform: translateX(6px) rotate(4deg); } 60% { transform: translateX(-4px) rotate(-2deg); } 80% { transform: translateX(3px); } }
+.ucard small.warn { display: block; color: #ffb070; font-weight: 800; }
+.ucard.on { box-shadow: 0 0 0 3px #ffd04a inset; }
+/* the black hole scenes (rift.js) */
+#rift { position: fixed; inset: 0; z-index: 90; background: #05010a; animation: riftin .4s; touch-action: none; }
+#rift.out { opacity: 0; transition: opacity .35s; }
+#rift canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#rift .vskip { position: absolute; right: 12px; top: calc(12px + env(safe-area-inset-top, 0)); padding: 8px 14px; border: 3px solid var(--ink); border-radius: 12px; background: rgba(20,12,6,.8); color: #fff; font-weight: 900; z-index: 2; }
+#rift .rcards { position: absolute; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0)); transform: translateX(-50%); width: min(420px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 8px; z-index: 1; }
+#rift .rcard { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 3px solid var(--ink); border-radius: 14px; background: rgba(255,248,230,.96); color: var(--ink); text-align: left; animation: popin .35s backwards; }
+#rift .rcard small { color: #5a4a3a; }
+#rift .rgo { animation: popin .35s backwards; margin-top: 4px; padding: 14px; border: 3px solid var(--ink); border-radius: 16px; background: linear-gradient(#c080ff, #6a2ac0); color: #fff; font-size: 20px; font-weight: 900; }
+@keyframes riftin { from { opacity: 0; } }

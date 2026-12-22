@@ -117,7 +117,7 @@ function buildBar() {
       <button data-b="skip" class="skip t">${icon('speed', 22)}<small>Skip</small></button>
       <button data-b="speed" class="sp t" id="b-speed">${icon('speed', 22)}<small>x${speed}</small></button>`;
   } else {
-    bb.innerHTML = `<button data-b="skip" id="b-skip" class="skip t hidden">${icon('speed', 22)}<small>Skip to end</small></button>` + squads.map((q, i) => `<button data-b="sq:${i}" id="sq-${i}" class="sq t"><img src="${unitCard(UNIT_ORDER.reduce((a, u) => (q[u] || 0) > (q[a] || 0) ? u : a), 40)}" width="40" height="40" alt=""><span>${i + 1}</span><small>${squadSize(q)} crew</small></button>`).join('') + UNIT_ORDER.filter(k => army()[k]).map(k => `<button data-b="${k}" class="t"><img src="${unitCard(k, 44)}" width="44" height="44" alt=""><span id="n-${k}"></span><small>${U[k].name.split(' ').pop()}</small></button>`).join('') +
+    bb.innerHTML = `<button data-b="skip" id="b-skip" class="skip t hidden">${icon('speed', 22)}<small>Skip to end</small></button>` + squads.map((q, i) => `<button data-b="sq:${i}" id="sq-${i}" class="sq t"><img src="${unitCard(UNIT_ORDER.reduce((a, u) => (q[u] || 0) > (q[a] || 0) ? u : a), 40)}" width="40" height="40" alt=""><span>${i + 1}</span><small id="sqn-${i}">${squadSize(q)} crew</small></button>`).join('') + UNIT_ORDER.filter(k => army()[k]).map(k => `<button data-b="${k}" class="t"><img src="${unitCard(k, 44)}" width="44" height="44" alt=""><span id="n-${k}"></span><small>${U[k].name.split(' ').pop()}</small></button>`).join('') +
       `<button data-b="hero" class="hero t"><img src="${heroCard(bt.heroId, 44)}" width="44" height="44" alt=""><span id="n-hero"></span><small>${HEROES[bt.heroId].name}</small></button>
        <button data-b="power" id="b-power" class="pw t"><i></i>${icon('power', 26)}<small>${HEROES[bt.heroId].pname}</small></button>
        <button data-b="speed" class="sp t" id="b-speed">${icon('speed', 22)}<small>x${speed}</small></button>
@@ -135,7 +135,7 @@ function onBattleBar(a) {
   if (!bt || bt.over) return;
   if (a === 'speed') { speed = nextSpeed(); $('#b-speed small').textContent = 'x' + speed; sfx('tap'); return; }
   if (a === 'skip') { sfx('whoosh'); bt.finish(); hudBar(); return; }
-  if (a.startsWith('sq:')) { if (!squads[+a.slice(3)].used) { sel = a; sfx('tap'); } return hudBar(); }
+  if (a.startsWith('sq:')) { liveSquads(); if (!squads[+a.slice(3)].used) { sel = a; sfx('tap'); } return hudBar(); }
   if (a === 'end') {
     if (scout > 0 && !bt.units.length) { sfx('tap'); bt.end(); return; }
     return openSheet('End the battle?', '<p>Your crew stops here and you keep what you have so far.</p>', [{ label: 'Keep fighting', fn: closeSheet }, { label: 'End battle', cls: 'danger', fn: () => { closeSheet(); bt.end(); } }]);
@@ -154,7 +154,8 @@ function hudBar() {
   if (!bt) return;
   if (bt.mode !== 'defend') {
     for (const k of UNIT_ORDER) { const el = $('#n-' + k); if (el) { el.textContent = 'x' + (bt.army[k] || 0); el.parentElement.classList.toggle('on', sel === k); el.parentElement.classList.toggle('off', !bt.army[k]); } }
-    squads.forEach((q, i) => { const el = $('#sq-' + i); if (el) { el.classList.toggle('on', sel === 'sq:' + i); el.classList.toggle('used', !!q.used); } });
+    liveSquads();
+    squads.forEach((q, i) => { const el = $('#sq-' + i); if (el) { el.classList.toggle('on', sel === 'sq:' + i); el.classList.toggle('used', !!q.used); const n = $('#sqn-' + i); if (n) n.textContent = q.n + ' crew'; } });
     const sk = $('#b-skip'); if (sk) sk.classList.toggle('hidden', bt.stars < 2 || bt.over);
     const he = $('#n-hero'); if (he) { he.textContent = bt.heroLeft ? 'x1' : ''; he.parentElement.classList.toggle('on', sel === 'hero'); he.parentElement.classList.toggle('off', !bt.heroLeft); }
     const pw = $('#b-power');
@@ -238,10 +239,25 @@ function drop(wx, wy) {
   }
   return false;
 }
+// What each squad still has, from the crew not dropped yet, in plan order. Crew you dropped one by one
+// come out of the squads, and a squad with nobody left goes away instead of showing as ready.
+function liveSquads() {
+  if (!bt) return;
+  const left = { ...bt.army };
+  for (const q of squads) {
+    if (q.used) continue;
+    q.live = {}; q.n = 0;
+    for (const u of UNIT_ORDER) { const k = Math.min(q[u] || 0, left[u] || 0); if (k > 0) { q.live[u] = k; left[u] -= k; q.n += k; } }
+    if (!q.n) q.used = 1;
+  }
+  if (sel && sel.startsWith('sq:') && squads[+sel.slice(3)].used) { const nx = squads.findIndex(s => !s.used); sel = nx >= 0 ? 'sq:' + nx : bt.heroLeft ? 'hero' : UNIT_ORDER.find(k => bt.army[k] > 0) || null; }
+}
 // The whole squad lands around your finger, then the next squad in the plan is ready.
 function dropSquad(i, x, y) {
+  liveSquads();
   const q = squads[i]; let n = 0;
-  for (const u of UNIT_ORDER) for (let k = 0; k < (q[u] || 0); k++, n++) {
+  if (q.used) return hudBar(), false;
+  for (const u of UNIT_ORDER) for (let k = 0; k < (q.live[u] || 0); k++, n++) {
     const a = n * 2.4, r = .32 * Math.sqrt(n), px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
     if (!bt.deploy(u, px, py)) bt.deploy(u, x, y);
   }
@@ -418,3 +434,5 @@ export function fx(g, f, z) {
   g.globalAlpha = 1;
 }
 
+// for the tests: the squads as the battle bar sees them
+export const _squads = () => ({ squads, bt, live: liveSquads });
