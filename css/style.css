@@ -425,3 +425,15 @@ ul.got { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
 #rift .rcard small { color: #5a4a3a; }
 #rift .rgo { animation: popin .35s backwards; margin-top: 4px; padding: 14px; border: 3px solid var(--ink); border-radius: 16px; background: linear-gradient(#c080ff, #6a2ac0); color: #fff; font-size: 20px; font-weight: 900; }
 @keyframes riftin { from { opacity: 0; } }
+/* ---- the Grimoire (grimoire.js) ---- */
+.gshelf { display: grid; grid-template-columns: 1fr; gap: 6px; } @media (min-width: 640px) { .gshelf { grid-template-columns: 1fr 1fr; } }
+.gbook .r b { font-size: 15px; } .lvb.new { background: var(--green) !important; }
+.gstrip { display: flex; gap: 6px; overflow-x: auto; padding: 6px 4px 10px 2px; touch-action: pan-x; scrollbar-width: none; } .gstrip::-webkit-scrollbar { display: none; }
+.gstrip button { position: relative; flex: 0 0 44px; height: 44px; border: 3px solid var(--ink); border-radius: 12px; background: #fff8e6; color: #3a2614; font-weight: 900; font-size: 16px; }
+.gstrip button.on { background: linear-gradient(#ffe27a, #e8a830); } .gstrip button.shut { background: #c8b48c; }
+.gpage { background: #fff8e6; color: #3a2614; border: 3px solid var(--ink); border-radius: 14px; padding: 14px 16px 12px; box-shadow: inset 0 0 40px #d8b87888; }
+.gpage h3 { margin: 0; font-size: 20px; line-height: 1.15; color: #a02818; } .gpage h4 { margin: 2px 0 10px; font-size: 13px; font-style: italic; color: #7a5e44; }
+.gpage p { position: relative; margin: 0 0 9px; padding-left: 22px; font-size: 16px; line-height: 1.42; font-weight: 600; } .gpage p > b { position: absolute; left: 0; font-size: 13px; line-height: 1.75; color: #b06000; text-shadow: none; }
+.gpage .gcray { margin: 14px 4px 4px; padding: 0; font: 700 18px/1.25 'Chalkboard SE', 'Comic Sans MS', 'Comic Neue', cursive; color: #7a34b8; transform: rotate(-1.4deg); }
+.gpage.shut { text-align: center; background: #dcc79a; padding: 40px 16px; } .gpage.shut p { padding: 0; margin-top: 6px; }
+.flav { display: block; margin-top: 4px; font-size: 13px; font-weight: 600; color: #7a34b8; }

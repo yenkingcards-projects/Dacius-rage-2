@@ -32,6 +32,7 @@ function fresh() {
     reports: [], repN: 0, repSeen: 0, takes: 0, collectAt: 0,
     // Rage Rank (rank.js): rxp is rank points from jobs and rings, rank is the last rank you claimed. perm: lasting bonuses from ranks and rings.
     rxp: 0, rank: 1, rankSeen: 1, perm: {}, jobs: null, rings: {},
+    lore: { got: {}, seen: {} }, // Grimoire pages found and read (grimoire.js)
   };
 }
 

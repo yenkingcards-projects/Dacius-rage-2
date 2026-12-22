@@ -3,7 +3,8 @@ import { GRID, B, U, UNIT_ORDER, SHOP_TABS, UNIT_MAX, cost, buildTime, researchC
 import { questMenu, questsDue, questOpen } from './quests.js';
 import { S, persist, hallLv, lvOf, countOf, limitOf, roomOf, crewUsed, busy, builders, startUpgrade, rush, rushCost, collect, placeNew, prodX, fx, researchSecs, clearDeco, isDeco, afford, unitLv, unitCap, startResearch, researchRush, rushResearch, isOrn, placeOrn, putAway } from './save.js';
 import { PRESETS, applyPreset, saveSlot, loadSlot } from './layouts.js';
-import { storyMenu, storyDue, replay } from './story.js';
+import { storyOpen, storyDue } from './story.js';
+import { loreNews } from './grimoire.js';
 import { friendsMenu, friendsPick } from './friends.js';
 import { ducksMenu, ducksPick, dailyDue, missionsMenu, missionsDue, setPlaceFn } from './ducks.js';
 import { rankMenu, rankDue, jobsDue } from './rank.js';
@@ -27,7 +28,7 @@ let selId = null, go = null, tab = 'res', pops = new Map(), edit = null;
 export const yard = { enter, exit, draw, update, tap, down, move, up, refresh };
 
 function enter(nav) {
-  go = nav; place = null; selId = null; edit = null; fitYard(); corner(); selbar(); makeWalkers(); if (S.tut >= 99) lateGifts();
+  go = nav; place = null; selId = null; edit = null; fitYard(); corner(); selbar(); makeWalkers(); if (S.tut >= 99) lateGifts(); setTimeout(loreNews, 1500);
 }
 function exit() { if (edit) cancelEdit(); place = null; selId = null; $('#placebar').classList.add('hidden'); $('#selbar').classList.add('hidden'); }
 function refresh() { corner(); selbar(); }
@@ -114,7 +115,7 @@ export function onBar(a) {
   if (a === 'champs') { pickFn = v => v.startsWith('c:') && champsPick(v.slice(2)); return champsMenu(go); }
   if (a === 'ups') return upgradesMenu({ after: () => { corner(); selbar(); }, place: startPlace });
   if (a === 'layout') return layoutSheet();
-  if (a === 'story') { pickFn = v => v.startsWith('replay:') && replay(+v.split(':')[1]); return storyMenu(); }
+  if (a === 'story') return storyOpen();
   if (a === 'ducks' || a === 'dshop') { pickFn = v => v.startsWith('dk:') && ducksPick(v.slice(3)); return ducksMenu(a === 'dshop' ? 'shop' : 'daily'); }
   if (a === 'friends') { pickFn = v => v.startsWith('f:') && friendsPick(v.slice(2)); return friendsMenu(go); }
 }

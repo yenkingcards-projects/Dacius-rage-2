@@ -5,6 +5,11 @@ Build your Yard, train a crew, raid duck camps, and conquer the hex world map (t
 
 Play: https://dacius-rage-2.vercel.app/
 
+## The Grimoire
+- **52 lore pages in 8 books** that open as you play. Quests, then Story, then Grimoire.
+- **Three new story chapters** and a new ending after Overgoose Nox, and the bosses now have something to say once you beat them.
+- Every relic has a line of its own, and the villagers gossip about how far the story has got.
+
 ## What's new in v0.8: Merry Duckmas (10 to 31 December, every year)
 - Snow on every lawn, ducks in little hats, and Zhür, Agent of the North, with a cart beside your Yard.
 - Every fight pays Cheer and Candy Canes. Cheer fills a 20-step reward pass; Candy Canes buy things at the cart, with one item at half price each day.

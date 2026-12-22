@@ -60,7 +60,7 @@ export const TERRAIN = {
   rocky:   { name: 'Rocky ground', desc: 'Pays a few extra Bolts while you hold it.', col: '#7a7468', give: 'bolts' },
   orchard: { name: 'Orchard', desc: 'Pays a few extra Snacks while you hold it.', col: '#6a8a2a', give: 'snacks' },
   hill:    { name: 'Hill', desc: 'Easy to defend. War parties have a harder time taking it back.', col: '#8a7a4a' },
-  lake:    { name: 'Duck Pond', desc: 'Ducks only. You can\'t claim water.', col: '#2a6aa8' },
+  lake:    { name: 'Duck Pond', desc: 'Ducks only. You can\'t claim water. Now and then a very slow bubble comes up.', col: '#2a6aa8' },
 };
 export function visible(owned, q, r) {
   for (const k in owned) { const [a, b] = unkey(k); if (hexDist(q - a, r - b) <= 2) return true; }

@@ -1,6 +1,7 @@
 // Village life: the people of your Yard get on with their day. They work at your buildings, carry what they
 // make to the Hall or a shed, hammer on building sites, eat at the BBQ, chat, and go to bed when it gets dark.
 // They only bring in pocket change (a few resources a trip), and you can tap one to hear what's on their mind.
+import { FOLK } from './lore.js';
 import { GRID, B, U, UNIT_ORDER } from './data.js';
 import { S, gain, hallLv } from './save.js';
 import { V, tileScreen, label } from './view.js';
@@ -71,6 +72,7 @@ function thought(f) {
   if (f.carry) return `These ${f.carry} aren't going to carry themselves.`;
   if (f.hung > .8) return 'I could eat a whole rack of ribs.';
   const land = Object.keys(S.world.owned).length - 1;
+  const lore = FOLK.filter(l => ((S.story && S.story.ch) || 0) >= l[0]); if (Math.random() < .45) return any(lore.slice(-7))[1]; // the newest gossip comes up most
   return any([land > 5 ? `${land} hexes and counting. We're famous!` : 'I hear there is good land past the fence.', S.champ ? 'Someone new is training at the Hall!' : 'We could use another champion around here.', Object.keys(S.garrison).length ? 'My brother is guarding an outpost. Proud of him.' : 'Who is guarding our outposts?', 'Nice weather for building.']);
 }
 export function tapVillager(px, py) {
