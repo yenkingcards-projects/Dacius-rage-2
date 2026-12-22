@@ -60,6 +60,30 @@ export function wipe() {
   const w = $('#wipe'); if (!w) return;
   w.classList.remove('go'); void w.offsetWidth; w.classList.add('go');
 }
+// Change a bar's buttons in place. Each child is matched by its data-y (or id, or class), so a button that
+// stays is never rebuilt: its pop-in does not replay (no flashing) and a press that is under way still lands.
+// Only what really changed is touched. setHtml is the same idea for a whole block.
+const tplEl = typeof document !== 'undefined' ? document.createElement('template') : null;
+const keyOf = e => e.dataset && (e.dataset.y || e.dataset.b) || e.id || e.className || e.tagName;
+export function patchKids(box, html) {
+  if (!box || (box._html === html && box._set === box.innerHTML)) return; box._html = html;
+  tplEl.innerHTML = html; const nw = [...tplEl.content.children], pool = new Map();
+  for (const o of [...box.children]) { const k = keyOf(o); if (!pool.has(k)) pool.set(k, []); pool.get(k).push(o); }
+  let at = 0;
+  for (const n of nw) {
+    const list = pool.get(keyOf(n)), o = list && list.shift();
+    if (o && o.tagName === n.tagName) {
+      for (const a of [...o.attributes]) if (!n.hasAttribute(a.name)) o.removeAttribute(a.name);
+      for (const a of [...n.attributes]) if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
+      if (o.innerHTML !== n.innerHTML) o.innerHTML = n.innerHTML;
+      if (box.children[at] !== o) box.insertBefore(o, box.children[at] || null);
+    } else box.insertBefore(n, box.children[at] || null);
+    at++;
+  }
+  while (box.children.length > nw.length) box.lastElementChild.remove();
+  box._set = box.innerHTML;
+}
+export const setHtml = (el, html) => { if (el && (el._html !== html || el._set !== el.innerHTML)) { el._html = html; el.innerHTML = html; el._set = el.innerHTML; } };
 export function closeSheet() {
   const el = $('#sheet');
   if (!el.classList.contains('hidden')) { const ghost = el.cloneNode(true); ghost.id = ''; ghost.classList.add('leaving'); document.body.appendChild(ghost); setTimeout(() => ghost.remove(), 200); }

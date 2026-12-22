@@ -7,7 +7,7 @@ import { lootTotal } from './camp.js';
 import { campFor, liveTile, foePower, atkPower, marchable, marchOn, autoOK, autoWins, holeHex, enterVoid, leaveVoid, voidSize, riftOpen, RIFT_PROD, RIFT_GOLD, claimable, cleared, tileName } from './conquer.js';
 export { campFor, liveTile };
 import { V, toScreen, edgeTint } from './view.js';
-import { openSheet, closeSheet, costHtml, toast, $, time } from './ui.js';
+import { openSheet, closeSheet, costHtml, toast, $, time, patchKids } from './ui.js';
 import { icon, iconCanvas, unitCard, heroCard } from './art.js';
 import { sfx } from './audio.js';
 import { playRift, riftPlaying } from './rift.js';
@@ -49,13 +49,13 @@ const replays = () => [
 let tipAt = 0;
 function tipBar() {
   if (sendFrom) {
-    $('#bar').innerHTML = `<button data-y="nosend" class="rb home t">✕<br>Cancel</button><div class="maptip"><b>Send troops from ${placeName(sendFrom)}</b><br><small>Tap your land to move them, or a hex next to it to take it.</small></div>`;
+    patchKids($('#bar'), `<button data-y="nosend" class="rb home t">✕<br>Cancel</button><div class="maptip"><b>Send troops from ${placeName(sendFrom)}</b><br><small>Tap your land to move them, or a hex next to it to take it.</small></div>`);
     return;
   }
   const b = bonus(), n = npc(), mine = n.parties.filter(p => S.world.owned[p.to]).length, v = inVoid();
   const hole = S.hole ? `<button data-y="hole" class="rb side t">${icon('hole', 30)}${v ? 'Sprawl' : 'Void'}</button>` : '';
-  $('#bar').innerHTML = `<button data-y="yard" class="rb home t">${icon('yard', 46)}Home</button><button data-y="maker" class="rb up t">${icon('crew', 30)}Troops</button>${postsBtn()}${hole}${reportsBtn('m')}${collectBtn('m')}
-    <div class="maptip"><b>${v ? 'The Void · ' : ''}Land ${b.land - (S.parked ? S.parked.land : 0)}</b> · +${Math.round(b.prod * 100)}%<br><small>${mine ? `<b style="color:#ffb070">${mine} war ${mine > 1 ? 'parties are' : 'party is'} coming. Tap to fight.</b>` : 'Tap your land to send troops.'}</small></div>`;
+  patchKids($('#bar'), `<button data-y="yard" class="rb home t">${icon('yard', 46)}Home</button><button data-y="maker" class="rb up t">${icon('crew', 30)}Troops</button>${postsBtn()}${hole}${reportsBtn('m')}${collectBtn('m')}
+    <div class="maptip"><b>${v ? 'The Void · ' : ''}Land ${b.land - (S.parked ? S.parked.land : 0)}</b> · +${Math.round(b.prod * 100)}%<br><small>${mine ? `<b style="color:#ffb070">${mine} war ${mine > 1 ? 'parties are' : 'party is'} coming. Tap to fight.</b>` : 'Tap your land to send troops.'}</small></div>`);
 }
 // The Outposts board button: a red dot when land needs defending, gold when a barracks is free.
 function postsBtn() {

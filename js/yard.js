@@ -10,7 +10,7 @@ import { rankMenu, rankDue, jobsDue } from './rank.js';
 import { champsMenu, champsPick, champReady } from './champs.js';
 import { makeVillage, stepVillage, villagers, drawVillager, drawNight, tapVillager } from './village.js';
 import { V, T, HW, HH, rr, tileFill, drawGround, drawScene, fitYard, tileScreen, toWorld, bar, label, pickAt, pickAll } from './view.js';
-import { openSheet, closeSheet, toast, floatText, flyTo, costHtml, fmt, time, $, banner, HUBS, onHub } from './ui.js';
+import { openSheet, closeSheet, toast, floatText, flyTo, costHtml, fmt, time, $, banner, HUBS, onHub, patchKids } from './ui.js';
 import { icon, iconCanvas, buildingCard, unitCard, buildingSprite, drawUnit, HOL } from './art.js';
 import { sfx } from './audio.js';
 import { tut, tutNote } from './tut.js';
@@ -47,15 +47,7 @@ const sel = () => S.yard.find(e => e.id === selId);
 
 // ---- corner buttons ----
 // Update buttons in place so a twice-a-second refresh never swaps the element under a finger.
-const tpl = document.createElement('template');
-function patchBar(box, html) {
-  tpl.innerHTML = html; const nw = tpl.content.children, old = box.children;
-  if (nw.length !== old.length) { box.innerHTML = html; return; }
-  for (let i = 0; i < nw.length; i++) {
-    if (old[i].className !== nw[i].className) old[i].className = nw[i].className;
-    if (old[i].innerHTML !== nw[i].innerHTML) old[i].innerHTML = nw[i].innerHTML;
-  }
-}
+const patchBar = patchKids;
 export function corner() {
   // Four big buttons and a cog; everything else is nested inside them (HUBS in ui.js). Ducks show up only during a raid.
   const any = h => HUBS[h].reduce((n, [id]) => { const v = dotOf(id); return v ? n + (+v || 1) : n; }, 0), q = any('quest'), dot = v => v ? `<span class="n">${v}</span>` : '';
