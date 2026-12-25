@@ -146,6 +146,78 @@ Object.assign(DRAW, {
     spark(g, x - 14, y - 22, 3.2); spark(g, x + 36, y - 14, 2.4);
   },
 
+  // Sunspire Palace, the crown jewel: a marble palace on a gold-trimmed terrace, three towers with
+  // pennants, a red carpet to its door and a golden onion dome under a radiant sun spire.
+  lx_palace(p) {
+    const g = p.g;
+    // terrace with a gold band and a sapphire stud on each face
+    p.box(.05, .05, 2.9, 2.9, 0, 7, MARBLE_D, { top: MARBLE });
+    p.qL(.05, 2.95, 2.95, 4, 6, GOLD, LINE); p.qR(.05, 2.95, 2.95, 4, 6, GOLD, LINE);
+    for (const u of [.5, 2.5]) { const [x, y] = p.P(u, 2.95, 5); gem(g, x, y, 2.2, SAPPHIRE); }
+    for (const v of [.5, 2.5]) { const [x, y] = p.P(2.95, v, 5); gem(g, x, y, 2.2, SAPPHIRE); }
+    // garden squares and a reflecting pool on the front corner
+    for (const [u, v] of [[.15, 2.3], [2.3, .15]]) p.flat(u, v, .55, .55, 7.05, '#5ab04a', LINE);
+    p.flat(2.35, 2.35, .52, .52, 7.05, WATER, LINE);
+    { const [x, y] = p.P(2.61, 2.61, 7); g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(x - 4, y - 1, 6, 1.6, 0, 0, 7); g.fill(); }
+    // a tower: marble drum, gold bands, a ruby onion dome and a flying pennant
+    const tower = (u, v, flag) => {
+      p.cyl(u, v, .27, 7, 58, MARBLE, '#f6f2e8');
+      rim(p, u, v, .27, 27, 2.6); p.cyl(u, v, .31, 55, 59, GOLD, GOLD_L);
+      const [x, y] = p.P(u, v, 59), r = .27 * 32 * 1.41;
+      for (const dy of [14, 30, 44]) { const [wx, wy] = p.P(u, v, 7 + dy); g.fillStyle = '#2a3e7a'; g.beginPath(); g.ellipse(wx, wy - 3, 2.2, 4, 0, 0, 7); g.fill(); g.strokeStyle = GOLD_D; g.lineWidth = .9; g.stroke(); }
+      g.beginPath(); g.moveTo(x - r, y); g.bezierCurveTo(x - r * 1.35, y - 10, x - 3, y - 14, x, y - 22); g.bezierCurveTo(x + 3, y - 14, x + r * 1.35, y - 10, x + r, y); g.closePath();
+      const gr = g.createLinearGradient(x - r, 0, x + r, 0); gr.addColorStop(0, '#ff6a7a'); gr.addColorStop(.45, RUBY); gr.addColorStop(1, '#8a1428'); g.fillStyle = gr; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.1; g.stroke();
+      g.strokeStyle = GOLD; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y + 2); g.quadraticCurveTo(x, y - 12, x, y - 21); g.stroke();
+      g.strokeStyle = INK; g.lineWidth = 1.3; g.beginPath(); g.moveTo(x, y - 22); g.lineTo(x, y - 38); g.stroke();
+      if (flag) shape(g, [[x, y - 38], [x + 15, y - 34], [x + 11, y - 32], [x + 15, y - 30], [x, y - 31]], flag, INK, .9);
+      dot(g, x, y - 23, 2, GOLD_L, INK, .7);
+    };
+    tower(.4, .4, null);
+    tower(2.6, .4, SAPPHIRE);
+    tower(.4, 2.6, EMERALD);
+    // the main hall
+    p.box(.8, .8, 1.4, 1.4, 7, 37, MARBLE, { right: MARBLE_D, top: '#f6f2e8' });
+    // gold pilasters and tall arched sapphire windows on both faces
+    for (const u of [.82, 1.24, 1.76, 2.12]) p.qL(u, u + .06, 2.2, 7, 37, GOLD, LINE);
+    for (const v of [.82, 1.24, 1.76, 2.12]) p.qR(v, v + .06, 2.2, 7, 37, GOLD, LINE);
+    const arch = (a, b, c, d, col) => { shape(g, [a, b, [ (b[0] + c[0]) / 2, Math.min(b[1], c[1]) - 4 ], c, d], col, INK, .9); };
+    for (const v of [.98, 1.92]) { const A = p.P(2.2, v, 12), B = p.P(2.2, v, 28), C = p.P(2.2, v + .16, 28), D = p.P(2.2, v + .16, 12); arch(A, B, C, D, '#3a6ac8'); }
+    for (const v of [1.4]) { const A = p.P(2.2, v, 12), B = p.P(2.2, v, 28), C = p.P(2.2, v + .2, 28), D = p.P(2.2, v + .2, 12); arch(A, B, C, D, '#3a6ac8'); }
+    for (const u of [.98, 1.92]) { const A = p.P(u, 2.2, 12), B = p.P(u, 2.2, 28), C = p.P(u + .16, 2.2, 28), D = p.P(u + .16, 2.2, 12); arch(A, B, C, D, '#4a7ad8'); }
+    // the grand door, framed in gold, with banners either side
+    { const A = p.P(1.36, 2.2, 7), B = p.P(1.36, 2.2, 26), C = p.P(1.64, 2.2, 26), D = p.P(1.64, 2.2, 7); shape(g, [A, B, [(B[0] + C[0]) / 2, B[1] - 2], C, D], GOLD, INK, 1.1);
+      const a = p.P(1.4, 2.2, 7), b = p.P(1.4, 2.2, 23), c = p.P(1.6, 2.2, 23), d = p.P(1.6, 2.2, 7); shape(g, [a, b, [(b[0] + c[0]) / 2, b[1] - 2], c, d], '#7a1a20', INK, .9);
+      const [kx, ky] = p.P(1.5, 2.2, 26); gem(g, kx, ky - 3, 2.6, RUBY); }
+    for (const u of [1.14, 1.8]) { p.qL(u, u + .12, 2.2, 16, 34, '#c4202a', LINE); const [bx, by] = p.P(u + .06, 2.2, 28); crown(g, bx, by, 3.2, 3.6, [GOLD_L]); }
+    // red carpet down to the terrace edge, lined with gold lamps
+    p.flat(1.4, 2.2, .2, .75, 7.06, '#c4202a', LINE);
+    p.flat(1.4, 2.2, .025, .75, 7.07, GOLD, null); p.flat(1.575, 2.2, .025, .75, 7.07, GOLD, null);
+    for (const [u, v] of [[1.3, 2.5], [1.7, 2.5], [1.3, 2.85], [1.7, 2.85]]) { p.cyl(u, v, .035, 7, 17, '#4a3a2a'); const [lx, ly] = p.P(u, v, 19); dot(g, lx, ly, 2.6, GOLD_L, INK, .8); }
+    // cornice, upper storey and its cornice
+    p.box(.74, .74, 1.52, 1.52, 37, 40, GOLD, { top: GOLD_L });
+    p.box(1, 1, 1, 1, 40, 54, MARBLE, { right: MARBLE_D, top: '#f6f2e8' });
+    for (const u of [1.15, 1.45, 1.75]) { const A = p.P(u, 2, 43), B = p.P(u, 2, 51), C = p.P(u + .1, 2, 51), D = p.P(u + .1, 2, 43); arch(A, B, C, D, '#3a6ac8'); }
+    for (const v of [1.15, 1.45, 1.75]) { const A = p.P(2, v, 43), B = p.P(2, v, 51), C = p.P(2, v + .1, 51), D = p.P(2, v + .1, 43); arch(A, B, C, D, '#2a5ab8'); }
+    p.box(.95, .95, 1.1, 1.1, 54, 57, GOLD, { top: GOLD_L });
+    for (const [u, v] of [[.95, 2.05], [2.05, 2.05], [2.05, .95]]) { const [x, y] = p.P(u, v, 57); dot(g, x, y - 2, 2.6, goldFill(g, x, y - 2, 2.6)); }
+    // the golden onion dome
+    const [x, y] = p.P(1.5, 1.5, 57), r = .5 * 32 * 1.41;
+    g.beginPath(); g.moveTo(x - r, y); g.bezierCurveTo(x - r * 1.4, y - 22, x - 8, y - 30, x, y - 46); g.bezierCurveTo(x + 8, y - 30, x + r * 1.4, y - 22, x + r, y); g.ellipse(x, y, r, r / 2, 0, 0, Math.PI); g.closePath();
+    { const gr = g.createLinearGradient(x - r, 0, x + r, 0); gr.addColorStop(0, GOLD_L); gr.addColorStop(.4, GOLD); gr.addColorStop(1, GOLD_D); g.fillStyle = gr; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.4; g.stroke(); }
+    g.strokeStyle = GOLD_D; g.lineWidth = 1.2;
+    for (const t of [-.6, -.2, .2, .6]) { g.beginPath(); g.moveTo(x + t * r, y + Math.sqrt(1 - t * t) * r / 2 * .9); g.bezierCurveTo(x + t * r * 1.35, y - 18, x + t * 6, y - 30, x, y - 45); g.stroke(); }
+    // a band of gems round the dome's waist
+    [[-.62, RUBY], [-.21, EMERALD], [.21, SAPPHIRE], [.62, AMETHYST]].forEach(([t, c]) => gem(g, x + t * r * 1.12, y - 13 + Math.abs(t) * 4, 2.8, c));
+    g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(x - r * .55, y - 16, 3.5, 9, -.35, 0, 7); g.fill();
+    // the sun spire: a gold rod, a radiant sun and a great diamond on top
+    g.strokeStyle = INK; g.lineWidth = 2.6; g.beginPath(); g.moveTo(x, y - 46); g.lineTo(x, y - 70); g.stroke(); g.strokeStyle = GOLD; g.lineWidth = 1.4; g.stroke();
+    { const sx = x, sy = y - 62; g.fillStyle = GOLD; g.strokeStyle = INK; g.lineWidth = .9;
+      for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, r0 = 6.5, r1 = i % 2 ? 10 : 12.5; g.beginPath(); g.moveTo(sx + Math.cos(a - .18) * r0, sy + Math.sin(a - .18) * r0); g.lineTo(sx + Math.cos(a) * r1, sy + Math.sin(a) * r1); g.lineTo(sx + Math.cos(a + .18) * r0, sy + Math.sin(a + .18) * r0); g.closePath(); g.fill(); g.stroke(); }
+      dot(g, sx, sy, 7, goldFill(g, sx, sy, 7), INK, 1.2); dot(g, sx, sy, 3.2, RUBY, INK, .8); dot(g, sx - 1, sy - 1, 1, '#fff', null); }
+    gem(g, x, y - 78, 5, '#dff4ff');
+    spark(g, x + 12, y - 84, 4.4); spark(g, x - 20, y - 52, 3.4); spark(g, x + 30, y - 24, 3); spark(g, x - 58, y - 8, 2.6); spark(g, x + 62, y - 14, 2.8);
+  },
+
   // Golden Duck Colossus: a giant gold duck in a red cape and jeweled crown, on a stepped marble plinth.
   lx_colossus(p) {
     const g = p.g;

@@ -488,3 +488,8 @@ ul.got { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
 .gstars { color: #d89a10; font-size: 13px; letter-spacing: 1px; white-space: nowrap; }
 .gstars i { font-style: normal; color: rgba(90,60,30,.28); }
 #res-glimmer span { color: #fff6c8; }
+/* the crown jewel: a deeper frame and a savings bar */
+.ucard.lux.jewel { background: linear-gradient(135deg, #fff8d8, #f6d46a 45%, #c8862a); border: 3px solid #5a2a7a; box-shadow: inset 0 0 0 2px #ffe680, 0 3px 0 #3a1650; }
+.ucard.lux.jewel b { color: #4a1a66; }
+.ucard .save { display: block; height: 8px; margin: 5px 0 2px; border-radius: 6px; background: rgba(60,30,10,.25); overflow: hidden; }
+.ucard .save b { display: block; height: 100%; background: linear-gradient(90deg, #ffe680, #e8a020); }

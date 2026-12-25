@@ -141,7 +141,7 @@ const trainCost = () => Math.max(1, Math.ceil(trainLeft() / 180));
 const onYard = t => S.yard.filter(e => e.t === t).length;
 function treasury() {
   const items = [];
-  for (const t of LUX) { const n = ornLeft(t), own = n + onYard(t) > 0; items.push({ id: 'orn:' + t, pic: buildingCard(t, 1, 40), name: B[t].name, desc: B[t].desc + (n ? ' Yours. Tap Place to put it in your Yard.' : own ? ' Yours, and standing in your Yard.' : ''), cost: B[t].orn, place: n > 0, off: own ? 'Yours' : '', lux: true }); }
+  for (const t of LUX) { const n = ornLeft(t), own = n + onYard(t) > 0; items.push({ id: 'orn:' + t, pic: buildingCard(t, 1, 40), name: B[t].name, desc: B[t].desc + (n ? ' Yours. Tap Place to put it in your Yard.' : own ? ' Yours, and standing in your Yard.' : ''), cost: B[t].orn, place: n > 0, off: own ? 'Yours' : '', lux: true, jewel: B[t].orn >= 1000, save: !own && S.gold < B[t].orn }); }
   for (const [k, c] of Object.entries(LUX_SUITS)) items.push((S.cos.suits || []).includes(k)
     ? { id: 'suit:' + k, pic: suitPic(k), name: SUITS[k].name, desc: S.cos.suit === k ? 'Every champion is wearing it.' : 'Yours. ' + SUITS[k].desc, cost: 0, own: true, lux: true }
     : { id: 'buysuit:' + k, pic: suitPic(k), name: SUITS[k].name, desc: SUITS[k].desc, cost: c, lux: true });
@@ -176,7 +176,7 @@ function shopBody() {
   return `<p class="sub c">You have <b>${S.gold}</b> ${icon('gold')}. Earn more from the daily streak, missions, story, raids and clearing rocks.</p><div class="list">` + shopItems().map(it => {
     const poor = it.cost > S.gold; let btn = it.off ? `<small>${it.off}</small>` : it.own ? `<button class="mini" data-a="p:dk:buy:${it.id}">${wearing(it.id) ? 'Take off' : it.id.startsWith('suit:') ? 'Wear' : 'Use'}</button>` : `<button class="mini gold ${poor ? 'off' : ''}" data-a="p:dk:buy:${it.id}">${it.cost} ${icon('gold')}</button>`;
     if (it.place) btn = `<button class="mini" data-a="p:dk:place:${it.id.slice(4)}">Place</button>` + btn;
-    return (it.head ? `<h4 class="c shead">${it.head}</h4>${it.head === 'The Treasury' ? '<p class="sub c">One of each. Big goals for big savers.</p>' : ''}` : '') + `<div class="ucard${it.lux ? ' lux' : ''}"><span class="sico" ${it.col ? `style="--fc:${it.col}"` : ''}>${it.col ? '<i class="fl"></i>' : it.pic ? `<img src="${it.pic}" width="36" height="36" alt="">` : icon(it.ico || 'hammer', 30)}</span><div><b>${it.name}</b><br><small>${it.desc}</small></div><div class="r">${btn}</div></div>`;
+    return (it.head ? `<h4 class="c shead">${it.head}</h4>${it.head === 'The Treasury' ? '<p class="sub c">One of each. Big goals for big savers.</p>' : ''}` : '') + `<div class="ucard${it.lux ? ' lux' : ''}${it.jewel ? ' jewel' : ''}"><span class="sico" ${it.col ? `style="--fc:${it.col}"` : ''}>${it.col ? '<i class="fl"></i>' : it.pic ? `<img src="${it.pic}" width="36" height="36" alt="">` : icon(it.ico || 'hammer', 30)}</span><div><b>${it.name}</b><br><small>${it.desc}</small>${it.save ? `<i class="save"><b style="width:${Math.floor(100 * S.gold / it.cost)}%"></b></i><small>Saved ${S.gold.toLocaleString()} of ${it.cost.toLocaleString()}</small>` : ''}</div><div class="r">${btn}</div></div>`;
   }).join('') + '</div>';
 }
 function buy(id, btn) {
