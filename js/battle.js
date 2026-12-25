@@ -461,20 +461,21 @@ export class Battle {
     b.aim = Math.atan2(best.y - cy, best.x - cx);
     b.cd = D.rate; const ice = D.chill && ++b.shots % 8 === 0 ? D.chill : 0;
     this.fx.push({ k: D.shot, x1: cx, y1: cy, b, x2: best.x, y2: best.y, ttl: D.shot === 'bullet' ? .06 : D.shot === 'rocket' ? .5 : .25, max: D.shot === 'bullet' ? .06 : D.shot === 'rocket' ? .5 : .25, r: D.splash || 0 });
-    if (D.splash) this.around(best.x, best.y, D.splash, side, u => { this.hurt(u, D.dmg, D); if (ice) u.stun = Math.max(u.stun, ice); }, D.air, D.ground);
-    else { this.hurt(best, D.dmg, D); if (ice) best.stun = Math.max(best.stun, ice); }
+    if (D.splash) this.around(best.x, best.y, D.splash, side, u => { this.hurt(u, D.dmg, D, b); if (ice) u.stun = Math.max(u.stun, ice); }, D.air, D.ground);
+    else { this.hurt(best, D.dmg, D, b); if (ice) best.stun = Math.max(best.stun, ice); }
     if (D.shot !== 'bullet' || this.r() < .2) this.sounds.push(D.shot);
   }
 
-  hurt(u, d, D) {
+  hurt(u, d, D, src) { // src: the building that fired, so a raid can say which defenses did the work
     if (u.dead) return;
+    if (src) src.dealt = (src.dealt || 0) + Math.min(Math.max(0, u.hp), d);
     u.hp -= d * (u.shield > 0 ? .3 : 1) * (1 - u.armor); u.hit = .12;
     if (D && D.stun) u.stun = Math.max(u.stun, D.stun);
     if (D && D.slow) u.slow = Math.max(u.slow, D.slowT);
     if (D && D.burn) { u.burnD = Math.max(u.burn > 0 ? u.burnD : 0, d * D.burn / 2); u.burn = 2; }
     if (u.hp <= 0) {
       u.dead = true; u.hit = .4; this.alive[u.side]--;
-      if (u.side === 'duck') this.kills++;
+      if (u.side === 'duck') { this.kills++; if (src) src.bonks = (src.bonks || 0) + 1; }
       if (!u.hero && !u.pal && u.side === 'crew') { this.lost[u.type] = (this.lost[u.type] || 0) + 1; this.lostHouse += U[u.type].house; }
       this.fx.push({ k: 'poof', x: u.x, y: u.y, ttl: .4, max: .4, c: u.side === 'duck' ? '#fff' : '#ffd0a0' });
       this.sounds.push(u.side === 'duck' ? 'quack' : 'oof');
@@ -482,10 +483,20 @@ export class Battle {
   }
 }
 
-// Duck raid waves on your Yard. power grows with your Rage Hall level and land.
+// How hard a duck raid on your Yard hits. It follows your Rage Hall level, and land adds to it only up to what
+// a Hall of that level would usually hold (it used to grow with every hex, so a big Sprawl or the Void meant
+// raids that no Yard could stop).
+export const RAID = { base: 2, perHall: 5, land: .6, mul: .12, landMul: .01 };
+// the most land that counts at each Hall level: about where a Yard built up for its level still wins 8 or 9 raids in 10
+export const RAID_CAP = [8, 15, 45, 70, 80, 88, 92, 96, 105, 130, 150, 170, 195, 220, 232];
+export const raidLand = (hallLv, land) => Math.min(Math.max(0, land), RAID_CAP[Math.max(0, Math.min(RAID_CAP.length - 1, hallLv - 1))]);
+export function raidOpts(hallLv, land, seed, N = GRID) {
+  return { waves: duckWaves(hallLv, land, seed, N), duckMul: 1 + RAID.mul * (hallLv - 1) + RAID.landMul * raidLand(hallLv, land), limit: 120 };
+}
+// Duck raid waves on your Yard. power grows with your Rage Hall level, and a little with land.
 export function duckWaves(hallLv, land, seed, N = GRID) {
   const r = rng(seed), out = [];
-  let pow = 2 + hallLv * 5 + land * .6;
+  let pow = RAID.base + hallLv * RAID.perHall + RAID.land * raidLand(hallLv, land);
   const kinds = [['waddler', 1]];
   if (hallLv >= 2) kinds.push(['honker', 4], ['gunner', 2]);
   if (hallLv >= 3) kinds.push(['drake', 3]);

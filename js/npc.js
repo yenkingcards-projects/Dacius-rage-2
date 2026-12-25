@@ -184,7 +184,7 @@ function tick(now) {
     const t = W.get(p.to); if (!t) continue;
     const who = p.kind === 'duck' ? 'A duck war party' : 'The ' + RIVALS[p.kind].name;
     if (own[p.to]) {
-      if (t.type === 'home') { S.nextRaid = Math.min(S.nextRaid, now); notes.push(who + ' reached your Yard!'); continue; }
+      if (t.type === 'home') { S.nextRaid = Math.min(S.nextRaid, Math.max(now, (S.raidAt || 0) + 20 * 60e3)); notes.push(who + ' reached your Yard!'); continue; } // never sooner than 20 minutes after the last raid
       let strong = 0, nb = 0;
       for (const [dq, dr] of NB) { const k = key(t.q + dq, t.r + dr); if (own[k]) { nb++; if (W.get(k).type === 'stronghold') strong++; } }
       const nap = S.pb[p.to] === 'nap' || NB.some(([dq, dr]) => S.pb[key(t.q + dq, t.r + dr)] === 'nap');

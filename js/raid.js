@@ -3,10 +3,12 @@ import { terrainGuard } from './gardens.js';
 import { cheer } from './holidays.js';
 import { cheerRow } from './merchant.js';
 import { B, U, UNIT_ORDER, HEROES, HERO_ORDER, CHAMPS, POWER_CD, GRID, RES_KEYS, RES, POSSUM_B } from './data.js';
-import { yardSize, S, persist, lvOf, hallLv, gain, bonus, isDeco, hasHero, heroLv, heroX, fx as relics, findRelic, getWorld, nextSpeed, HOME, armyPower, armyRoom, gildU, gildMul } from './save.js';
+import { yardSize, S, persist, lvOf, hallLv, gain, bonus, isDeco, hasHero, heroLv, heroX, fx as relics, findRelic, getWorld, nextSpeed, HOME, armyPower, armyRoom, gildU, gildMul, limitOf } from './save.js';
 const gildB = t => gildMul(S.glim && S.glim.b[t]);
 import { planSheet, planName, squadsFor, squadSize, faces } from './plans.js';
-import { Battle, DT, duckWaves, partyWaves, campGuards } from './battle.js';
+import { Battle, DT, raidOpts, partyWaves, campGuards } from './battle.js';
+// Minutes between duck raids on your Yard: this many, plus up to half again. (It was 6 to 10.)
+export const RAID_GAP = 40;
 import { beat, groupById, RIVALS } from './npc.js';
 import { V, T, drawGround, drawScene, fitYard, focusOn, tileScreen, tileFill, shake, bar, pickAt, HW } from './view.js';
 import { openSheet, closeSheet, toast, fmt, $, flyTo, banner, showHud, floatText } from './ui.js';
@@ -81,7 +83,7 @@ function start(hero) {
   if (ctx.mode === 'defend') {
     const layout = S.yard.filter(e => !e.fresh && !isDeco(e)).map(e => ({ t: e.t, lv: e.lv, x: e.x, y: e.y }));
     const land = bonus().land, seed = hash(S.world.seed, Date.now() / 1000 | 0);
-    bt = new Battle({ layout, size: yardSize(), mode: 'defend', waves: duckWaves(hallLv(), land, seed, yardSize()), duckMul: 1 + .12 * (hallLv() - 1) + land * .01, seed, limit: 120, gear: relics(), gild: gildB });
+    bt = new Battle({ layout, size: yardSize(), mode: 'defend', ...raidOpts(hallLv(), land, seed, yardSize()), seed, gear: relics(), gild: gildB });
     if (ctx.skip) bt.finish(); else { sfx('alarm'); banner('Ducks incoming!'); }
   } else if (ctx.friendly) {
     // practice raid on a friend's Yard: no loot, no crew lost
@@ -349,7 +351,8 @@ function results() {
       extra += `<p class="sub c">They waddled off with ${RES_KEYS.map(k => `${icon(k)} ${fmt(took[k])}`).join(' ')}. Everything gets fixed for free.</p>`;
     }
     extra = `<p class="c">Ducks bonked: <b>${bt.kills}</b></p>` + extra;
-    S.nextRaid = Date.now() + (6 + Math.random() * 4) * 60e3;
+    S.raidAt = Date.now(); S.nextRaid = S.raidAt + (RAID_GAP + Math.random() * RAID_GAP / 2) * 60e3;
+    extra += defendNote(bt, win);
   }
   persist(); onResult && onResult({ mode: bt.mode, win, stars, tile: ctx.tile, group: ctx.group });
   const paid = ctx.friendly ? null : cheer(raidMode ? 'raid' : 'defend', win, { tried: raidMode ? bt.pct > .15 : bt.kills > 2 });
@@ -459,3 +462,20 @@ export function fx(g, f, z) {
 
 // for the tests: the squads as the battle bar sees them
 export const _squads = () => ({ squads, bt, live: liveSquads });
+
+// After a raid on your Yard: which defenses did the work, and on a loss, the most useful thing to fix.
+const DEF_KINDS = Object.keys(B).filter(t => B[t].kind === 'def');
+export function defendNote(bt, win) {
+  const defs = bt.bs.filter(b => b.def && b.t !== 'hall'); if (!defs.length) return win ? '' : `<p class="sub c">You have no defenses yet. Build a Gerald Turret from the Shop.</p>`;
+  const by = {}; for (const b of defs) { const o = by[b.t] || (by[b.t] = { n: 0, bonks: 0, lv: 0, down: 0 }); o.n++; o.bonks += b.bonks || 0; o.lv += b.lv; if (b.dead) o.down++; }
+  const top = Object.entries(by).sort((a, b) => b[1].bonks - a[1].bonks).slice(0, 3).filter(([, o]) => o.bonks);
+  let html = top.length ? `<p class="c"><small>${top.map(([t, o]) => `${B[t].name}${o.n > 1 ? ' ×' + o.n : ''}: <b>${o.bonks}</b> bonked`).join(' · ')}</small></p>` : '';
+  if (win) return html;
+  const H = hallLv(), avg = defs.reduce((a, b) => a + b.lv, 0) / defs.length, room = Object.keys(by).concat(DEF_KINDS).filter((t, i, a) => a.indexOf(t) === i).reduce((n, t) => n + Math.max(0, limitOf(t) - S.yard.filter(e => e.t === t).length), 0);
+  const down = defs.filter(b => b.dead).length;
+  const why = avg < H - 2 ? `Your defenses average level ${Math.round(avg)} and your Hall is level ${H}. Upgrading them helps the most.`
+    : room > 0 ? `You can still build ${room} more ${room > 1 ? 'defenses' : 'defense'} at this Hall level. Find them in the Shop under Defense.`
+    : down >= defs.length / 2 ? `They knocked out ${down} of your ${defs.length} defenses. Fences in front of them buy time.`
+    : `Most ducks came in where your turrets don't reach. The Compact layout keeps them in range.`;
+  return html + `<p class="sub c"><b>Why:</b> ${why}</p>`;
+}
