@@ -211,7 +211,7 @@ function tick(now) {
         if (!champ && visible(own, t.q, t.r)) notes.push(`The ${RIVALS[p.kind].short} flattened a duck camp. It's weak for 10 minutes.`);
       } else if (champ && CRITTER(held) && Math.random() < .55) {
         // champions push the raccoons and possums out too
-        n.rival[p.to] = p.kind;
+        n.rival[p.to] = p.kind; if (n.up) delete n.up[p.to];
         if (visible(own, t.q, t.r)) notes.push(`${RIVALS[p.kind].short} took a hex from the ${RIVALS[held].short}.`);
       }
     }
@@ -270,9 +270,31 @@ function tick(now) {
       if (b) n.carts.push({ id: n.seq++, kind: n.rival[a], from: a, to: b, t0: now, eta: now + 150e3, power: Math.round(partyPower() * .7), loot: Math.round(120 * Math.pow(hallLv() + 1, 1.6)) });
     }
   }
+  buildUp(n, W, own, now, notes);
   return notes;
 }
 setNpcTick(tick);
+
+// Rivals build up their forts as time goes by: every so often one of their forts gains a level, up to +2 (+3 past the
+// black hole), and you see it on the map. Time away counts for a few upgrades at most, so coming back after days
+// off doesn't mean a wall of maxed forts. Only their forts get tougher: the ducks that raid your Yard don't.
+const UP_GAP = 30 * MIN, UP_GAP_VOID = 20 * MIN, UP_MAX = 2, UP_MAX_VOID = 3, UP_CATCH = 4;
+export const fortUp = k => { const u = S.npc && S.npc.up; return (u && S.npc.rival[k] !== undefined && u[k]) || 0; };
+function buildUp(n, W, own, now, notes) {
+  const gap = n.void ? UP_GAP_VOID : UP_GAP, max = n.void ? UP_MAX_VOID : UP_MAX;
+  n.up = n.up || {}; if (!n.nextUp) n.nextUp = now + gap;
+  let done = 0, seen = 0;
+  while (now >= n.nextUp && done < UP_CATCH) {
+    n.nextUp += gap; done++;
+    const ks = Object.keys(n.rival).filter(k => (n.up[k] || 0) < max && W.get(k)); if (!ks.length) break;
+    const near = ks.filter(k => { const [q, r] = unkey(k); return visible(own, q, r); });
+    const pool = near.length && Math.random() < .5 ? near : ks, k = pool[Math.floor(Math.random() * pool.length)];
+    n.up[k] = (n.up[k] || 0) + 1; if (near.includes(k)) seen++;
+  }
+  if (now >= n.nextUp) n.nextUp = now + gap;
+  for (const k in n.up) if (n.rival[k] === undefined) delete n.up[k];
+  if (seen) notes.push(seen > 1 ? `Rivals built up ${seen} forts near your land.` : 'A rival built up a fort near your land.');
+}
 
 // Called after a field battle. Win removes the group.
 export function beat(id) {
@@ -280,7 +302,7 @@ export function beat(id) {
   n.parties = n.parties.filter(p => p.id !== id);
   n.carts = n.carts.filter(c => c.id !== id);
 }
-export function claimed(k) { const n = npc(); delete n.rival[k]; delete n.flat[k]; return inVoid() ? crown(n, k) : ''; }
+export function claimed(k) { const n = npc(); delete n.rival[k]; delete n.flat[k]; if (n.up) delete n.up[k]; return inVoid() ? crown(n, k) : ''; }
 export const groupById = id => { const n = npc(); return n.parties.find(p => p.id === id) || n.carts.find(c => c.id === id) || null; };
 
 // Ambient life: duck patrols wander between camps you can see. Pure function of time, no state.

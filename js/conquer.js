@@ -5,7 +5,7 @@
 import { FOE, foeOf, MARCH, POSSUM_B, VOID_R, WORLD_R, LAIRS, U, AUTO_NEED, RES_KEYS } from './data.js';
 import { S, getWorld, armyPower, armyRoom, walk, setAttackHook, setMapHook, gain, perk, swapMap, inVoid, HOME, sendMarch, report, findRelic, capOf, armyAt, attacksOn, addArmy, addTickHook } from './save.js';
 import { key, unkey, surround, canRaid, hexDist } from './world.js';
-import { rivalOf, flatUntil, claimed, possumAt, RIVALS, capitalOf, kingdomAura } from './npc.js';
+import { rivalOf, flatUntil, claimed, possumAt, RIVALS, capitalOf, kingdomAura, fortUp } from './npc.js';
 import { hash } from './rng.js';
 import { makeCamp, lootTotal } from './camp.js';
 import { cheer } from './holidays.js';
@@ -15,8 +15,8 @@ export function campFor(t) { return makeCamp(t.L, t.type === 'home' ? 'camp' : t
 // Hex as it plays right now: rival forts are a level tougher, flattened camps much weaker.
 export function liveTile(t) {
   const k = key(t.q, t.r), rv = rivalOf(k), capital = !S.world.owned[k] && capitalOf(k);
-  if (capital) return { ...t, L: Math.min(15, t.L + 3), type: 'stronghold', capital: capital.id, rival: rv >= 0 ? rv : RIVALS.findIndex(r => r.champ === capital.id), seed: hash(t.seed, 75) };
-  if (rv >= 0) return { ...t, L: Math.min(15, t.L + 1 + Number(kingdomAura(k, rv))), type: t.type === 'camp' ? 'stronghold' : t.type, rival: rv, seed: hash(t.seed, 9 + rv) };
+  if (capital) return { ...t, L: Math.min(15, t.L + 3 + fortUp(k)), up: fortUp(k), type: 'stronghold', capital: capital.id, rival: rv >= 0 ? rv : RIVALS.findIndex(r => r.champ === capital.id), seed: hash(t.seed, 75) };
+  if (rv >= 0) return { ...t, L: Math.min(15, t.L + 1 + Number(kingdomAura(k, rv)) + fortUp(k)), up: fortUp(k), type: t.type === 'camp' ? 'stronghold' : t.type, rival: rv, seed: hash(t.seed, 9 + rv) };
   if (flatUntil(k) > Date.now()) return { ...t, L: Math.max(1, t.L - 2), flat: true, seed: hash(t.seed, 3) };
   return t;
 }

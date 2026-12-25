@@ -193,7 +193,7 @@ function draw() {
     const pb = s > 14 && (mine ? S.pb[k] : rv === 2 && possumAt(k));
     if (riftKey === k) { /* the portal replaces the old lair/home marker below */ }
     else if (pb) possumHouse(g, pb, x, y, s);
-    else if (rv !== undefined && !mine) rivalIcon(g, rv, x, y, s);
+    else if (rv !== undefined && !mine) { rivalIcon(g, rv, x, y, s); if (n.up && n.up[k] && s > 14) fortMarks(g, n.up[k], x, y, s, RIVALS[rv].col); }
     else drawMark(g, t, x, y, s, mine, t.res && RES[t.res] ? RES[t.res].color : '#ffd04a', snow, V.t);
     if (n.capitals && n.capitals[k]) {
       const col = mine ? '#8fd0ff' : '#ffd04a';
@@ -268,6 +268,11 @@ function rivalIcon(g, i, x, y, s) {
   if (i === 0) { R('#1a1410', -5, -7, 10, 3); R('#fff', -4, -6.5, 2, 2); R('#fff', 2, -6.5, 2, 2); }
   else if (i === 1) { R('#1a1410', -4, -14, 8, 4); R('#e8402a', -3, -13, 6, 3); R('#fff8e0', -3, -6, 6, 3); }
   else { R('#fff8e0', -4, -7, 8, 5); R('#1a1410', -2, -6, 1.5, 1.5); R('#1a1410', 1, -6, 1.5, 1.5); }
+}
+// A rival fort that has been built up wears a small stone wall, one block per level it gained.
+function fortMarks(g, u, x, y, s, col) {
+  const k = s / 22, w = 4.2 * k, h = 3.2 * k, x0 = x - (u * w + (u - 1) * k) / 2, y0 = y + 5 * k;
+  for (let i = 0; i < u; i++) { const bx = x0 + i * (w + k); g.fillStyle = '#1a1410'; g.fillRect(bx - k * .6, y0 - k * .6, w + k * 1.2, h + k * 1.2); g.fillStyle = '#c8c0b0'; g.fillRect(bx, y0, w, h); g.fillStyle = col; g.fillRect(bx, y0, w, h * .35); }
 }
 function rubble(g, x, y, s) {
   const k = s / 22; g.fillStyle = 'rgba(30,20,10,.55)';
@@ -482,7 +487,7 @@ function info(t0) {
   const base = t; t = mine ? t : liveTile(t);
   const capital = capitalOf(k), name = capital ? capital.name : t.rival !== undefined ? RIVALS[t.rival].name + ' fort' : t.type === 'lair' ? t.name : t.type === 'outpost' ? RES[t.res].name + ' Outpost' : TILE[t.type].name;
   const land = VOID_TERRAIN[t.voidTerrain] || TERRAIN[t.land] || TERRAIN.meadow, pb = possumAt(k);
-  let body = `<p><b>Level ${t.L}</b> · ${land.name}${mine || t.type === 'lair' ? '' : ` · <b>Strength ${foePower(base)}</b>`}</p><p>${t.rival !== undefined ? `${RIVALS[t.rival].boss}'s crew holds this. Tougher than a duck camp, with more loot.` : TILE[base.type].desc}</p>`;
+  let body = `<p><b>Level ${t.L}</b> · ${land.name}${mine || t.type === 'lair' ? '' : ` · <b>Strength ${foePower(base)}</b>`}</p><p>${t.rival !== undefined ? `${RIVALS[t.rival].boss}'s crew holds this. Tougher than a duck camp, with more loot.${t.up ? ` They've built it up ${t.up > 1 ? t.up + ' times' : 'once'}, so it's ${t.up > 1 ? t.up + ' levels' : 'a level'} tougher.` : ''}` : TILE[base.type].desc}</p>`;
   if (capital) body += `<div class="ucard row2">${icon('shield', 36)}<div><b>${HEROES[capital.id].name}'s echo capital</b><br><small>${capital.style}<br>Stronger fortress; its nearby forts gain a level while it stands.<br><b>${capital.won ? 'Liberation reward already earned.' : 'Liberate: ' + capital.reward + ' for good + 15 Golden Ducks.'}</b></small></div></div>`;
   else if (t.rival !== undefined && inVoid() && RIVALS[t.rival].champ) {
     const K = KINGDOMS[RIVALS[t.rival].champ];
