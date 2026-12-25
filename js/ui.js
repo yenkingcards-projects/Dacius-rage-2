@@ -24,7 +24,7 @@ export function costHtml(c, have = S.res) {
 // Menus live in four hubs. A sheet opened with opts.hub = 'shop:ups' gets that hub's row of buttons on top.
 // [id, icon, name]; a tap runs hubGo(id), and hubDot(id) says what its badge shows.
 export const HUBS = {
-  shop:  [['build', 'build', 'Build'], ['ups', 'up', 'Upgrade'], ['layout', 'plan', 'Layout'], ['dshop', 'gold', 'Duck shop']],
+  shop:  [['build', 'build', 'Build'], ['ups', 'up', 'Upgrade'], ['layout', 'plan', 'Layout'], ['kingdom', 'flag', 'Kingdom'], ['dshop', 'gold', 'Duck shop']],
   crew:  [['crew', 'squad', 'Train'], ['champs', 'champ', 'Champions']],
   quest: [['missions', 'list', 'Missions'], ['ducks', 'chest', 'Daily'], ['rank', 'star', 'Rank'], ['story', 'book', 'Story'], ['quest', 'bow', 'Adventure'], ['events', 'flag', 'Events']],
   menu:  [['menu', 'cog', 'Settings'], ['friends', 'pals', 'Friends']],

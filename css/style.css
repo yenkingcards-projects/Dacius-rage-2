@@ -493,3 +493,19 @@ ul.got { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
 .ucard.lux.jewel b { color: #4a1a66; }
 .ucard .save { display: block; height: 8px; margin: 5px 0 2px; border-radius: 6px; background: rgba(60,30,10,.25); overflow: hidden; }
 .ucard .save b { display: block; height: 100%; background: linear-gradient(90deg, #ffe680, #e8a020); }
+
+/* Kingdom choices: a clear landmark preview and champion marker, no paid currency. */
+.grid.kingdoms { grid-template-columns: repeat(auto-fill,minmax(142px,1fr)); }
+.kingdom-card { min-height: 164px; padding: 7px; gap: 5px; }
+.kingdom-card .kingdom-scene { width: 100%; height: 110px; border-radius: 10px; overflow: hidden; position: relative; display:grid; place-items:center; background: radial-gradient(ellipse at 50% 80%,var(--kingdom),#f2ead4); border: 1.5px solid #867351; }
+.kingdom-hall { object-fit:contain; width:104px; height:104px; }
+.kingdom-hero { position:absolute; right:3px; bottom:3px; border: 1.5px solid #6e5136; border-radius:50%; background:#fff8e6; }
+.kingdom-card b { line-height:1.16; }
+.kingdom-card small { line-height:1.2; }
+.kingdom-note { background:#efe3c7; border-radius:10px; padding:8px 10px; margin:8px 0; }
+.kingdom-note p { margin:4px 0 8px; }
+.hall-preview { display:flex; align-items:center; justify-content:center; gap:10px; margin: 8px 0; text-align:center; }
+.hall-preview > div { min-width:0; flex:1; display:flex; flex-direction:column; align-items:center; }
+.hall-preview img { object-fit:contain; }
+.hall-preview small { font-size:11px; font-weight:800; }
+.hall-arrow { font-weight:900; font-size:20px; }

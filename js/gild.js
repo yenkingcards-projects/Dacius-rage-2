@@ -6,7 +6,8 @@ import { B, U, UNIT_ORDER } from './data.js';
 import { S, persist, voidFull, addTickHook, GILD_MAX, gildMul, findRelic, unitLv } from './save.js';
 import { playRift, riftPlaying } from './rift.js';
 import { openSheet, toast, fmt } from './ui.js';
-import { icon, buildingCard, unitCard } from './art.js';
+import { icon, buildingCard as cardArt, unitCard } from './art.js';
+const buildingCard = (t, lv = 1, size = 64) => cardArt(t, lv, size, S.cos.kingdom);
 import { sfx } from './audio.js';
 
 export const LAUGH_PROD = .15, LAUGH_GOLD = 60, LAUGH_GLIM = 200, GARDEN_GLIM = 1.5; // GARDEN_GLIM: Glimmer an hour from each lit garden

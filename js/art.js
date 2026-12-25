@@ -3,6 +3,8 @@
 // Moving parts (turret heads, saws, smoke, flags) are drawn live every frame.
 import { B, HEROES, DUCKS } from './data.js';
 import { lightSprite } from './light.js';
+import { kingdomId, kingdomOf, hallDeck, hallFlag } from './kingdoms.js';
+import { drawKingdomHall, kingdomFoundation, kingdomDetails } from './kingdomart.js';
 // view.js hands over its word painter here, so world words go above the lighting without a loop between files.
 let say = null; export const onSay = f => { say = f; };
 // The Rage Hall's flag colour (a Golden Duck shop cosmetic).
@@ -16,6 +18,10 @@ export const HWI = 32, HHI = 16;   // half a tile's width and height on screen a
 const RS = 2;                      // sprite resolution (canvas px per screen px)
 const INK = '#20140c';
 const cache = new Map();
+// Limit the memory cost of switching kingdoms; plain sprites/units stay cached.
+export function clearKingdomArt() { for (const key of cache.keys()) if (key.includes('|kingdom:')) cache.delete(key); }
+const skinFor = (t, skin) => B[t] && B[t].kind !== 'deco' && B[t].kind !== 'boss' ? kingdomId(skin) : 'classic';
+const skinKey = (t, skin) => skinFor(t, skin) === 'classic' ? '' : '|kingdom:' + skinFor(t, skin);
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Math.ceil(w); c.height = Math.ceil(h); return c; };
 
 // ---- colour ----
@@ -95,9 +101,10 @@ function painter(g, ax, ay) {
 
 // ---- building sprites ----
 const SIEGE_SPRITES = new Set(['arc', 'gravity']); // battle-only turrets, deliberately outside the Yard building catalog
-const HEAD = { well: 104, arc: 120, gravity: 124, hall: 150, laser: 120, throne: 150, lawn: 90, maptable: 100, data: 110, fountain: 96 };
-export function buildingSprite(t, lv = 1) {
-  const k = t + ':' + lv + (HOL.snow ? '*' : '');
+const HEAD = { well: 104, arc: 120, gravity: 124, hall: 184, laser: 120, throne: 150, lawn: 90, maptable: 100, data: 110, fountain: 96 };
+export function buildingSprite(t, lv = 1, skin = 'classic') {
+  skin = skinFor(t, skin);
+  const k = t + ':' + lv + (HOL.snow ? '*' : '') + skinKey(t, skin);
   if (cache.has(k)) return cache.get(k);
   const s = t === 'site' ? lv : SIEGE_SPRITES.has(t) ? 2 : B[t].size;
   const head = HEAD[t] || B[t]?.head || (50 + s * 26);
@@ -108,8 +115,10 @@ export function buildingSprite(t, lv = 1) {
   // Every level adds something you can see: the ground pad, the corner posts and a banner change as it grows.
   const dress = t !== 'site' && s > 1 && (SIEGE_SPRITES.has(t) || B[t].max > 6), gem = dress && GEM[Math.min(15, lv)];
   if (dress) levelPad(p, lv, s, gem);
+  if (B[t]) kingdomFoundation(p, t, lv, s, skin, B[t].kind);
   if (dress) levelPost(p, lv, .14, .14, gem);
-  (DRAW[t] || (B[t]?.pic ? q => trophy(q, B[t].pic) : DRAW.site))(p, lv, s);
+  (DRAW[t] || (B[t]?.pic ? q => trophy(q, B[t].pic) : DRAW.site))(p, lv, s, skin);
+  if (B[t]) kingdomDetails(p, t, lv, s, skin, B[t].kind);
   if (dress) { levelPost(p, lv, s - .12, .12, gem); levelPost(p, lv, s - .12, s - .12, gem); if (lv >= 6) levelBanner(p, lv, .12, s - .12, gem); else levelPost(p, lv, .12, s - .12, gem); }
   // sunlight, a little texture, and snow on the roofs at Duckmas
   lightSprite(body, { snow: HOL.snow && t !== 'lawn' && t !== 'site', res: RS, foot: s * 8 * RS, cap: s > 1 ? 4 : 2.6 });
@@ -132,10 +141,10 @@ export function buildingSprite(t, lv = 1) {
   return out;
 }
 // The same building, gilded: a gold wash that grows with each star (1 to 5), and a shine across it.
-export function gildSprite(t, lv, n) {
-  const k = 'gild:' + t + ':' + lv + ':' + n + (HOL.snow ? '*' : '');
+export function gildSprite(t, lv, n, skin = 'classic') {
+  const k = 'gild:' + t + ':' + lv + ':' + n + (HOL.snow ? '*' : '') + skinKey(t, skin);
   if (cache.has(k)) return cache.get(k);
-  const src = buildingSprite(t, lv), c = mk(src.width, src.height), g = c.getContext('2d');
+  const src = buildingSprite(t, lv, skin), c = mk(src.width, src.height), g = c.getContext('2d');
   const w = c.width, h = c.height, L = mk(w, h), l = L.getContext('2d');
   // a gold layer cut to the building's shape, blended as colour so the detail and shading stay, plus a shine band
   const lay = fill => { l.globalCompositeOperation = 'source-over'; l.clearRect(0, 0, w, h); l.fillStyle = fill; l.fillRect(0, 0, w, h); l.globalCompositeOperation = 'destination-in'; l.drawImage(src, 0, 0); };
@@ -189,34 +198,7 @@ function trophy(p, pic) {
   const [x, y] = p.P(.5, .5, 8); p.g.drawImage(iconCanvas(pic), x - 24, y - 44, 48, 48);
 }
 export const DRAW = {
-  hall(p, lv) {
-    const T = tier(lv), wall = ['#cf9157', '#bdb5a6', '#ece5d6'][T], roof = lv > 10 ? ['#1b8c72', '#4347aa', '#208f98', '#ce5141', '#86accb'][lv - 11] || '#86accb' : lv >= 7 ? ['#1f8ab8', '#5a3ac8', '#c83a88', '#d8a020'][lv - 7] || '#d8a020' : lv >= 6 ? '#7a3ab0' : lv >= 5 ? '#c8302a' : ['#c8432c', '#b8382a'][T] || '#c8432c';
-    const beam = ['#7a4a26', '#7f786c', '#b09048'][T];
-    p.box(.15, .15, 3.7, 3.7, 0, 7, STONE, { top: '#b3ada3' });
-    for (let i = 0; i < 4; i++) p.qL(.2 + i * .9, .2 + i * .9 + .02, 3.85, 0, 7, null, 'rgba(32,20,12,.35)');
-    if (lv >= 3) { p.box(.25, .25, .95, .95, 7, 60, wall); p.pyramid(.15, .15, 1.15, 1.15, 60, 24, roof); }
-    p.box(.55, .65, 2.9, 2.7, 7, 44, wall);
-    for (let i = 0; i <= 4; i++) { p.qL(.55 + i * .7, .6 + i * .7, 3.35, 7, 44, beam, null); p.qR(.65 + i * .65, .7 + i * .65, 3.45, 7, 44, beam, null); }
-    p.qL(.55, 3.45, 3.35, 24, 27, beam, null); p.qR(.65, 3.35, 3.45, 24, 27, beam, null);
-    // door
-    p.qL(1.55, 2.45, 3.35, 7, 30, '#4a2a16'); p.qL(1.65, 2.35, 3.35, 7, 27, lv >= 5 ? '#8a5a20' : '#6a3c1e');
-    p.qL(1.98, 2.02, 3.35, 7, 27, '#3a2010', null);
-    p.win('L', .75, 3.35, .5, 30, 38); p.win('L', 2.7, 3.35, .5, 30, 38);
-    p.win('R', .95, 3.45, .5, 30, 38); p.win('R', 2.4, 3.45, .5, 30, 38); p.win('R', 1.7, 3.45, .4, 12, 20);
-    p.gableU(.55, .65, 2.9, 2.7, 44, 30, roof, wall, .22);
-    // chimney and emblem
-    p.box(2.55, 1.05, .42, .42, 52, 80, '#a4553a'); p.box(2.5, 1.0, .52, .52, 80, 84, '#6a3424');
-    const [ex, ey] = p.P(3.67, 2.0, 56); const g = p.g;
-    g.fillStyle = INK; g.beginPath(); g.arc(ex, ey, 9.5, 0, 7); g.fill();
-    g.fillStyle = TRIM[T]; g.beginPath(); g.arc(ex, ey, 8, 0, 7); g.fill();
-    g.fillStyle = '#ff7a1a'; g.beginPath(); g.moveTo(ex, ey - 6); g.quadraticCurveTo(ex + 5, ey, ex, ey + 5); g.quadraticCurveTo(ex - 5, ey, ex, ey - 6); g.fill();
-    g.fillStyle = '#ffd04a'; g.beginPath(); g.moveTo(ex, ey - 2); g.quadraticCurveTo(ex + 2.5, ey + 1, ex, ey + 4); g.quadraticCurveTo(ex - 2.5, ey + 1, ex, ey - 2); g.fill();
-    if (lv >= 3) { p.box(.2, 2.85, .85, .85, 7, 54, wall); p.pyramid(.1, 2.75, 1.05, 1.05, 54, 22, roof); p.box(2.85, .2, .85, .85, 7, 54, wall); p.pyramid(2.75, .1, 1.05, 1.05, 54, 22, roof); p.win('L', .4, 3.7, .4, 34, 42); p.win('R', .4, 3.7, .4, 34, 42); }
-    // Void Hall: a crystal beacon grows taller on the tower at each advanced tier.
-    if (lv > 10) { const h = 80 + (lv - 10) * 3, c = GEM[lv]; p.cyl(.72, .72, .22, 76, h, '#34465d'); p.pyramid(.46, .46, .52, .52, h - 2, 20, c); p.ball(.72, .72, h + 19, 3, c); }
-    if (lv >= 2) for (const [u, v] of [[3.55, 3.3], [3.3, 3.55]]) { p.box(u, v, .22, .22, 7, 16, TRIM[T]); p.ball(u + .11, v + .11, 19, 3.2, '#ffd04a'); }
-    if (lv >= 5) { p.qL(.4, 3.6, 3.86, 4, 6.5, '#f0c040', null); p.qR(.4, 3.6, 3.86, 4, 6.5, '#d8a830', null); }
-  },
+  hall(p, lv, s, skin) { drawKingdomHall(p, lv, skin); },
   lumber(p, lv) {
     const T = tier(lv);
     p.flat(.1, .1, 1.8, 1.8, 0, DIRT, null);
@@ -552,7 +534,7 @@ function turretHead(g, kind, lv, x, y, z, a, fire) {
 }
 
 // Moving parts on top of a building's sprite. (sx, sy) = screen position of the footprint's top corner.
-export function drawLive(g, b, sx, sy, z, t) {
+export function drawLive(g, b, sx, sy, z, t, skin = 'classic') {
   const s = b.s || B[b.t].size, L = (u, v, h = 0) => [sx + (u - v) * HWI * z, sy + ((u + v) * HHI - h) * z];
   const seed = b.x * 7.3 + b.y * 3.1, idle = b.aim == null ? Math.sin(t * .5 + seed) * 2.2 + seed : b.aim;
   const fire = b.def && b.cd > b.def.rate - .07 && !b.stun && !b.off;
@@ -573,8 +555,8 @@ export function drawLive(g, b, sx, sy, z, t) {
       break;
     }
     case 'hall': {
-      { const [x, y] = L(2, 2, HEAD_H.hall); turretHead(g, 'hall', b.lv, x, y, z, idle, fire); }
-      const [fx, fy] = L(.7, 1.2, 108);
+      { const [x, y] = L(2, 2, hallDeck(b.lv) + 8); turretHead(g, 'hall', b.lv, x, y, z, idle, fire); }
+      const [fx, fy] = L(1.82, 1.74, hallFlag(b.lv));
       flag(g, fx, fy, z, t + seed, HALL_FLAG.c);
       break;
     }
@@ -671,10 +653,10 @@ export function star(g, x, y, r, c) {
 }
 
 // Fences are drawn live so they join up with their neighbours.
-export function drawFence(g, b, set, z) {
+export function drawFence(g, b, set, z, skin = 'classic', stride = 32) {
   const T = tier(b.lv), [sx, sy] = [b.sx, b.sy];
   const L = (u, v, h = 0) => [sx + (u - v) * HWI * z, sy + ((u + v) * HHI - h) * z];
-  const col = ['#b07a44', '#9c968c', '#5a626e'][T], top = T === 1 && b.lv >= 4 ? '#e0b860' : ['#d09a5a', '#bcb6ac', '#f0c040'][T], H = 13 + Math.min(15, b.lv), W = HOL.snow ? 2.6 : 0;
+  const home = kingdomOf(skin), col = skin === 'classic' ? ['#b07a44', '#9c968c', '#5a626e'][T] : T ? home.stone : home.wall, top = skin === 'classic' ? (T === 1 && b.lv >= 4 ? '#e0b860' : ['#d09a5a', '#bcb6ac', '#f0c040'][T]) : T ? home.trim : home.roof, H = 13 + Math.min(15, b.lv), W = HOL.snow ? 2.6 : 0;
   const cap = pts => { if (!W) return; quad(pts.map(([x, y]) => [x, y - W * z]), '#ffffff'); }; // snow along the top
   { const [x, y] = L(.5, .5), [a, c] = L(1.1, .3); g.fillStyle = 'rgba(8,12,44,.2)'; g.beginPath(); g.moveTo(x - 8 * z, y); g.lineTo(a, c - 2 * z); g.lineTo(a + 6 * z, c + 8 * z); g.lineTo(x + 6 * z, y + 6 * z); g.fill(); }
   const quad = (pts, c) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fillStyle = c; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.2 * z; g.stroke(); };
@@ -685,8 +667,8 @@ export function drawFence(g, b, set, z) {
     else { quad([L(u1, v1 + w, h0), L(u2, v1 + w, h0), L(u2, v1 + w, h1), L(u1, v1 + w, h1)], col); quad([L(u1, v1 - w, h1), L(u2, v1 - w, h1), L(u2, v1 + w, h1), L(u1, v1 + w, h1)], top); }
     if (!T) { if (u1 === u2) quad([L(u1 + w, v1, 10), L(u1 + w, v2, 10), L(u1 + w, v2, 13), L(u1 + w, v1, 13)], shade(col, -.3)); else quad([L(u1, v1 + w, 10), L(u2, v1 + w, 10), L(u2, v1 + w, 13), L(u1, v1 + w, 13)], col); }
   };
-  if (set[b.y * 32 + b.x + 1] && b.x < 31) seg(.5, .5, 1.5, .5);
-  if (set[(b.y + 1) * 32 + b.x] && b.y < 31) seg(.5, .5, .5, 1.5);
+  if (b.x < stride - 1 && set[b.y * stride + b.x + 1]) seg(.5, .5, 1.5, .5);
+  if (b.y < stride - 1 && set[(b.y + 1) * stride + b.x] && b.y < 31) seg(.5, .5, .5, 1.5);
   // post
   const w = T ? .24 : .14, u0 = .5 - w, v0 = .5 - w, u1 = .5 + w, v1 = .5 + w;
   quad([L(u0, v1, 0), L(u1, v1, 0), L(u1, v1, H), L(u0, v1, H)], col);
@@ -975,15 +957,15 @@ export function duckCard(type, size = 40, xb = '') {
   if (!cache.has(k)) cache.set(k, snap(g => { g.translate(size / 2 - 3, size - 4); duck(g, { type, xb, ox: 0 }, size / (xb ? 43 : HOL.on ? 36 : 32), false, .3, 0); }, size, size));
   return cache.get(k);
 }
-export function buildingCard(t, lv = 1, size = 64) {
-  const k = 'bcard:' + t + lv + size;
+export function buildingCard(t, lv = 1, size = 64, skin = 'classic') {
+  const k = 'bcard:' + t + ':' + lv + ':' + size + (HOL.snow ? '*' : '') + skinKey(t, skin);
   if (!cache.has(k)) {
-    const sp = buildingSprite(t, lv), c = mk(size * 2, size * 2), g = c.getContext('2d');
+    const sp = buildingSprite(t, lv, skin), c = mk(size * 2, size * 2), g = c.getContext('2d');
     // crop to the drawn area
-    const s = SIEGE_SPRITES.has(t) ? 2 : B[t].size, top = Math.max(0, sp.ay - (t === 'hall' || t === 'throne' ? 100 : t === 'laser' ? 76 : t === 'flak' ? 80 : t === 'amp' ? 84 : t === 'data' ? 72 : t === 'fountain' ? 62 : SIEGE_SPRITES.has(t) ? 76 : B[t]?.crop || 26 + s * 18)), bh = sp.h - top, sc = Math.min(size * 2 / sp.width, size * 2 / (bh * RS)) * .98;
-    if (SIEGE_SPRITES.has(t) || t === 'fountain' || t === 'data' || t === 'laser' || t === 'gerald' || t === 'clap' || t === 'paint' || t === 'flak') {
+    const s = SIEGE_SPRITES.has(t) ? 2 : B[t].size, top = Math.max(0, sp.ay - (t === 'hall' ? Math.max(74, hallFlag(lv) + 18) : t === 'throne' ? 100 : t === 'laser' ? 76 : t === 'flak' ? 80 : t === 'amp' ? 84 : t === 'data' ? 72 : t === 'fountain' ? 62 : SIEGE_SPRITES.has(t) ? 76 : B[t]?.crop || 26 + s * 18)), bh = sp.h - top, sc = Math.min(size * 2 / sp.width, size * 2 / (bh * RS)) * .98;
+    if (t === 'hall' || SIEGE_SPRITES.has(t) || t === 'fountain' || t === 'data' || t === 'laser' || t === 'gerald' || t === 'clap' || t === 'paint' || t === 'flak') {
       const tmp = mk(sp.width, sp.height), tg = tmp.getContext('2d'); tg.drawImage(sp, 0, 0); tg.scale(RS, RS);
-      drawLive(tg, { t, lv, x: 0, y: 0, s, aim: .6, def: null }, sp.ax, sp.ay, 1, 0);
+      drawLive(tg, { t, lv, x: 0, y: 0, s, aim: .6, def: null }, sp.ax, sp.ay, 1, 0, skin);
       g.drawImage(tmp, 0, top * RS, sp.width, bh * RS, (size * 2 - sp.width * sc) / 2, size * 2 - bh * RS * sc, sp.width * sc, bh * RS * sc);
     } else g.drawImage(sp, 0, top * RS, sp.width, bh * RS, (size * 2 - sp.width * sc) / 2, size * 2 - bh * RS * sc, sp.width * sc, bh * RS * sc);
     cache.set(k, c.toDataURL());

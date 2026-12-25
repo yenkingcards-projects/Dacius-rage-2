@@ -4,7 +4,8 @@ import { B, U, UNIT_ORDER, UNIT_MAX, SHOP_TABS, RES, POST_PAY, cost, buildTime, 
 import { addTickHook, S, persist, hallLv, lvOf, countOf, limitOf, capOf, busy, builders, afford, startUpgrade, rush, rushCost, isDeco, getWorld, unitLv, unitCap, startResearch, researchSecs, fx, canSkip, skipPost, postLv, HOME, hallCap, upgradeLock, upJump, researchJump, postJump } from './save.js';
 import { openSheet, closeSheet, toast, costHtml, time, jumpLine, steady } from './ui.js';
 import { nameOf } from './outposts.js';
-import { icon, buildingCard, unitCard, iconCanvas } from './art.js';
+import { icon, buildingCard as cardArt, unitCard, iconCanvas } from './art.js';
+const buildingCard = (t, lv = 1, size = 64) => cardArt(t, lv, size, S.cos.kingdom);
 import { sfx } from './audio.js';
 import { tutNote } from './tut.js';
 

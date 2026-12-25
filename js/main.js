@@ -34,7 +34,7 @@ function go(name, opts) {
   if (name === 'defend') { name = 'raid'; opts = { ...opts, mode: 'defend' }; }
   if (cur && cur.exit) cur.exit();
   closeSheet(); if (cur) wipe();
-  curName = name; cur = scenes[name]; V.scene = cur; V.gildLook = null; setActivityFocus(name !== 'yard' && name !== 'map');
+  curName = name; cur = scenes[name]; V.scene = cur; V.gildLook = null; V.kingdom = 'classic'; setActivityFocus(name !== 'yard' && name !== 'map');
   cur.enter(go, opts || {});
 }
 

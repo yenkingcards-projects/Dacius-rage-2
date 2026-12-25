@@ -13,7 +13,8 @@ import { makeVillage, stepVillage, villagers, drawVillager, drawNight, night, ta
 import { air } from './light.js';
 import { V, T, HW, HH, rr, tileFill, drawGround, drawScene, fitYard, tileScreen, toWorld, bar, label, txt, pickAt, pickAll } from './view.js';
 import { openSheet, closeSheet, toast, floatText, flyTo, costHtml, fmt, time, $, banner, HUBS, onHub, patchKids, jumpLine } from './ui.js';
-import { icon, iconCanvas, buildingCard, unitCard, buildingSprite, drawUnit, HOL } from './art.js';
+import { icon, iconCanvas, buildingCard as cardArt, unitCard, heroCard, buildingSprite, drawUnit, HOL, clearKingdomArt } from './art.js';
+import { KINGDOMS, KINGDOM_ORDER, kingdomId, kingdomOf, hallStage } from './kingdoms.js';
 import { sfx } from './audio.js';
 import { glimOn, gildStars, extraBuild, gildMenu } from './gild.js';
 import { tut, tutNote } from './tut.js';
@@ -28,9 +29,10 @@ import { reportsMenu, reportsBtn, collectBtn, doCollectAll } from './reports.js'
 let place = null; // { t, x, y, id (when moving), grab }
 let selId = null, go = null, tab = 'res', pops = new Map(), edit = null;
 export const yard = { enter, exit, draw, update, tap, down, move, up, refresh };
+const buildingCard = (t, lv = 1, size = 64) => cardArt(t, lv, size, S.cos.kingdom);
 
 function enter(nav) {
-  go = nav; place = null; selId = null; edit = null; V.gildLook = gildStars; fitYard(true, yardSize()); corner(); selbar(); makeWalkers(); if (S.tut >= 99) lateGifts(); setTimeout(loreNews, 1500);
+  go = nav; place = null; selId = null; edit = null; V.gildLook = gildStars; V.kingdom = kingdomId(S.cos.kingdom); fitYard(true, yardSize()); corner(); selbar(); makeWalkers(); if (S.tut >= 99) lateGifts(); setTimeout(loreNews, 1500);
 }
 function exit() { if (edit) cancelEdit(); place = null; selId = null; $('#placebar').classList.add('hidden'); $('#selbar').classList.add('hidden'); }
 function refresh() { if (V.boardSize !== yardSize()) { fitYard(true, yardSize()); makeWalkers(); } corner(); selbar(); }
@@ -117,6 +119,7 @@ export function onBar(a) {
   if (a === 'champs') { pickFn = v => v.startsWith('c:') && champsPick(v.slice(2)); return champsMenu(go); }
   if (a === 'ups') return upgradesMenu({ after: () => { corner(); selbar(); }, place: startPlace });
   if (a === 'layout') return layoutSheet();
+  if (a === 'kingdom') return kingdomMenu();
   if (a === 'story') return storyOpen();
   if (a === 'ducks' || a === 'dshop') { pickFn = v => v.startsWith('dk:') && ducksPick(v.slice(3)); return ducksMenu(a === 'dshop' ? 'shop' : 'daily'); }
   if (a === 'friends') { pickFn = v => v.startsWith('f:') && friendsPick(v.slice(2)); return friendsMenu(go); }
@@ -140,6 +143,7 @@ export function selbar() {
       const nx = e.lv + 1, lock = upgradeLock(e);
       out.push(btn('up', icon('up', 26), lock ? '<small>' + (e.t === 'hall' ? 'Void locked' : 'Hall ' + nx) + '</small>' : `<small>${costHtml(cost(e.t, nx))}</small>`, lock || !afford(cost(e.t, nx)) ? 'up off' : 'up'));
     }
+    if (e.t === 'hall') out.push(btn('kingdom', icon('flag', 26), 'Kingdom'));
     if (d.kind === 'prod' && !e.fresh) out.push(btn('collect', icon(d.res, 26), fmt(e.buf || 0)));
     if (e.t === 'lawn' && !e.fresh) out.push(btn('train', icon('squad', 28), 'Train'));
     if (e.t === 'maptable' && !e.fresh) out.push(btn('raid', icon('world', 28), 'World'));
@@ -164,6 +168,7 @@ export function onSel(a) {
   const e = sel(); if (!e) return;
   sfx('tap');
   if (a === 'info') return info(e);
+  if (a === 'kingdom' && e.t === 'hall') return kingdomMenu();
   if (a === 'up') return upgradeSheet(e);
   if (a === 'finish') { if (!e.up) return; if (rush(e)) { sfx('build'); pop(e); persist(); toast(B[e.t].name + ' is done.'); tutNote('finish'); selbar(); } else toast('Not enough Golden Ducks.'); return; }
   if (a === 'collect') return doCollect(e);
@@ -186,7 +191,7 @@ export function onSel(a) {
 }
 
 function pop(e) { pops.set(e.id, .5); }
-function top(e) { const s = B[e.t].size, [x, y] = tileScreen(e.x + s / 2, e.y + s / 2); return [x, y - buildingSprite(e.t, e.lv).ay * V.cam.z * .5]; }
+function top(e) { const s = B[e.t].size, [x, y] = tileScreen(e.x + s / 2, e.y + s / 2); return [x, y - buildingSprite(e.t, e.lv, V.kingdom).ay * V.cam.z * .5]; }
 
 function doCollect(e) {
   const d = B[e.t], got = collect(e), [sx, sy] = top(e);
@@ -327,7 +332,7 @@ function stats(e, lv) {
   }
   if (d.cap) out.push(['Stores', '+' + fmt(d.cap(lv)) + ' of each']);
   if (d.room) out.push(['Crew room', '+' + d.room(lv)]);
-  if (e.t === 'hall') out.push(['Stores', fmt(800 + 700 * lv) + ' of each']);
+  if (e.t === 'hall') out.push(['Stores', fmt(800 + 700 * lv) + ' of each'], ['Architecture', hallStage(lv)[0]]);
   if (e.t === 'lawn') out.push(['Crew bonus', `+${(lv - 1) * 6}% health and damage`], ['Yard training speed', `+${Math.round((yardTrainSpeed(lv) - 1) * 100)}%`]);
   if (e.t === 'garage') out.push(['Crew level cap', Math.min(UNIT_MAX, Math.max(PRE_VOID_MAX, hallLv()), 1 + lv)]);
   return out;
@@ -341,9 +346,28 @@ function info(e) {
   if (isOrn(e)) return openSheet(d.name, `<div class="row"><img src="${buildingCard(e.t)}" width="64" height="64" alt=""><p>${d.desc}</p></div><p>A decoration from the Duck shop. Move it anywhere, or put it away to place it later.</p>`);
   if (isDeco(e)) return openSheet(d.name, `<div class="row"><img src="${buildingCard(e.t)}" width="64" height="64" alt=""><p>${d.desc}</p></div><p>Clearing costs ${costHtml(d.clear)}${d.back ? ' and gives back ' + costHtml(d.back, { planks: 1e9, snacks: 1e9 }) : ''}. Sometimes you find a Golden Duck.</p>`);
   let body = `<div class="row"><img src="${buildingCard(e.t, e.lv)}" width="72" height="72" alt=""><div><b>Level ${e.lv}</b> of ${d.max}<br><small>${d.desc}</small></div></div>${statRows(e, e.lv)}`;
+  if (e.t === 'hall') body += `<div class="kingdom-note"><b>${kingdomOf(S.cos.kingdom).name}</b><p>${hallStage(e.lv)[1]}</p><button class="mini main" data-a="p:kingdom">Choose kingdom skin</button></div>`;
   if (e.t === 'hall' && e.lv < d.max) body += `<p class="sub">Rage Hall up to level ${hallCap()} unlocked. ${upgradeLock(e)}</p>`;
   if (e.up) body += `<p class="hl">${e.fresh ? 'Building' : 'Upgrading to level ' + e.up.to}: ${time((e.up.end - Date.now()) / 1000)} left.</p>`;
-  openSheet(d.name, body);
+  openSheet(d.name, body, [], { pick: v => { if (v === 'kingdom') kingdomMenu(); } });
+}
+// Cosmetic choices are independent of the champion fighting or hunting.
+export function kingdomMenu() {
+  const now=kingdomId(S.cos.kingdom), lv=hallLv();
+  const cards=KINGDOM_ORDER.map(id=>{
+    const k=KINGDOMS[id], active=id===now;
+    return `<button class="hcard kingdom-card ${active?'on':''}" data-a="p:${id}" aria-pressed="${active}"><span class="kingdom-scene" style="--kingdom:${k.grass?k.grass[0]:'#91bc64'}"><img class="kingdom-hall" src="${cardArt('hall',lv,104,id)}" alt="" width="104" height="104">${id==='classic'?'':`<img class="kingdom-hero" src="${heroCard(k.hero,42)}" alt="" width="42" height="42">`}</span><b>${k.name}</b><small>${active?'Equipped':k.desc}</small></button>`;
+  }).join('');
+  openSheet('Kingdom skins',`<p class="sub">Your home, your champion's style. All seven looks are free, work at every Hall level, and never change your troops, layout or stats.</p><div class="grid kingdoms">${cards}</div><p class="sub">Your Hall grows with every upgrade. Winter and seasonal events still visit your kingdom.</p>`,[],{wide:true,hub:'shop:kingdom',pick:id=>{
+    if(!KINGDOM_ORDER.includes(id))return;
+    const k=kingdomId(id);
+    if(k!==now){S.cos.kingdom=k;V.kingdom=k;clearKingdomArt();persist();sfx('build');}
+    closeSheet();toast(kingdomOf(k).name+' equipped.');selbar();corner();
+  }});
+}
+function hallPreview(lv,nx){
+  const gains=Object.entries(B).filter(([t,b])=>t!=='hall'&&b.limit&&(b.limit[nx-1]||0)>(b.limit[lv-1]||0)).map(([t,b])=>`+${(b.limit[nx-1]||0)-(b.limit[lv-1]||0)} ${b.name}`);
+  return `<div class="hall-preview"><div><img src="${buildingCard('hall',lv,96)}" width="96" height="96" alt=""><small>Lv ${lv} · ${hallStage(lv)[0]}</small></div><span class="hall-arrow">→</span><div><img src="${buildingCard('hall',nx,96)}" width="96" height="96" alt=""><small>Lv ${nx} · ${hallStage(nx)[0]}</small></div></div><div class="kingdom-note"><b>${hallStage(nx)[0]}</b><p>${hallStage(nx)[1]}</p>${gains.length?`<b>More room to build</b><p>${gains.join(' · ')}</p>`:''}</div>`;
 }
 function upgradeSheet(e) {
   const d = B[e.t], nx = e.lv + 1;
@@ -354,7 +378,8 @@ function upgradeSheet(e) {
   if (e.up) return info(e);
   const c = cost(e.t, nx), bt = buildTime(e.t, nx) * (1 - fx().build), jp = S.tut >= 99 ? upJump(e) : null, full = busy() >= builders();
   const why = jp && jp.top < JUMP_TO ? e.t === 'hall' ? `Level ${jp.top + 1} needs more of the Void first.` : `Your Rage Hall is level ${hallLv()}, so this stops at ${jp.top}.` : '';
-  const body = `<div class="row"><img src="${buildingCard(e.t, nx)}" width="72" height="72" alt=""><div><b>Level ${e.lv} → ${nx}</b><br><small>${e.t === 'hall' ? 'Unlocks more buildings and higher levels for everything.' : d.desc}</small></div></div>${statRows(e, e.lv, nx)}
+  const preview = e.t === 'hall' ? hallPreview(e.lv, nx) : '';
+  const body = `<div class="row">${e.t === 'hall' ? '' : `<img src="${buildingCard(e.t, nx)}" width="72" height="72" alt="">`}<div><b>Level ${e.lv} → ${nx}</b><br><small>${e.t === 'hall' ? 'Unlocks more buildings and higher levels for everything.' : d.desc}</small></div></div>${preview}${statRows(e, e.lv, nx)}
     <p class="c">${costHtml(c)} ${bt ? `· ${icon('clock')} ${time(bt)}` : ''}</p>${jumpLine(jp, why)}${full && bt ? '<p class="sub c">All builders are busy. A Builder Hut in the Golden Duck shop adds one.</p>' : ''}`;
   const go = to => { if (startUpgrade(e, to)) { sfx('build'); pop(e); persist(); closeSheet(); tutNote('up:' + e.t); selbar(); corner(); if (to > nx) toast(`${d.name} is on its way to level ${to}.`); } else toast(full ? 'All builders are busy.' : 'Not enough resources.'); };
   openSheet('Upgrade ' + d.name, body, [
@@ -492,7 +517,7 @@ function viewList() {
 function overlay(b, sx, sy, z) {
   if (b.ghost) return;
   // everything sits on the building itself: topY is the first painted row of its picture, not the picture's edge
-  const g = V.g, s = b.s, cx = sx, sp = buildingSprite(b.fresh ? 'site' : b.t, b.fresh ? s : b.lv), topY = sy - (sp.ay - roof(sp)) * z;
+  const g = V.g, s = b.s, cx = sx, sp = buildingSprite(b.fresh ? 'site' : b.t, b.fresh ? s : b.lv, V.kingdom), topY = sy - (sp.ay - roof(sp)) * z;
   const d = B[b.t];
   if (b.up) {
     const left = Math.max(0, (b.up.end - Date.now()) / 1000), p = 1 - left / b.up.total, w = Math.max(54, s * 26) * z;

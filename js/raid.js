@@ -39,7 +39,7 @@ function stages() {
 }
 
 function enter(nav, opts) {
-  V.gildLook = opts.mode === 'defend' ? t => (S.glim && S.glim.b[t]) || 0 : null; // your own Yard shows its gold
+  V.gildLook = opts.mode === 'defend' ? t => (S.glim && S.glim.b[t]) || 0 : null; V.kingdom = opts.mode === 'defend' ? S.cos.kingdom : 'classic'; // your own Yard shows its gold
   go = nav; ctx = opts; bt = null; sel = null; acc = 0; speed = S.speed || 1; holding = null; done = false; squads = []; parts = []; flash = 0; warned = 0; scout = 0;
   fitYard(false, opts.mode === 'defend' ? yardSize() : opts.friend ? (opts.friend.size || GRID) : GRID);
   $('#bar').classList.add('hidden'); $('#selbar').classList.add('hidden'); showHud(false);

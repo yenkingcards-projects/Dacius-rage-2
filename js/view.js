@@ -5,6 +5,7 @@
 import { GRID, B } from './data.js';
 import { buildingSprite, gildSprite, star, drawLive, drawFence, rubble, scaffold, HWI, HHI, HOL, onSay } from './art.js';
 import { once, rgb, mix, rgba, rnd, grain, treePic, farLand, castOf, seamOf, smudge, puff, cloudShade, lampOpen, caustics, glow, calm, noise } from './light.js';
+import { kingdomId, kingdomOf } from './kingdoms.js';
 import Glass, { start as glassStart, show as glassShow, pace } from './glass.js';
 
 export const T = 32;               // world px per tile (game logic units)
@@ -198,7 +199,7 @@ pondLight();
 const M = 9, GS = .75, DROP = 150; // margin tiles, ground canvas scale, height of the cliff
 let ground = null, groundKey = ''; const grounds = new Map(); // the last few, so going back and forth is instant
 function hsh(i, j) { let h = (i * 374761393 + j * 668265263) >>> 0; h = (h ^ (h >>> 13)) * 1274126177 >>> 0; return (h ^ (h >>> 16)) >>> 0; }
-function makeGround(theme, haze, N) {
+function makeGround(theme, haze, N, skin = 'classic') {
   const n = N + M * 2, c = document.createElement('canvas');
   c.width = Math.ceil(n * HW * 2 * GS); c.height = Math.ceil((n * HH * 2 + 40 + DROP) * GS);
   const g = c.getContext('2d');
@@ -209,8 +210,10 @@ function makeGround(theme, haze, N) {
   // Duckmas covers every lawn in snow and its lair is ice at night. Other events bring their own lair floor, and a few recolour the Yard.
   const evg = theme === 'lair' && !HOL.snow ? HOL.lg : theme === 'home' && HOL.on ? HOL.yg : null;
   const lair = theme === 'lair' && HOL.snow, snow = HOL.snow, R = rnd(4711);
-  const out = evg ? evg[0] : lair ? ['#4a6488', '#465f82'] : snow ? ['#bccfe4', '#b7cbe1'] : theme === 'duck' ? ['#4f7a35', '#527e37'] : ['#477a32', '#4a7e34'];
-  const inn = evg ? evg[1] : lair ? ['#8fb0d0', '#86a7c9'] : snow ? ['#e6eef8', '#dde8f4'] : theme === 'duck' ? ['#8fb85a', '#88b255'] : ['#7cbd4f', '#76b74b'];
+  const home = theme === 'home' ? kingdomOf(skin) : kingdomOf('classic');
+  const winter = cols => cols.map(c => mix(c, '#e4eef8', .52));
+  const out = home.outer ? (snow ? winter(home.outer) : home.outer) : evg ? evg[0] : lair ? ['#4a6488', '#465f82'] : snow ? ['#bccfe4', '#b7cbe1'] : theme === 'duck' ? ['#4f7a35', '#527e37'] : ['#477a32', '#4a7e34'];
+  const inn = home.grass ? (snow ? winter(home.grass) : home.grass) : evg ? evg[1] : lair ? ['#8fb0d0', '#86a7c9'] : snow ? ['#e6eef8', '#dde8f4'] : theme === 'duck' ? ['#8fb85a', '#88b255'] : ['#7cbd4f', '#76b74b'];
   // the drop at the front: layered rock, darker on the right where the sun does not reach, melting into the mist
   const [lx, ly] = P(0, n), [bx, by] = P(n, n), [rx, ry] = P(n, 0), rock = lair ? '#4a5f88' : snow ? '#7d7f96' : mix('#8a6a48', out[0], .2);
   for (const [x0, y0, x1, y1, side] of [[lx, ly, bx, by, 0], [bx, by, rx, ry, 1]]) {
@@ -305,8 +308,9 @@ export function edgeTint(c) {
 }
 export function drawGround(theme = 'home') {
   const g = V.g, evg = theme === 'lair' && !HOL.snow ? HOL.lg : theme === 'home' && HOL.on ? HOL.yg : null;
-  const bg = evg ? evg[2] : theme === 'lair' ? '#34496a' : HOL.snow ? '#9db2c6' : '#2c5020', haze = evg ? bg : theme === 'lair' ? '#3d5a88' : HOL.snow ? '#8fb2dc' : '#7fae9a';
-  const N = V.boardSize || GRID; positionPond(N); const key = theme + ':' + N + (HOL.on ? '*' + HOL.ev : ''); if (!ground || groundKey !== key) { ground = grounds.get(key); if (!ground) { ground = makeGround(theme, haze, N); if (grounds.size > 2) grounds.clear(); grounds.set(key, ground); } groundKey = key; }
+  const skin = theme === 'home' ? kingdomId(V.kingdom) : 'classic', home = kingdomOf(skin);
+  const bg = evg ? evg[2] : theme === 'lair' ? '#34496a' : HOL.snow ? '#9db2c6' : '#2c5020', haze = home.haze ? (HOL.snow ? mix(home.haze, '#becfe6', .42) : home.haze) : evg ? bg : theme === 'lair' ? '#3d5a88' : HOL.snow ? '#8fb2dc' : '#7fae9a';
+  const N = V.boardSize || GRID; positionPond(N); const key = theme + ':' + N + ':' + skin + (HOL.on ? '*' + HOL.ev : ''); if (!ground || groundKey !== key) { ground = grounds.get(key); if (!ground) { ground = makeGround(theme, haze, N, skin); if (grounds.size > 2) grounds.clear(); grounds.set(key, ground); } groundKey = key; }
   g.fillStyle = haze; g.fillRect(0, 0, V.W, V.H); edgeTint(haze);
   const cz = V.cam.z, [x, y] = tileScreen(-M, -M), z = cz / GS;
   g.imageSmoothingEnabled = true;
@@ -344,12 +348,12 @@ export function footprint(x, y, s, fill, stroke) {
 // opts.extra(b, sx, sy, z) runs after everything, for labels and bars on top.
 const FLAT = new Set(['lawn', 'bush', 'stump', 'rock', 'tree']);
 const SMUDGE = { rock: 1.15, tree: 1 };
-const FENCE = new Uint8Array(32 * 32), POOL = [], ITEMS = [], byD = (p, q) => p.d - q.d;
+const FENCE = new Uint8Array(40 * 40), POOL = [], ITEMS = [], byD = (p, q) => p.d - q.d;
 export function drawScene(list, units = [], drawUnit = null, opts = {}) {
   const g = V.g, z = V.cam.z;
   // fences look at their neighbours through a tile bitmap instead of a string Set (no garbage per frame)
-  const fences = FENCE.fill(0);
-  for (const b of list) if (b.t === 'fence' && !b.dead && b.x >= 0 && b.y >= 0 && b.x < 32 && b.y < 32) fences[b.y * 32 + b.x] = 1;
+  const stride = Math.min(40, V.boardSize || GRID), skin = kingdomId(V.kingdom), fences = FENCE.fill(0);
+  for (const b of list) if (b.t === 'fence' && !b.dead && b.x >= 0 && b.y >= 0 && b.x < stride && b.y < stride) fences[b.y * stride + b.x] = 1;
   for (const b of list) {
     const [sx, sy] = tileScreen(b.x, b.y);
     b.sx = sx; b.sy = sy;
@@ -361,7 +365,7 @@ export function drawScene(list, units = [], drawUnit = null, opts = {}) {
   g.globalAlpha = .62;
   for (const b of list) {
     if (b.dead || b.ghost || b.t === 'fence' || FLAT.has(b.t) || b.sx < -500 || b.sy < -300 || b.sx > V.W + 400 || b.sy > V.H + 260) continue;
-    const sp = b.fresh ? buildingSprite('site', b.s) : buildingSprite(b.t, b.lv), c = castOf(sp, b.s), q = z / c.k;
+    const sp = b.fresh ? buildingSprite('site', b.s) : buildingSprite(b.t, b.lv, skin), c = castOf(sp, b.s), q = z / c.k;
     g.drawImage(c, b.sx - c.dx * z, b.sy - c.dy * z, c.width * q, c.height * q);
   }
   g.globalAlpha = 1;
@@ -378,9 +382,9 @@ export function drawScene(list, units = [], drawUnit = null, opts = {}) {
     const b = it.b, sx = b.sx, sy = b.sy;
     if (sx < -400 || sy < -300 || sx > V.W + 400 || sy > V.H + 260) continue;
     if (b.ghost) g.globalAlpha = .8;
-    if (b.t === 'fence') drawFence(g, b, fences, z);
+    if (b.t === 'fence') drawFence(g, b, fences, z, skin, stride);
     else {
-      const gn = !b.fresh && V.gildLook ? V.gildLook(b.t) : 0, sp = b.fresh ? buildingSprite('site', b.s) : gn ? gildSprite(b.t, b.lv, gn) : buildingSprite(b.t, b.lv);
+      const gn = !b.fresh && V.gildLook ? V.gildLook(b.t) : 0, sp = b.fresh ? buildingSprite('site', b.s) : gn ? gildSprite(b.t, b.lv, gn, skin) : buildingSprite(b.t, b.lv, skin);
       let k = 1, bob = 0;
       if (b.flash > 0) { k = 1 + b.flash * .35; }
       if (b.pop > 0) { k *= 1 + Math.sin(b.pop * 12) * b.pop * .25; }
@@ -388,7 +392,7 @@ export function drawScene(list, units = [], drawUnit = null, opts = {}) {
       const w = sp.w * z * k, h = sp.h * z * k, x = sx - sp.ax * z * k, y = sy - sp.ay * z * k + (k - 1) * sp.ay * z * .9 + bob;
       g.drawImage(sp, x, y, w, h);
       if (b.flash > 0) { g.globalAlpha = Math.min(.6, b.flash * 6); g.globalCompositeOperation = 'lighter'; g.drawImage(sp, x, y, w, h); g.globalCompositeOperation = 'source-over'; g.globalAlpha = b.ghost ? .8 : 1; }
-      if (!b.fresh) drawLive(g, b, sx, sy + bob, z, V.t);
+      if (!b.fresh) drawLive(g, b, sx, sy + bob, z, V.t, skin);
       if (gn) for (let i = 0; i < gn; i++) { const p = V.t * .7 + i * 1.7 + b.x * .3, a = Math.sin(p * 2.3); if (a > .2) star(g, x + w * (.2 + .6 * ((i * .37 + b.y * .11) % 1)), y + h * (.25 + .4 * ((i * .53 + b.x * .07) % 1)), (2 + 2.5 * a) * z, '#fff6c0'); }
     }
     g.globalAlpha = 1;
@@ -410,7 +414,7 @@ export function pickAll(list, px, py) {
       const cx = b.x + s / 2, cy = b.y + s / 2; out.push([b, -10 + Math.hypot(tx - cx, ty - cy) / s]); continue;
     }
     const [sx, sy] = tileScreen(b.x, b.y);
-    const ay = b.t === 'fence' ? 26 : buildingSprite(b.fresh ? 'site' : b.t, b.fresh ? s : b.lv).ay;
+    const ay = b.t === 'fence' ? 26 : buildingSprite(b.fresh ? 'site' : b.t, b.fresh ? s : b.lv, V.kingdom).ay;
     const half = Math.max(22, s * HW * z * .9), topY = sy - (ay - 6) * z, botY = sy + s * HH * 2 * z;
     if (Math.abs(px - sx) > half || py < topY || py > botY) continue;
     const cy = sy + s * HH * z;

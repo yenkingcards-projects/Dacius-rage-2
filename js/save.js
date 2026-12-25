@@ -10,6 +10,7 @@ import { restoreGardens, terrainMarch, terrainGuard } from './gardens.js';
 import { ROLES, ROLE_NEED, roleEffects, networkResearch, addRoleIncome } from './voidposts.js';
 
 import { demoMode, demoSaveKey, fillDemo } from './voiddemo.js';
+import { kingdomId } from './kingdoms.js';
 const DEMO = demoMode(), KEY = demoSaveKey(DEMO);
 let nextId = 1;
 const yardClaims = new Map();
@@ -49,7 +50,7 @@ function fresh() {
     world: { seed: (Math.random() * 1e9) >>> 0, owned: { '0,0': now } },
     nextRaid: now + 4 * 60e3, nextRetake: now + 10 * 60e3, log: [],
     stats: { raids: 0, wins: 0, stars: 0, ducks: 0, defends: 0, cleared: 0, parties: 0, lairs: 0 }, levels: {}, research: null, layouts: [null, null, null],
-    story: { ch: 0, seen: {} }, npc: null, name: '', friends: [], clan: null, daily: { n: 0, last: '', shield: 1, best: 0 }, builders: BUILDERS, trophies: {}, cos: { flag: 'red' }, haptics: true,
+    story: { ch: 0, seen: {} }, npc: null, name: '', friends: [], clan: null, daily: { n: 0, last: '', shield: 1, best: 0 }, builders: BUILDERS, trophies: {}, cos: { flag: 'red', kingdom: 'classic' }, haptics: true,
     heroes: ['dacius'], champ: null, hlv: {}, garrison: {}, marches: [], posts: {}, barr: {}, forts: {}, tdWins: {}, tdTeam: [], tdPlan: {}, tdAuto: false, tdTip: 0, plans: [{ sq: [] }, { sq: [] }, { sq: [] }], planOn: -1, buyN: 1, speed: 1, skirm: 1, intro: false, relics: {}, relicOn: [], relicNew: {}, hunts: {}, hgear: {}, hcoin: {}, huntN: 0, arch: { cart: 1, range: 1, next: 0, best: 0 }, hol: {}, tut: 0, decoDone: 1, sound: true, last: now,
     // pb: possum buildings you took. hole: when the black hole opened (0: not yet). maps: the map you are not on.
     campaign: null, postRoles: {}, pb: {}, hole: 0, mapOn: 'home', maps: {}, voidChamp: null, parked: null, lvWins: {}, spill: {}, rally: null, spillAt: 0, eatAt: 0, mix: {},
@@ -111,6 +112,8 @@ function load() {
         for (const key in parked.income) parked.income[key] *= 2; s.parked = parked;
       }
       const f = fresh(); for (const k in f) if (s[k] === undefined) s[k] = f[k];
+      if (!s.cos || typeof s.cos !== 'object') s.cos = { flag: 'red' };
+      s.cos.kingdom = kingdomId(s.cos.kingdom);
       nextId = s.nextId || 1000;
       if (old) s.tut = (s.stats.raids > 0 || s.intro) ? 99 : 0;
       if (!s.decoDone) { addDeco(s.yard, s.world.seed, 12); s.decoDone = 1; }
