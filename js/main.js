@@ -23,6 +23,7 @@ import { syncHoliday } from './merchant.js';
 import { HOL } from './art.js';
 import { demoMode, demoDefenseTile } from './voiddemo.js';
 import { questMenu } from './quests.js';
+import { storyMenu } from './story.js';
 
 const scenes = { yard, map: sprawl, raid, td: siege, tac: showdown, bow };
 let cur = null, curName = '';
@@ -70,6 +71,7 @@ function boot() {
     if (demo === 'td' && S.mapOn === 'void') { const k = demoDefenseTile(S); if (k) return go('td', {k}); }
     if (demo === 'echo' && start === 'echo') return questMenu('echo', go);
     if (demo && start === 'map') return go('map');
+    if (demo && start === 'story') { S.story.seen[S.story.ch] = 1; return storyMenu(); }
     if (S.tut === 0) return intro();
     if (before.away < 10 * 60e3) for (const n of notes) toast(n);
     welcomeBack(before, notes, () => { if (dailyDue() && curName === 'yard' && !sheetOpen()) onBar('ducks'); });
