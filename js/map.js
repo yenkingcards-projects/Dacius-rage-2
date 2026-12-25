@@ -271,8 +271,8 @@ function rivalIcon(g, i, x, y, s) {
 }
 // A rival fort that has been built up wears a small stone wall, one block per level it gained.
 function fortMarks(g, u, x, y, s, col) {
-  const k = s / 22, w = 4.2 * k, h = 3.2 * k, x0 = x - (u * w + (u - 1) * k) / 2, y0 = y + 5 * k;
-  for (let i = 0; i < u; i++) { const bx = x0 + i * (w + k); g.fillStyle = '#1a1410'; g.fillRect(bx - k * .6, y0 - k * .6, w + k * 1.2, h + k * 1.2); g.fillStyle = '#c8c0b0'; g.fillRect(bx, y0, w, h); g.fillStyle = col; g.fillRect(bx, y0, w, h * .35); }
+  const k = s / 22, w = 4.6 * k, h = 3.4 * k, bx = x + 10 * k; // stacked beside the fort, clear of the level number
+  for (let i = 0; i < u; i++) { const y0 = y + 2 * k - i * (h + k); g.fillStyle = '#1a1410'; g.fillRect(bx - k * .6, y0 - k * .6, w + k * 1.2, h + k * 1.2); g.fillStyle = '#c8c0b0'; g.fillRect(bx, y0, w, h); g.fillStyle = col; g.fillRect(bx, y0, w, h * .35); }
 }
 function rubble(g, x, y, s) {
   const k = s / 22; g.fillStyle = 'rgba(30,20,10,.55)';

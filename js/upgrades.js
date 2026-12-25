@@ -1,7 +1,7 @@
 // The upgrade manager: everything you could build or upgrade right now, best pick first, one tap each.
 import { extraBuild } from './gild.js';
 import { B, U, UNIT_ORDER, UNIT_MAX, SHOP_TABS, RES, POST_PAY, cost, buildTime, researchCost, skipCost, unitMul } from './data.js';
-import { S, persist, hallLv, lvOf, countOf, limitOf, capOf, busy, builders, afford, startUpgrade, rush, rushCost, isDeco, getWorld, unitLv, unitCap, startResearch, researchSecs, fx, canSkip, skipPost, postLv, HOME, hallCap, upgradeLock, upJump, researchJump, postJump } from './save.js';
+import { addTickHook, S, persist, hallLv, lvOf, countOf, limitOf, capOf, busy, builders, afford, startUpgrade, rush, rushCost, isDeco, getWorld, unitLv, unitCap, startResearch, researchSecs, fx, canSkip, skipPost, postLv, HOME, hallCap, upgradeLock, upJump, researchJump, postJump } from './save.js';
 import { openSheet, closeSheet, toast, costHtml, time, jumpLine, steady } from './ui.js';
 import { nameOf } from './outposts.js';
 import { icon, buildingCard, unitCard, iconCanvas } from './art.js';
@@ -62,6 +62,42 @@ function items() {
 }
 export const upgradesReady = () => items().filter(o => o.can).length;
 
+// The Manager Station, bought once in the Duck shop: every hour it starts the best Yard upgrade it can afford with a
+// free builder. It leaves the Rage Hall to you (the Hall sets how hard duck raids hit), never spends more than half of
+// what you hold of anything, and can be paused. Time away counts for up to 3 upgrades.
+export const MGR_COST = 300, MGR_GAP = 3600e3, MGR_CATCH = 3;
+export function mgrPick() {
+  if (busy() >= builders()) return null;
+  let best = null, bs = -1e9;
+  for (const e of S.yard) {
+    if (isDeco(e) || e.up || e.fresh || e.t === 'hall' || e.lv >= B[e.t].max || upgradeLock(e)) continue;
+    const c = cost(e.t, e.lv + 1); if (!afford(c) || Object.entries(c).some(([k, v]) => v > (S.res[k] || 0) / 2)) continue;
+    const sc = advice(e)[0] - e.lv * .01; if (sc > bs) { bs = sc; best = e; }
+  }
+  return best;
+}
+export function mgrTick(now = Date.now()) {
+  const m = S.mgr; if (!m || m.off) return [];
+  let n = 0;
+  while (now >= m.next && n < MGR_CATCH) {
+    const e = mgrPick(), to = e && e.lv + 1;
+    if (!e || !startUpgrade(e)) { m.next = now + 10 * 60e3; break; } // nothing it may do yet: look again in 10 minutes
+    n++; m.log.unshift({ t: e.t, to, at: now }); m.log.length = Math.min(m.log.length, 12); m.next += MGR_GAP;
+  }
+  if (now >= m.next) m.next = now + MGR_GAP;
+  if (!n) return [];
+  return [n > 1 ? `Your manager started ${n} upgrades.` : `Your manager started the ${B[m.log[0].t].name} on its way to level ${m.log[0].to}.`];
+}
+addTickHook(mgrTick);
+export const hireMgr = () => { S.mgr = { next: Date.now(), log: [] }; };
+const ago = ms => ms < 60e3 ? 'just now' : time(ms / 1000) + ' ago';
+function mgrCard() {
+  const m = S.mgr; if (!m) return '';
+  const next = m.off ? 'Paused' : `Next pick in ${time(Math.max(0, m.next - Date.now()) / 1000)}`;
+  const log = m.log.slice(0, 3).map(l => `${B[l.t].name} to ${l.to}, ${ago(Date.now() - l.at)}`).join('<br>');
+  return `<div class="ucard"><span class="sico">${icon('crew', 30)}</span><div><b>Manager Station</b> <small>${next}</small><br><small>${log || 'Starts the best Yard upgrade you can afford once an hour. Skips the Rage Hall and never spends more than half of anything.'}</small></div><div class="r"><button class="mini" data-a="p:mgr">${m.off ? 'Resume' : 'Pause'}</button></div></div><p></p>`;
+}
+
 export function upgradesMenu(o = hooks) {
   hooks = o;
   const all = items(), list = steady('upgrades' + tab, all.filter(i => i.g === tab), i => i.key), best = list.find(i => i.can), nb = builders() - busy();
@@ -72,12 +108,13 @@ export function upgradesMenu(o = hooks) {
     <div class="r"><button class="mini ${i.can ? 'main' : 'off'}" data-a="p:${i.act}">${i.lv === 'New' ? 'Build' : i.g === 'posts' ? 'Skip' : 'Upgrade'}</button>${i.lock ? '' : jumpBtn(i)}</div></div>`;
   const empty = tab === 'posts' ? 'Win an outpost level on 4 outposts in Hold the Line, and you can pay to skip it everywhere else.' : 'Everything here is as good as it gets for now.';
   openSheet('Upgrades', `<div class="tabs">${Object.entries(TABS).map(([k, n]) => `<button data-a="p:tab:${k}" class="${tab === k ? 'on' : ''}">${n}${ready(k) ? ` <small>${ready(k)}</small>` : ''}</button>`).join('')}</div>
-    ${tab === 'yard' ? `<p class="sub">${nb} of ${builders()} builders free${nb ? '' : '. Finish one to start another'}</p>${now ? `<div class="list">${now}</div><p></p>` : ''}` : ''}<div class="list">${list.map(row).join('') || `<p class="c">${empty}</p>`}</div>`, [], { wide: true, key: 'upgrades' + tab, pick, hub: 'shop:ups' });
+    ${tab === 'yard' ? `${mgrCard()}<p class="sub">${nb} of ${builders()} builders free${nb ? '' : '. Finish one to start another'}</p>${now ? `<div class="list">${now}</div><p></p>` : ''}` : ''}<div class="list">${list.map(row).join('') || `<p class="c">${empty}</p>`}</div>`, [], { wide: true, key: 'upgrades' + tab, pick, hub: 'shop:ups' });
 }
 function pick(v) {
   const i = v.indexOf(':'), a = v.slice(0, i), b = v.slice(i + 1), e = S.yard.find(e => e.id === +b), again = () => { persist(); upgradesMenu(); if (hooks.after) hooks.after(); };
   const poor = c => toast(fits(c) ? 'Not enough resources yet.' : 'Your storage is too small for that. Upgrade a Storage Shed.');
   if (a === 'tab') { tab = b; return upgradesMenu(); }
+  if (v === 'mgr') { if (S.mgr) { S.mgr.off = !S.mgr.off; if (!S.mgr.off) S.mgr.next = Math.min(S.mgr.next, Date.now()); for (const n of mgrTick()) toast(n); } return again(); }
   if (a === 'fin') { if (!e || !e.up) return upgradesMenu(); if (!rush(e)) return toast('Not enough Golden Ducks.'); sfx('build'); return again(); }
   if (a === 'up') {
     if (!e) return; const to = e.lv + 1, c = cost(e.t, to);

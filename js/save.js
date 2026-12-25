@@ -61,6 +61,7 @@ function fresh() {
     gardens: {}, // Garden Seals and rewards stay with the Yard across both maps
     lore: { got: {}, seen: {} }, // Grimoire pages found and read (grimoire.js)
     voidTier: PRE_VOID_MAX, // permanent highest Rage Hall tier unlocked by Void progress
+    mgr: null, // upgrades.js: the Manager Station. { next: when it picks again, off: paused, log: [{ t, to, at }] }
     glim: null, // gild.js: a late unlock. { at: paid, seen: scene watched, n: Glimmer, b/u: gild stars by building and crew type }
   };
 }

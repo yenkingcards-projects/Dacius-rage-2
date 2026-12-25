@@ -11,6 +11,7 @@ import { SUITS } from './holidays.js';
 import { wearSuit } from './merchant.js';
 import { awaySummary, reportsMenu } from './reports.js';
 import { jobsHtml, tapJob, tapWeek } from './rank.js';
+import { MGR_COST, hireMgr, mgrTick } from './upgrades.js';
 
 const storyClaim = () => S.tut >= 99 && !!chapter() && chapter().done();
 
@@ -154,6 +155,7 @@ function shopItems() {
   items.push(nb < 4
     ? { id: 'hut', name: `Builder Hut #${nb + 1}`, desc: 'One more builder, for good. Build or upgrade one more thing at a time.', cost: HUT[nb] }
     : { id: 'hut', name: 'Builder Huts', desc: 'You have all 4 builders. Nice.', cost: 0, off: 'Max' });
+  items.push({ id: 'mgr', ico: 'crew', name: 'Manager Station', desc: S.mgr ? 'Yours. Find it at the top of Upgrades, where you can pause it.' : 'Every hour it starts the best Yard upgrade you can afford with a free builder. Skips the Rage Hall and never spends more than half of anything. Pause it any time in Upgrades.', cost: S.mgr ? 0 : MGR_COST, off: S.mgr ? 'Hired' : '' });
   for (const k of RES_KEYS) { const add = Math.round(cap * .4); items.push({ id: 'crate:' + k, ico: k, name: `${RES[k].name} crate`, desc: `+${fmt(add)} ${RES[k].name} (40% of your storage).`, cost: 12, off: S.res[k] >= cap ? 'Full' : '' }); }
   items.push({ id: 'train', ico: 'crew', name: 'Finish training now', desc: S.queue.length ? `${S.queue.length} crew in training, ${time(trainLeft())} left.` : 'Nobody is training right now.', cost: S.queue.length ? trainCost() : 0, off: S.queue.length ? '' : 'Empty' });
   const shielded = S.nextRaid - Date.now() > 90 * 60e3;
@@ -191,6 +193,7 @@ function buy(id, btn) {
       if (S.gold < it.cost) return;
       S.gold -= it.cost;
       if (id === 'hut') S.builders = builders() + 1;
+      else if (id === 'mgr') { hireMgr(); persist(); for (const n of mgrTick()) toast(n); }
       else if (id.startsWith('crate:')) gain({ [id.split(':')[1]]: Math.round(capOf() * .4) });
       else if (id === 'train') { const now = Date.now(); for (const q of S.queue) q.end = now; }
       else if (id === 'shield') S.nextRaid = Math.max(S.nextRaid, Date.now() + 2 * 3600e3);
