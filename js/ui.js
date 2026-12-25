@@ -1,12 +1,22 @@
 // DOM helpers: HUD, sheets (pop-up panels), toasts, floating text, flying loot, banners.
 import { RES_KEYS } from './data.js';
 import { icon } from './art.js';
-import { S } from './save.js';
+import { S, capOf } from './save.js';
 
 export const $ = s => document.querySelector(s);
 export const fmt = n => { n = Math.floor(n); return n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e5 ? Math.floor(n / 1e3) + 'k' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : String(n); };
 export const time = s => { s = Math.max(0, Math.ceil(s)); return s >= 3600 ? Math.floor(s / 3600) + 'h ' + Math.floor(s % 3600 / 60) + 'm' : s >= 60 ? Math.floor(s / 60) + 'm ' + (s % 60) + 's' : s + 's'; };
 
+// The line under a "To level 10" button: what the whole jump costs and how long it takes. Before you can pay for all
+// of it, it says how far you can go now and what level 10 costs in all. why: what stops it below level 10.
+export function jumpLine(p, why = '') {
+  if (!p) return '';
+  const tt = s => s > 0 ? ` ${icon('clock', 12)} ${time(s)}` : '';
+  const head = p.ok ? `<b>To level ${p.to}</b> ${costHtml(p.c)}${tt(p.t)}` : `<b>To level ${p.top}</b> ${costHtml(p.all)}${tt(p.allT)}`;
+  const big = Object.values(p.all).some(v => v > capOf());
+  const more = big && (!p.ok || p.to < p.top) ? 'That is more than your storage holds, so it takes a few steps.' : p.ok && p.to < p.top ? `Level ${p.top} needs ${costHtml(p.all)} in all.` : !p.ok ? 'Save up to jump straight there.' : '';
+  return `<div class="jump"><small>${head}</small>${more || (p.top < 10 && why) ? `<br><small class="sub">${[more, p.top < 10 ? why : ''].filter(Boolean).join(' ')}</small>` : ''}</div>`;
+}
 export function costHtml(c, have = S.res) {
   return Object.entries(c).map(([k, v]) => `<span class="cost ${(have[k] || 0) < v ? 'short' : ''}">${icon(k)} ${fmt(v)}</span>`).join(' ') || '<span class="cost">free</span>';
 }
@@ -91,6 +101,14 @@ export function closeSheet() {
   const f = onClose; onClose = null; if (f) f();
 }
 export const sheetOpen = () => !$('#sheet').classList.contains('hidden');
+// Keep a list's rows where they were while its sheet stays open, so a tap never reshuffles what is under your
+// finger. A fresh open sorts again; rows that are new since go at the end.
+const orders = new Map();
+export function steady(k, list, id) {
+  const was = sheetOpen() && $('#sheet').dataset.k === k && orders.get(k);
+  if (was) { const pos = new Map(was.map((x, i) => [x, i])), at = (r, i) => pos.has(id(r)) ? pos.get(id(r)) : 1e6 + i; list = list.map((r, i) => [r, at(r, i)]).sort((a, b) => a[1] - b[1]).map(x => x[0]); }
+  orders.set(k, list.map(id)); return list;
+}
 export function initSheet(onAny) {
   let held = false, timer = 0;
   $('#sheet').addEventListener('contextmenu', e => e.preventDefault());

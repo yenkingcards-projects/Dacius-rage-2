@@ -54,8 +54,8 @@ function hole(x, y, R, t) {
 }
 function words(txt, y, size, a = 1, color = '#fff') {
   if (a <= 0) return;
-  g.globalAlpha = a; g.font = `900 ${size}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.lineWidth = Math.max(3, size / 6); g.strokeStyle = '#20140c'; g.strokeText(txt, W / 2, y); g.fillStyle = color; g.fillText(txt, W / 2, y); g.globalAlpha = 1;
+  g.globalAlpha = a; g.font = `700 ${size}px system-ui, -apple-system, 'Segoe UI', sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = Math.max(2, size / 9); g.lineJoin = 'round'; g.strokeStyle = 'rgba(20,12,6,.7)'; g.strokeText(txt, W / 2, y); g.fillStyle = color; g.fillText(txt, W / 2, y); g.globalAlpha = 1;
 }
 function face(src, x, y, s, a = 1, ring = '#ffd04a') {
   const i = pic(src); if (!i.complete || a <= 0) return;

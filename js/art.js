@@ -3,6 +3,8 @@
 // Moving parts (turret heads, saws, smoke, flags) are drawn live every frame.
 import { B, HEROES, DUCKS } from './data.js';
 import { lightSprite } from './light.js';
+// view.js hands over its word painter here, so world words go above the lighting without a loop between files.
+let say = null; export const onSay = f => { say = f; };
 // The Rage Hall's flag colour (a Golden Duck shop cosmetic).
 export const HALL_FLAG = { c: '#e8402a' };
 // Holiday looks, filled in by holidayart.js. suit: what champions wear (null = their own clothes). on: an event is running.
@@ -613,7 +615,7 @@ export function drawLive(g, b, sx, sy, z, t) {
   if (b.stun > 0 || b.off > 0) {
     const [x, y] = L(s / 2, s / 2, (HEAD_H[b.t] || 30) + 16);
     if (b.stun > 0) for (let i = 0; i < 3; i++) { const q = t * 5 + i * 2.1; star(g, x + Math.cos(q) * 10 * z, y + Math.sin(q) * 4 * z, 3.5 * z, '#ffe08a'); }
-    else { g.font = `900 ${12 * z}px system-ui`; g.textAlign = 'center'; g.fillStyle = '#9adfff'; g.fillText('zzz', x, y + Math.sin(t * 3) * 2 * z); }
+    else if (say) say(g, 'zzz', x, y + Math.sin(t * 3) * 2 * z, 12 * z, '#9adfff');
   }
 }
 function note(g, x, y, z, c) { stick(g, x + 2.6 * z, y, x + 2.6 * z, y - 9 * z, 1.6 * z, INK); ell(g, x, y, 3.2 * z, 2.4 * z, c, INK, z, -.4); stick(g, x + 2.6 * z, y - 9 * z, x + 6 * z, y - 6.5 * z, 1.8 * z, INK); }

@@ -295,13 +295,32 @@ export function gainReward(c) {
   return got;
 }
 
-export function startUpgrade(e) {
-  const to = e.lv + 1, c = cost(e.t, to);
-  if (upgradeLock(e) || e.up || busy() >= builders() || !afford(c)) return false;
-  pay(c);
-  const t = Math.round(buildTime(e.t, to) * (1 - fx().build));
+// ---- jump to level 10: every level on the way at once, for the total price and the total time ----
+// step(n) gives level n's { c, t }, or a reason it is locked. The plan stops at the first locked level,
+// and the part you can pay for now is 'to'. No plan below two levels: one level is the normal button.
+export const JUMP_TO = 10;
+export function jumpPlan(lv, max, step) {
+  const goal = Math.min(JUMP_TO, max); if (goal < lv + 2) return null;
+  let c = {}, t = 0, to = lv, top = lv, all = {}, allT = 0, lock = '';
+  for (let n = lv + 1; n <= goal; n++) {
+    const s = step(n); if (typeof s === 'string') { lock = s; break; }
+    for (const k in s.c) all[k] = (all[k] || 0) + s.c[k]; allT += s.t || 0; top = n;
+    if (to === n - 1 && afford(all)) { c = { ...all }; t = allT; to = n; }
+  }
+  if (top < lv + 2) return null;
+  // top: as high as the rules allow now (its total is all). to: as high as you can pay for now.
+  return { from: lv, top, all, allT, to, c, t, ok: to >= lv + 2, lock };
+}
+const buildSecs = (t, n) => Math.round(buildTime(t, n) * (1 - fx().build));
+export const upJump = e => e && !e.up && !e.fresh && B[e.t] && !(B[e.t].kind === 'deco') ? jumpPlan(e.lv, B[e.t].max, n => {
+  const lock = upgradeLock({ t: e.t, lv: n - 1 }); return lock || { c: cost(e.t, n), t: buildSecs(e.t, n) };
+}) : null;
+export function startUpgrade(e, upTo = e.lv + 1) {
+  let to = e.lv + 1, c = cost(e.t, to), t = buildSecs(e.t, to);
+  if (upTo > to) { const p = upJump(e); if (!p || !p.ok || p.to !== upTo) return false; to = p.to; c = p.c; t = p.t; }
+  if (upgradeLock(e) || e.up || (t > 0 && busy() >= builders()) || !afford(c)) return false;
+  pay(c); S.stats.ups = (S.stats.ups || 0) + (to - e.lv);
   if (t <= 0) e.lv = to; else e.up = { to, end: Date.now() + t * 1000, total: t };
-  S.stats.ups = (S.stats.ups || 0) + 1;
   return true;
 }
 
@@ -328,11 +347,12 @@ export const unitLv = u => S.levels[u] || 1;
 export const unitCap = () => Math.min(UNIT_MAX, Math.max(PRE_VOID_MAX, hallLv()), 1 + lvOf('garage'), hallCap());
 // The Data Center, a maxed Garage and relics all make research quicker.
 export const researchSecs = to => Math.max(1, Math.round(researchTime(to) * (1 - fx().research) * (1 - .04 * lvOf('data')) * (lvOf('garage') >= 10 ? .67 : 1) * (1 - postResearch())));
-export function startResearch(u) {
-  const to = unitLv(u) + 1, c = researchCost(u, to);
+export const researchJump = u => S.research || !lvOf('garage') ? null : jumpPlan(unitLv(u), UNIT_MAX, n => n > unitCap() ? 'cap' : { c: researchCost(u, n), t: researchSecs(n) });
+export function startResearch(u, upTo = unitLv(u) + 1) {
+  let to = unitLv(u) + 1, c = researchCost(u, to), t = researchSecs(to);
+  if (upTo > to) { const p = researchJump(u); if (!p || !p.ok || p.to !== upTo) return false; to = p.to; c = p.c; t = p.t; }
   if (S.research || !lvOf('garage') || to > unitCap() || !afford(c)) return false;
   pay(c);
-  const t = researchSecs(to);
   S.research = { u, to, end: Date.now() + t * 1000, total: t };
   return true;
 }
@@ -514,17 +534,23 @@ export function loseLand(k) {
 // ---- outpost levels: win them, or pay to skip ones you have already proven ----
 export const skipWins = L => S.tdWins[L] || 0;
 export const canSkip = k => skipWins(postLv(k) + 1) >= SKIP_NEED;
-export function skipPost(k) {
-  const L = postLv(k) + 1, c = skipCost(L);
+// Skipping several levels: each one on the way must be proven, and you pay for every one.
+export const postJump = k => !S.world.owned[k] || k === HOME ? null : jumpPlan(postLv(k), JUMP_TO, n => skipWins(n) >= SKIP_NEED ? { c: skipCost(n) } : 'unproven');
+export function skipPost(k, upTo = postLv(k) + 1) {
+  let L = postLv(k) + 1, c = skipCost(L);
+  if (upTo > L) { const p = postJump(k); if (!p || !p.ok || p.to !== upTo) return false; L = p.to; c = p.c; }
   if (!S.world.owned[k] || k === HOME || !canSkip(k) || !afford(c)) return false;
   pay(c); S.posts[k] = L; return true;
 }
 // ---- barracks on land you hold ----
-export function buildBarracks(k) {
-  const b = S.barr[k], to = barrLv(k) + 1;
-  if (!S.world.owned[k] || k === HOME || to > BARR.max || (b && b.up) || postLv(k) < BARR.need[to - 1] || !afford(BARR.cost(to))) return false;
-  pay(BARR.cost(to));
-  (S.barr[k] || (S.barr[k] = { lv: 0, q: [] })).up = { to, end: Date.now() + BARR.t[to - 1] * 1000, total: BARR.t[to - 1] };
+// Barracks top out at level 3, so their jump goes to the top level the outpost allows.
+export const barrJump = k => !S.world.owned[k] || k === HOME || (S.barr[k] && S.barr[k].up) ? null : jumpPlan(barrLv(k), BARR.max, n => postLv(k) < BARR.need[n - 1] ? 'post' : { c: BARR.cost(n), t: BARR.t[n - 1] });
+export function buildBarracks(k, upTo = barrLv(k) + 1) {
+  const b = S.barr[k]; let to = barrLv(k) + 1, c = to <= BARR.max ? BARR.cost(to) : {}, t = BARR.t[to - 1] || 0;
+  if (upTo > to) { const p = barrJump(k); if (!p || !p.ok || p.to !== upTo) return false; to = p.to; c = p.c; t = p.t; }
+  if (!S.world.owned[k] || k === HOME || to > BARR.max || (b && b.up) || postLv(k) < BARR.need[to - 1] || !afford(c)) return false;
+  pay(c);
+  (S.barr[k] || (S.barr[k] = { lv: 0, q: [] })).up = { to, end: Date.now() + t * 1000, total: t };
   return true;
 }
 

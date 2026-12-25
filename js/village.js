@@ -4,7 +4,7 @@
 import { FOLK } from './lore.js';
 import { B, U, UNIT_ORDER } from './data.js';
 import { S, gain, hallLv, yardSize } from './save.js';
-import { V, pondLight, tileScreen, label } from './view.js';
+import { V, pondLight, tileScreen, label, txt, FONT } from './view.js';
 import { glow } from './light.js';
 import { floatText } from './ui.js';
 import { icon, iconCanvas } from './art.js';
@@ -102,9 +102,9 @@ export function drawNight(g, list, z) {
     pondLight(n);
   }
   for (const f of folk) if (f.sayT > 0 && f.say) {
-    const [x0, y0] = tileScreen(f.x, f.y, 44), fs = 12; g.font = `700 ${fs}px system-ui, sans-serif`; const words = f.say.split(' '), lines = ['']; for (const w of words) { const t = lines[lines.length - 1] + (lines[lines.length - 1] ? ' ' : '') + w; if (g.measureText(t).width > 170) lines.push(w); else lines[lines.length - 1] = t; }
+    const [x0, y0] = tileScreen(f.x, f.y, 44), fs = 12; g.font = `700 ${fs}px ${FONT}`; const words = f.say.split(' '), lines = ['']; for (const w of words) { const t = lines[lines.length - 1] + (lines[lines.length - 1] ? ' ' : '') + w; if (g.measureText(t).width > 170) lines.push(w); else lines[lines.length - 1] = t; }
     const w = Math.max(...lines.map(l => g.measureText(l).width)) + 16, h = lines.length * 15 + 10, x = Math.max(w / 2 + 4, Math.min(V.W - w / 2 - 4, x0)), y = y0 - h;
     g.globalAlpha = Math.min(1, f.sayT * 2); g.fillStyle = '#20140c'; g.fillRect(x - w / 2 - 2, y - 2, w + 4, h + 4); g.fillStyle = '#fff8e6'; g.fillRect(x - w / 2, y, w, h); g.beginPath(); g.moveTo(x0 - 5, y + h); g.lineTo(x0 + 5, y + h); g.lineTo(x0, y + h + 7); g.fill();
-    g.fillStyle = '#3a2614'; g.textAlign = 'center'; g.textBaseline = 'middle'; lines.forEach((l, i) => g.fillText(l, x, y + 13 + i * 15)); g.globalAlpha = 1;
+    lines.forEach((l, i) => txt(l, x, y + 13 + i * 15, fs, '#3a2614')); g.globalAlpha = 1;
   }
 }

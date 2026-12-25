@@ -3,7 +3,7 @@
 // Game code keeps working in "world px" (tile * T); toScreen/toWorld do the projection.
 // The Sprawl map uses the same camera but flat (V.iso = false).
 import { GRID, B } from './data.js';
-import { buildingSprite, drawLive, drawFence, rubble, scaffold, HWI, HHI, HOL } from './art.js';
+import { buildingSprite, drawLive, drawFence, rubble, scaffold, HWI, HHI, HOL, onSay } from './art.js';
 import { once, rgb, mix, rgba, rnd, grain, treePic, farLand, castOf, seamOf, smudge, puff, cloudShade, lampOpen, caustics, glow, calm, noise } from './light.js';
 import Glass, { start as glassStart, show as glassShow, pace } from './glass.js';
 
@@ -11,8 +11,8 @@ export const T = 32;               // world px per tile (game logic units)
 export const HW = HWI, HH = HHI;   // half tile width / height on screen at zoom 1
 export const V = { cv: null, g: null, W: 0, H: 0, dpr: 1, cam: { x: 0, y: 0, z: 1 }, bounds: null, scene: null, t: 0, zmin: .3, zmax: 2, iso: true, boardSize: GRID, shake: 0, sx: 0, sy: 0 };
 
-export function initView(cv) {
-  V.cv = cv; V.g = cv.getContext('2d');
+export function initView(cv, ink) {
+  V.cv = cv; V.g = cv.getContext('2d'); if (ink && ink.getContext) { V.ink = ink; V.ig = ink.getContext('2d'); }
   // iPhone (Safari and home screen) reports a short innerHeight at launch and after rotating, which left
   // a band under the status bar. The canvas is sized by CSS to the whole screen, and we measure what it
   // actually covers, on every hint the browser gives plus a light poll.
@@ -23,6 +23,7 @@ export function initView(cv) {
     if (W === V.W && H === V.H && dpr === V.dpr) return;
     V.dpr = dpr; V.W = W; V.H = H;
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    if (V.ink) { V.ink.width = cv.width; V.ink.height = cv.height; }
     if (V.scene && V.scene.resize) V.scene.resize();
     clampCam();
   };
@@ -426,12 +427,27 @@ export function bar(x, y, w, h, p, c) {
 }
 export function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 
-// Text with a dark outline, for labels over the world.
-export function label(text, x, y, size = 13, col = '#fff', align = 'center') {
-  const g = V.g;
-  g.font = `800 ${size}px system-ui, -apple-system, 'Segoe UI', sans-serif`; g.textAlign = align; g.textBaseline = 'middle';
-  g.lineWidth = Math.max(2, size / 4); g.strokeStyle = 'rgba(20,12,6,.9)'; g.lineJoin = 'round'; g.strokeText(text, x, y);
+// ---- words over the world ----
+// Every word on the map, Yard and fights is drawn on its own clear layer above the lit sheet (glass.js), so the
+// light, grain and relief never touch it: the same plain font and weight as the rest of the game, no shadow.
+// Over busy ground it sits on a soft dark pill (o.pill) instead of an outline. Words in their own box need none.
+export const FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif";
+export function inkClear() { if (!V.ig) return; V.ig.setTransform(1, 0, 0, 1, 0, 0); V.ig.clearRect(0, 0, V.ink.width, V.ink.height); }
+export function txt(text, x, y, size = 13, col = '#fff', o = {}) {
+  const g = V.ig || V.g, a = V.g.globalAlpha, align = o.align || 'center'; text = String(text);
+  if (g !== V.g) { g.setTransform(V.g.getTransform()); g.globalAlpha = a; }
+  g.font = `700 ${size}px ${FONT}`; g.textAlign = align; g.textBaseline = 'middle';
+  if (o.pill) {
+    const w = g.measureText(text).width, h = Math.round(size * 1.5), px = Math.round(size * .5), bx = align === 'left' ? x - px : align === 'right' ? x - w - px : x - w / 2 - px;
+    g.fillStyle = o.pill === true ? 'rgba(20,14,10,.78)' : o.pill; rr(g, bx, y - h / 2, w + 2 * px, h, h / 2); g.fill();
+  }
   g.fillStyle = col; g.fillText(text, x, y);
+  if (g !== V.g) g.globalAlpha = 1;
 }
+// A label over the world: plain text on a dark pill.
+export function label(text, x, y, size = 13, col = '#fff', align = 'center') { txt(text, x, y, size, col, { align, pill: true }); }
 
 export { B };
+
+// art.js draws 'zzz' over sleepers: on the main canvas it goes on the ink sheet, elsewhere it is left out as before.
+onSay((g, ...a) => { if (g === V.g) txt(...a); });

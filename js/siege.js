@@ -6,7 +6,7 @@ import { Siege, DT, TOWERS, TOWER_ORDER, MAXT, TEAM, HONK_R, HONK_T, isBossLevel
 import { BOONS, PATHS, POSTS, SPOTS } from './boons.js';
 import { champXp } from './champs.js';
 import { rnd, grain, glow, air } from './light.js';
-import { V, T, drawGround, drawScene, fitYard, tileScreen, tileFill, footprint, shake, label, HW, HH } from './view.js';
+import { V, T, drawGround, drawScene, fitYard, tileScreen, tileFill, footprint, shake, label, txt as ink, FONT, HW, HH } from './view.js';
 import { openSheet, closeSheet, toast, banner, showHud, floatText, flyTo, fmt, costHtml, $ } from './ui.js';
 import { icon, iconCanvas, drawUnit, heroCard, unitCard, duckCard, buildingCard, HOL } from './art.js';
 import { sfx } from './audio.js';
@@ -372,10 +372,9 @@ function draw() {
     const p=sg.pads[i], [x,y]=tileScreen(p.x+1,p.y+1,56);
     const posted=h.post===i, r=Math.max(8,13*z), c=posted?'#53df8a':'#ffd374';
     const txt=HEROES[h.hid].name.split(' ')[0], fs=Math.max(10,12*z);
-    g.save(); g.font='800 '+fs+'px system-ui'; const w=g.measureText(txt).width+2*r+8;
+    g.save(); g.font='700 '+fs+'px '+FONT; const w=g.measureText(txt).width+2*r+8;
     g.fillStyle='rgba(16,20,31,.94)'; g.strokeStyle=c; g.lineWidth=2; g.beginPath(); g.roundRect ? g.roundRect(x-w/2,y-r-3,w,2*r+6,6) : g.rect(x-w/2,y-r-3,w,2*r+6); g.fill();g.stroke();
-    g.fillStyle=c;g.textAlign='center';g.textBaseline='middle';g.fillText(posted?'✓':'→',x-w/2+r+2,y);
-    g.fillStyle='#fff';g.fillText(txt,x+r*.6,y);g.restore();
+    ink(posted?'✓':'→',x-w/2+r+2,y,fs,c); ink(txt,x+r*.6,y,fs,'#fff'); g.restore();
   }
   // your flag at the end of the road
   const [ex, ey] = tileScreen(...pts[pts.length - 1]), fy = ey - 62 * z;

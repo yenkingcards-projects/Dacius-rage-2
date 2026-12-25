@@ -1,13 +1,13 @@
 // The Sprawl: the hex world map. Tap a hex to see it; raid hexes next to your land.
 import { TILE, RES, WORLD_R, U, UNIT_ORDER, BARR, FORT, SKIP_NEED, POST_PAY, skipCost, HEROES, HERO_ORDER, PERKS, POSSUM_B, AUTO_NEED } from './data.js';
-import { S, getWorld, bonus, persist, armyRoom, armyPower, garrisonCap, marchingTo, sendMarch, postLv, barrLv, holdPower, HOME, armyAt, marchTime, roomLeft, afford, canSkip, skipWins, skipPost, buildBarracks, queueAt, fortsAt, fortSlots, inVoid, attacksOn, hasHero, perk, isRally, setRally, rallyAll, postEffect, specializePost } from './save.js';
+import { postJump, barrJump, JUMP_TO, S, getWorld, bonus, persist, armyRoom, armyPower, garrisonCap, marchingTo, sendMarch, postLv, barrLv, holdPower, HOME, armyAt, marchTime, roomLeft, afford, canSkip, skipWins, skipPost, buildBarracks, queueAt, fortsAt, fortSlots, inVoid, attacksOn, hasHero, perk, isRally, setRally, rallyAll, postEffect, specializePost } from './save.js';
 import { key, unkey, canRaid, visible, ownedNb, surround, hexDist, TERRAIN, NB, seenKeys } from './world.js';
 import { npc, RIVALS, flatUntil, where, patrols, possumAt, capitalOf, kingdomAura, KINGDOMS } from './npc.js';
 import { lootTotal } from './camp.js';
 import { campFor, liveTile, foePower, atkPower, marchable, marchOn, autoOK, autoWins, holeHex, enterVoid, leaveVoid, voidSize, riftOpen, RIFT_PROD, RIFT_GOLD, claimable, cleared, tileName, startCampaign, campaignActive, cancelCampaign, campaignRouteError, CAMPAIGN_MAX } from './conquer.js';
 export { campFor, liveTile };
-import { V, toScreen, edgeTint } from './view.js';
-import { openSheet, closeSheet, costHtml, toast, $, time, patchKids } from './ui.js';
+import { V, toScreen, edgeTint, txt } from './view.js';
+import { openSheet, closeSheet, costHtml, toast, $, time, patchKids, jumpLine } from './ui.js';
 import { icon, iconCanvas, unitCard, heroCard, HOL } from './art.js';
 import { drawHex, drawFog, drawDeep, drawMark } from './mapart.js';
 import { puff, air, glow, caustics, calm } from './light.js';
@@ -134,7 +134,7 @@ function badges(g, k, s) {
   if (s < 15 || k === '0,0') return;
   const [x, y] = toScreen(...center(...unkey(k))), p = armyPower(S.garrison[k]), pl = postLv(k), bl = barrLv(k) || (S.barr[k] ? 1 : 0);
   if (x < -s || y < -s || x > V.W + s || y > V.H + s) return;
-  if (p) { const w = s * .86, h = s * .36, by = y + s * .34; g.fillStyle = '#0e1a30'; g.fillRect(x - w / 2 - 2, by - 2, w + 4, h + 4); g.fillStyle = '#e8f4ff'; g.fillRect(x - w / 2, by, w, h); g.imageSmoothingEnabled = true; g.drawImage(iconCanvas('reinf'), x - w / 2 + 1, by - s * .06, h * 1.3, h * 1.3); g.fillStyle = '#12306a'; g.font = `900 ${h * .85}px system-ui, sans-serif`; g.fillText(p, x + h * .5, by + h * .54); }
+  if (p) { const w = s * .86, h = s * .36, by = y + s * .34; g.fillStyle = '#0e1a30'; g.fillRect(x - w / 2 - 2, by - 2, w + 4, h + 4); g.fillStyle = '#e8f4ff'; g.fillRect(x - w / 2, by, w, h); g.imageSmoothingEnabled = true; g.drawImage(iconCanvas('reinf'), x - w / 2 + 1, by - s * .06, h * 1.3, h * 1.3); txt(p, x + h * .5, by + h * .54, h * .85, '#12306a'); }
   if (bl && barrLv(k) && !queueAt(k).length && !S.barr[k].up && roomLeft(k) > 0) { g.fillStyle = `rgba(255,208,74,${.35 + .3 * Math.sin(V.t * 4)})`; g.beginPath(); g.arc(x + s * .54, y - s * .04, s * .3, 0, 7); g.fill(); }
   if (bl) { g.imageSmoothingEnabled = true; g.globalAlpha = barrLv(k) ? 1 : .5; g.drawImage(iconCanvas('barr'), x + s * .3, y - s * .28, s * .48, s * .48); g.globalAlpha = 1; }
   if (isRally(k)) { // a gold flag that waves, and a slow gold ring round the hex
@@ -145,9 +145,8 @@ function badges(g, k, s) {
   }
   const role = postEffect(k).role; if (role && s > 18) { g.imageSmoothingEnabled = true; g.drawImage(iconCanvas(ROLES[role].icon), x + s * .35, y + s * .05, s * .48, s * .48); }
   if (fortsAt(k).length) { g.imageSmoothingEnabled = true; g.drawImage(iconCanvas('shield'), x - s * .78, y - s * .3, s * .46, s * .46); }
-  if (pl > 5) { g.font = `900 ${s * .3}px system-ui, sans-serif`; g.fillStyle = '#0e1a30'; g.fillRect(x - s * .5, y - s * .84, s * .62, s * .32); g.fillStyle = '#ffd04a'; g.fillText('Lv' + pl, x - s * .19, y - s * .67); }
+  if (pl > 5) { g.fillStyle = '#0e1a30'; g.fillRect(x - s * .5, y - s * .84, s * .62, s * .32); txt('Lv' + pl, x - s * .19, y - s * .67, s * .28, '#ffd04a'); }
   else for (let i = 0; i < pl; i++) { g.fillStyle = '#0e1a30'; g.fillRect(x - s * .5 + i * s * .2 - 1, y - s * .72 - 1, s * .15 + 2, s * .15 + 2); g.fillStyle = '#ffd04a'; g.fillRect(x - s * .5 + i * s * .2, y - s * .72, s * .15, s * .15); }
-  g.font = `bold ${Math.max(9, 13 * V.cam.z)}px system-ui, sans-serif`;
 }
 function drawMarch(g, m, now, s, z) {
   const [x, y] = toScreen(...center(...where(m, now))), [tx, ty] = toScreen(...center(...unkey(m.to))), col = m.atk ? '#ff9a4a' : MINE_HI;
@@ -155,7 +154,7 @@ function drawMarch(g, m, now, s, z) {
   g.setLineDash([7 * z, 5 * z]); g.lineDashOffset = -V.t * 30 * z; g.strokeStyle = col; g.lineWidth = 3.5 * z; g.beginPath(); g.moveTo(x, y); g.lineTo(tx, ty); g.stroke(); g.setLineDash([]);
   g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(x, y + 4 * z, 16 * z, 6 * z, 0, 0, 7); g.fill();
   for (let i = 0; i < 3; i++) { const bx = x + (i - 1) * 9 * z, by = y - Math.abs(Math.sin(V.t * 9 + i * 2)) * 3 * z; g.fillStyle = '#1a1410'; g.fillRect(bx - 4 * z, by - 13 * z, 8 * z, 14 * z); g.fillStyle = '#eba57c'; g.fillRect(bx - 3 * z, by - 12 * z, 6 * z, 5 * z); g.fillStyle = m.atk ? '#e8602a' : MINE; g.fillRect(bx - 3 * z, by - 7 * z, 6 * z, 7 * z); }
-  if (s > 16) { g.font = `bold ${Math.max(10, 11 * z)}px system-ui, sans-serif`; g.fillStyle = '#fff'; g.fillText(time((m.eta - now) / 1000), x, y + 14 * z); }
+  if (s > 16) txt(time((m.eta - now) / 1000), x, y + 15 * z, Math.max(11, 12 * z), '#fff', { pill: true });
 }
 
 function draw() {
@@ -163,7 +162,7 @@ function draw() {
   const g = V.g, z = V.cam.z, W = getWorld(), owned = S.world.owned;
   edgeTint(inVoid() ? '#2a1848' : '#33507e');
   const s = HS * z;
-  g.font = `bold ${Math.max(9, 13 * z)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
   const SEEN = seenSet(W, owned), now = Date.now(), n = npc();
   if ((tipAt += 1) % 30 === 0) tipBar();
   const dark = inVoid(), snow = HOL.snow;
@@ -200,11 +199,11 @@ function draw() {
       const col = mine ? '#8fd0ff' : '#ffd04a';
       hexPath(g, x, y, s * .72); g.lineWidth = Math.max(2, s * .07); g.strokeStyle = col; g.stroke();
       g.drawImage(iconCanvas('shield'), x - s * .25, y - s * .94, s * .5, s * .5);
-      if (s > 24) { g.fillStyle = 'rgba(14,14,26,.85)'; g.fillRect(x - s * .75, y - s * 1.14, s * 1.5, s * .32); g.fillStyle = col; g.fillText(mine ? 'LIBERATED' : 'CAPITAL', x, y - s * .99); }
+      if (s > 24) { g.fillStyle = 'rgba(14,14,26,.85)'; g.fillRect(x - s * .75, y - s * 1.14, s * 1.5, s * .32); txt(mine ? 'Liberated' : 'Capital', x, y - s * .99, Math.max(9, Math.min(13 * z, s * .24)), col); }
     }
     const fl = !mine && n.flat[k] > now;
     if (fl) rubble(g, x, y, s);
-    if (s > 22 && t.type !== 'home' && k !== riftKey) { const L = liveTile(t).L; g.lineWidth = 3.4 * Math.max(.8, z); g.lineJoin = 'round'; g.strokeStyle = 'rgba(16,14,36,.85)'; g.strokeText(L, x, y + s * .55); g.fillStyle = fl ? '#9aff8a' : rv !== undefined ? '#ffb070' : '#fff'; g.fillText(L, x, y + s * .55); }
+    if (s > 22 && t.type !== 'home' && k !== riftKey) txt(liveTile(t).L, x, y + s * .55, Math.max(9, 13 * z), fl ? '#9aff8a' : rv !== undefined ? '#ffb070' : '#fff', { pill: 'rgba(16,14,36,.7)' });
   }
   // Draw the event horizon after the terrain and before troop/badge overlays.
   if (portal) drawRiftPortal(g, ...portal, s, V.t, dark, V.W, V.H, calm, Glass.gear);
@@ -215,7 +214,7 @@ function draw() {
     if (sr.k < 2) continue;
     const [x, y] = toScreen(...center(q, r)), w = s * .78, h = s * .32, by = y - s * .82;
     g.fillStyle = '#1a1410'; g.fillRect(x - w / 2 - 2, by - 2, w + 4, h + 4); g.fillStyle = sr.k >= 5 ? '#ff7a3a' : '#ffd04a'; g.fillRect(x - w / 2, by, w, h);
-    g.fillStyle = '#1a1410'; g.font = `900 ${h * .86}px system-ui, sans-serif`; g.fillText('x' + sr.mul, x, by + h * .54);
+    txt('x' + sr.mul, x, by + h * .54, h * .84, '#1a1410');
   }
   for (const k in owned) badges(g, k, s);
   if (dark) drawGardens(g, W, SEEN, s);
@@ -233,7 +232,7 @@ function draw() {
   if (path?.length) {
     g.save(); g.strokeStyle = '#8affce'; g.fillStyle = '#12352f'; g.lineWidth = Math.max(3, s * .1); g.setLineDash([s * .22, s * .12]); g.beginPath();
     path.forEach((k, i) => { const [x, y] = toScreen(...center(...unkey(k))); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); g.setLineDash([]);
-    path.forEach((k, i) => { const [x, y] = toScreen(...center(...unkey(k))); hexPath(g, x, y, s * .75); g.stroke(); g.fillStyle = '#12352f'; g.beginPath(); g.arc(x, y, Math.max(8, s * .22), 0, 7); g.fill(); g.font = `900 ${Math.max(10, s * .32)}px system-ui`; g.fillStyle = '#8affce'; g.fillText((routePlan ? i : i + S.campaign.done) + 1, x, y); }); g.restore();
+    path.forEach((k, i) => { const [x, y] = toScreen(...center(...unkey(k))); hexPath(g, x, y, s * .75); g.stroke(); g.fillStyle = '#12352f'; g.beginPath(); g.arc(x, y, Math.max(8, s * .22), 0, 7); g.fill(); txt((routePlan ? i : i + S.campaign.done) + 1, x, y, Math.max(10, s * .3), '#8affce'); }); g.restore();
   }
 
   // clouds drifting high over everything, with their shadows below, then evening light in the corners
@@ -303,7 +302,7 @@ function drawGroup(g, p, now, s, z, SEEN, cart) {
     g.fillStyle = '#1a1410'; g.fillRect(x - 1, y - 24 * z, 2.5 * z, 16 * z);
     g.fillStyle = col; g.fillRect(x + 1.5 * z, y - 24 * z + Math.sin(V.t * 7) * z, 10 * z, 6 * z);
   }
-  if (s > 18) { g.font = `bold ${Math.max(10, 11 * z)}px system-ui, sans-serif`; const lab = time((p.eta - now) / 1000); g.fillStyle = '#1a1410'; g.fillText(lab, x + 1, y + 14 * z + 1); g.fillStyle = onMe ? '#ffb070' : '#fff'; g.fillText(lab, x, y + 14 * z); g.font = `bold ${Math.max(9, 13 * z)}px system-ui, sans-serif`; }
+  if (s > 18) txt(time((p.eta - now) / 1000), x, y + 15 * z, Math.max(11, 12 * z), onMe ? '#ffb070' : '#fff', { pill: onMe ? 'rgba(90,16,8,.85)' : true });
 }
 
 
@@ -367,25 +366,35 @@ const faces = (g, s = 34) => UNIT_ORDER.filter(u => g[u]).map(u => `<span><img s
 function startSend(k) { closeSheet(); sendFrom = k; tipBar(); }
 
 // Land you hold: who guards it, its level, its barracks, and what you can do there.
+const landTab = {};
 function landSheet(t, name) {
   const k = key(t.q, t.r), nb = ownedNb(getWorld(), S.world.owned, t.q, t.r), g = S.garrison[k] || {}, used = armyRoom(g), pl = postLv(k), land = VOID_TERRAIN[t.voidTerrain] || TERRAIN[t.land] || TERRAIN.meadow, again = () => landSheet(t, name);
   const crew = faces(g), coming = armyRoom(marchingTo(k)), foe = npc().parties.filter(p => p.to === k), capital = capitalOf(k);
   const crownText = capital ? `<div class="ucard row2">${icon('shield', 40)}<div><b>${capital.name} liberated</b><br><small>${capital.reward} for good. The reward survives even if this land is lost.</small></div></div>` : '';
   const L = pl + 1, wins = skipWins(L), sc = skipCost(L), ok = canSkip(k);
-  const skip = `<div class="ucard row2">${icon('tower', 40)}<div><b>Outpost level ${pl}</b>${pl ? ` <small>+${Math.round(pl * POST_PAY * 100)}% income</small>` : ''}<br><small>${ok ? `You have won level ${L} on ${SKIP_NEED} outposts, so you can pay to skip it here.` : `Hold the Line to reach level ${L}. Win it on ${SKIP_NEED} outposts to unlock skipping (${Math.min(wins, SKIP_NEED)}/${SKIP_NEED}).`}</small>${ok ? `<br>${costHtml(sc)}` : ''}</div>${ok ? `<div class="r"><button class="mini ${afford(sc) ? 'main' : 'off'}" data-a="p:skip">Skip to ${L}</button></div>` : ''}</div>`;
-  const b = S.barr[k], bl = barrLv(k), bn = bl + 1, q = queueAt(k), bc = bl < BARR.max ? BARR.cost(bn) : null, low = bc && pl < BARR.need[bn - 1];
-  const barr = `<div class="ucard row2">${icon('barr', 40)}<div><b>${bl ? `Barracks level ${bl}` : 'Barracks'}</b><br><small>${b && b.up ? `${bl ? 'Upgrading' : 'Building'}: ${time((b.up.end - Date.now()) / 1000)} left` : q.length ? `${q.length} in training, done in ${time((q[q.length - 1].end - Date.now()) / 1000)}` : bl ? 'Train crew right here, no marching.' : `Train crew right here, with ${BARR.room} more room.`}${low && bl ? ` Level ${bn} needs outpost level ${BARR.need[bn - 1]}.` : ''}</small>${bc && !(b && b.up) && !low ? `<br>${costHtml(bc)}` : ''}</div>
-    <div class="r">${bl ? '<button class="mini main" data-a="p:train">Train</button>' : ''}${bc && !(b && b.up) && !low ? `${bl ? '<p></p>' : ''}<button class="mini ${afford(bc) ? bl ? '' : 'main' : 'off'}" data-a="p:barr">${bl ? 'Upgrade' : 'Build'}</button>` : ''}</div></div>`;
+  const pj = ok ? postJump(k) : null, pwhy = pj && pj.top < JUMP_TO ? `Level ${pj.top + 1} has to be won on ${SKIP_NEED} outposts before you can skip past it.` : '';
+  const skip = `<div class="ucard row2">${icon('tower', 40)}<div><b>Outpost level ${pl}</b>${pl ? ` <small>+${Math.round(pl * POST_PAY * 100)}% income</small>` : ''}<br><small>${ok ? `You have won level ${L} on ${SKIP_NEED} outposts, so you can pay to skip it here.` : `Hold the Line to reach level ${L}. Win it on ${SKIP_NEED} outposts to unlock skipping (${Math.min(wins, SKIP_NEED)}/${SKIP_NEED}).`}</small>${ok ? `<br>${costHtml(sc)}` : ''}${jumpLine(pj, pwhy)}</div>${ok ? `<div class="r"><button class="mini ${afford(sc) ? 'main' : 'off'}" data-a="p:skip">Skip to ${L}</button>${pj && pj.ok ? `<p></p><button class="mini gold" data-a="p:skipj">To ${pj.to}</button>` : ''}</div>` : ''}</div>`;
+  const b = S.barr[k], bl = barrLv(k), bn = bl + 1, q = queueAt(k), bc = bl < BARR.max ? BARR.cost(bn) : null, low = bc && pl < BARR.need[bn - 1], bj = barrJump(k);
+  const barr = `<div class="ucard row2">${icon('barr', 40)}<div><b>${bl ? `Barracks level ${bl}` : 'Barracks'}</b><br><small>${b && b.up ? `${bl ? 'Upgrading' : 'Building'}: ${time((b.up.end - Date.now()) / 1000)} left` : q.length ? `${q.length} in training, done in ${time((q[q.length - 1].end - Date.now()) / 1000)}` : bl ? 'Train crew right here, no marching.' : `Train crew right here, with ${BARR.room} more room.`}${low && bl ? ` Level ${bn} needs outpost level ${BARR.need[bn - 1]}.` : ''}</small>${bc && !(b && b.up) && !low ? `<br>${costHtml(bc)}` : ''}
+    ${jumpLine(bj, bj && bj.top < BARR.max ? `Level ${bj.top + 1} needs outpost level ${BARR.need[bj.top]}.` : '')}</div>
+    <div class="r">${bl ? '<button class="mini main" data-a="p:train">Train</button>' : ''}${bc && !(b && b.up) && !low ? `${bl ? '<p></p>' : ''}<button class="mini ${afford(bc) ? bl ? '' : 'main' : 'off'}" data-a="p:barr">${bl ? 'Upgrade' : 'Build'}</button>` : ''}${bj && bj.ok ? `<p></p><button class="mini gold" data-a="p:barrj">To ${bj.to}</button>` : ''}</div></div>`;
   const keep = npc().parties.map(p => p.to), free = sources(k).filter(f => !keep.includes(f)).reduce((n, f) => n + armyRoom(armyAt(f)), 0), rl = isRally(k);
   const rally = `<div class="ucard row2 ${rl ? 'rallyon' : ''}">${icon('flag', 40)}<div><b>Rally point</b> <small>${rl ? 'On' : 'Off'}</small><br><small>${rl ? 'No room limit here, so your army stays together in one place.' : 'Turn on to mass one big army here. It lifts the room limit, so nothing spreads out.'}</small>${free ? `<br><small>${free} crew free to move here.</small>` : ''}</div><div class="r"><button class="mini ${free ? 'main' : 'off'}" data-a="p:rallyall">Move all here</button><p></p><button class="mini" data-a="p:rally">${rl ? 'Turn off' : 'Turn on'}</button></div></div>`;
   const fs = fortsAt(k), slots = fortSlots(k);
   const fort = `<div class="ucard row2 ${slots ? '' : 'dim'}">${icon('shield', 40)}<div><b>Defenses</b>${slots ? ` <small>${fs.length}/${slots} turrets</small>` : ''}<br><small>${!slots ? `Reach outpost level ${FORT.need} to build turrets that stay here for good.` : fs.length ? 'They start every fight here and add to its strength.' : 'Build turrets that stay here for good. They start every fight for you.'}</small></div>${slots ? `<div class="r"><button class="mini ${fs.length < slots ? 'main' : ''}" data-a="p:fort">${fs.length ? 'Open' : 'Build'}</button></div>` : ''}</div>`;
   const e = postEffect(k), specialty = inVoid() && t.type !== 'lair' ? `<div class="ucard row2">${icon(e.role ? ROLES[e.role].icon : 'tower', 40)}<div><b>${e.role ? ROLES[e.role].name : 'Specialize outpost'}</b><br><small>${e.role ? `${ROLES[e.role].desc} · ${e.links} links` : pl < ROLE_NEED ? `Reach outpost level ${ROLE_NEED} to specialize.` : 'Choose a resource, research, defense or scouting specialty. Connect neighboring specialties for stronger effects.'}</small></div>${pl >= ROLE_NEED ? '<div class="r"><button class="mini main" data-a="p:specialty">Choose</button></div>' : ''}</div>` : '';
-  openSheet(`${name} <small>yours</small>`, `${crownText}<div class="stat"><span>Strength</span><b>${holdPower(k)}</b></div><div class="stat"><span>Garrison</span><b>${rl ? `${used} <small>no limit</small>` : `${used}/${garrisonCap(k)}`}</b></div>
-    ${crew ? `<div class="queue">${crew}</div>` : '<p class="sub">Nobody is guarding this land.</p>'}${coming ? '<p class="sub">Reinforcements on the way.</p>' : ''}
-    ${foe.length ? `<p class="hl">A war party of strength ${foe[0].power} arrives in ${time((foe[0].eta - Date.now()) / 1000)}!</p>` : ''}${rally}${skip}${specialty}${fort}${barr}${nb.strong ? '<p class="sub">A Stronghold next door helps keep it safe.</p>' : ''}${t.voidTerrain || t.land === 'hill' ? `<p class="sub"><b>${land.name}:</b> ${land.desc}</p>` : ''}${gardenTileInfo(t)}`,
+  // Two tabs, so troops and buildings never share one long list. The tab you picked stays for this land.
+  const tab = landTab[k] || 'troops', tabs = `<div class="tabs">${[['troops', 'Troops'], ['build', 'Buildings']].map(([id, n]) => `<button data-a="p:tab:${id}" class="${tab === id ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+  const troopTab = `<div class="stat"><span>Garrison</span><b>${rl ? `${used} <small>no limit</small>` : `${used}/${garrisonCap(k)}`}</b></div>
+    ${crew ? `<div class="queue">${crew}</div>` : '<p class="sub">Nobody is guarding this land.</p>'}${coming ? '<p class="sub">Reinforcements on the way.</p>' : ''}${rally}${nb.strong ? '<p class="sub">A Stronghold next door helps keep it safe.</p>' : ''}`;
+  const buildTab = `${skip}${specialty}${fort}${barr}${t.voidTerrain || t.land === 'hill' ? `<p class="sub"><b>${land.name}:</b> ${land.desc}</p>` : ''}${gardenTileInfo(t)}`;
+  openSheet(`${name} <small>yours</small>`, `${crownText}<div class="stat"><span>Strength</span><b>${holdPower(k)}</b></div>
+    ${foe.length ? `<p class="hl">A war party of strength ${foe[0].power} arrives in ${time((foe[0].eta - Date.now()) / 1000)}!</p>` : ''}${tabs}${tab === 'build' ? buildTab : troopTab}`,
     [{ label: `${icon('tower', 22)} Hold the Line`, cls: foe.length ? 'main' : '', fn: () => { closeSheet(); go('td', foe.length ? { party: foe[0].id, k } : { k }); } }, { label: `${icon('reinf', 22)} Send troops here`, cls: foe.length ? '' : 'main', off: !sources(k).length, fn: () => troops(bestSource(k), k, {}) }, ...(used ? [{ label: 'Send from here', fn: () => startSend(k) }] : [])],
-    { key: 'land' + k, pick: v => {
+    { key: 'land' + k + tab, pick: v => {
+      if (v.startsWith('tab:')) { landTab[k] = v.slice(4); return again(); }
+      if (v === 'skipj') { const p = postJump(k); if (!p || !p.ok || !skipPost(k, p.to)) return toast('Not enough resources.'); sfx('star'); persist(); toast(`Outpost level ${p.to}: +${Math.round(p.to * POST_PAY * 100)}% income.`); return again(); }
+      if (v === 'barrj') { const p = barrJump(k); if (!p || !p.ok || !buildBarracks(k, p.to)) return toast('Not enough resources.'); sfx('build'); persist(); return again(); }
       if (v === 'rallyall') { if (!free) return toast('No free crew to move.'); const n = rallyAll(k, keep); persist(); sfx('rally'); closeSheet(); return toast(n ? `Rally! ${n} crew marching to ${name}.` : 'No free crew to move.'); }
       if (v === 'rally') { setRally(rl ? null : k); persist(); toast(rl ? `Rally point off. Anything over the room limit spreads out over the next hour.` : `Rally point set at ${name}. No room limit here.`); return again(); }
       if (v === 'specialty') {
@@ -523,8 +532,7 @@ function drawGardens(g, W, seen, s) {
     if (lit) {g.strokeStyle = '#fff4b7';g.lineWidth=2;g.strokeRect(x-w*.48,y-w*.22,w*.96,w*.95);}
     if (s>32 && (clear || lit)) {
       const size=Math.max(10,s*.24);
-      g.font=`900 ${size}px system-ui, sans-serif`;g.lineWidth=3;g.strokeStyle='#24152d';
-      g.strokeText(garden.name.replace(' Garden',''),x,y-w*1.1);g.fillStyle=lit?'#fff7cf':garden.col;g.fillText(garden.name.replace(' Garden',''),x,y-w*1.1);
+      txt(garden.name.replace(' Garden',''),x,y-w*1.1,size,lit?'#fff7cf':garden.col,{pill:'rgba(36,21,45,.82)'});
     }
     g.restore();
   }

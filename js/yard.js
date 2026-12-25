@@ -1,7 +1,7 @@
 // Your Yard: build, upgrade, move, collect, clear and train.
 import { B, U, UNIT_ORDER, SHOP_TABS, UNIT_MAX, cost, buildTime, researchCost, unitMul, RES, boostsFor, boostWorks, boostReach, yardTrainSpeed, PRE_VOID_MAX, siegeAmp, siegeData } from './data.js';
 import { questMenu, questsDue, questOpen } from './quests.js';
-import { yardSize, S, persist, hallLv, lvOf, countOf, limitOf, roomOf, crewUsed, busy, builders, startUpgrade, rush, rushCost, collect, placeNew, prodX, fx, researchSecs, clearDeco, isDeco, afford, unitLv, unitCap, startResearch, researchRush, rushResearch, isOrn, placeOrn, putAway, hallCap, upgradeLock } from './save.js';
+import { yardSize, S, persist, hallLv, lvOf, countOf, limitOf, roomOf, crewUsed, busy, builders, startUpgrade, rush, rushCost, collect, placeNew, prodX, fx, researchSecs, clearDeco, isDeco, afford, unitLv, unitCap, startResearch, researchRush, rushResearch, isOrn, placeOrn, putAway, hallCap, upgradeLock, upJump, researchJump, JUMP_TO } from './save.js';
 import { PRESETS, applyPreset, saveSlot, loadSlot } from './layouts.js';
 import { storyOpen, storyDue } from './story.js';
 import { loreNews } from './grimoire.js';
@@ -11,8 +11,8 @@ import { rankMenu, rankDue, jobsDue } from './rank.js';
 import { champsMenu, champsPick, champReady } from './champs.js';
 import { makeVillage, stepVillage, villagers, drawVillager, drawNight, night, tapVillager } from './village.js';
 import { air } from './light.js';
-import { V, T, HW, HH, rr, tileFill, drawGround, drawScene, fitYard, tileScreen, toWorld, bar, label, pickAt, pickAll } from './view.js';
-import { openSheet, closeSheet, toast, floatText, flyTo, costHtml, fmt, time, $, banner, HUBS, onHub, patchKids } from './ui.js';
+import { V, T, HW, HH, rr, tileFill, drawGround, drawScene, fitYard, tileScreen, toWorld, bar, label, txt, pickAt, pickAll } from './view.js';
+import { openSheet, closeSheet, toast, floatText, flyTo, costHtml, fmt, time, $, banner, HUBS, onHub, patchKids, jumpLine } from './ui.js';
 import { icon, iconCanvas, buildingCard, unitCard, buildingSprite, drawUnit, HOL } from './art.js';
 import { sfx } from './audio.js';
 import { tut, tutNote } from './tut.js';
@@ -348,12 +348,14 @@ function upgradeSheet(e) {
   if (e.t === 'hall' && lock) return openSheet('Void technology', `<p class="hl">${lock}</p><p>The Void unlocks more room, higher building levels and advanced crew research. Once unlocked, a tier is yours for good.</p>`);
   if (lock) return openSheet('Upgrade ' + d.name, `<p>Upgrade your Rage Hall to level ${nx} first. The Hall's level caps everything else.</p>`, [{ label: 'Show me the Hall', fn: () => { closeSheet(); const h = S.yard.find(x => x.t === 'hall'); selId = h.id; selbar(); } }]);
   if (e.up) return info(e);
-  const c = cost(e.t, nx), bt = buildTime(e.t, nx) * (1 - fx().build);
+  const c = cost(e.t, nx), bt = buildTime(e.t, nx) * (1 - fx().build), jp = S.tut >= 99 ? upJump(e) : null, full = busy() >= builders();
+  const why = jp && jp.top < JUMP_TO ? e.t === 'hall' ? `Level ${jp.top + 1} needs more of the Void first.` : `Your Rage Hall is level ${hallLv()}, so this stops at ${jp.top}.` : '';
   const body = `<div class="row"><img src="${buildingCard(e.t, nx)}" width="72" height="72" alt=""><div><b>Level ${e.lv} → ${nx}</b><br><small>${e.t === 'hall' ? 'Unlocks more buildings and higher levels for everything.' : d.desc}</small></div></div>${statRows(e, e.lv, nx)}
-    <p class="c">${costHtml(c)} ${bt ? `· ${icon('clock')} ${time(bt)}` : ''}</p>${busy() >= builders() && bt ? '<p class="sub c">All builders are busy. A Builder Hut in the Golden Duck shop adds one.</p>' : ''}`;
-  openSheet('Upgrade ' + d.name, body, [{ label: 'Upgrade', cls: 'main', off: !afford(c) || (busy() >= builders() && bt > 0), fn: () => {
-    if (startUpgrade(e)) { sfx('build'); pop(e); persist(); closeSheet(); tutNote('up:' + e.t); selbar(); corner(); } else toast('Not enough resources.');
-  } }]);
+    <p class="c">${costHtml(c)} ${bt ? `· ${icon('clock')} ${time(bt)}` : ''}</p>${jumpLine(jp, why)}${full && bt ? '<p class="sub c">All builders are busy. A Builder Hut in the Golden Duck shop adds one.</p>' : ''}`;
+  const go = to => { if (startUpgrade(e, to)) { sfx('build'); pop(e); persist(); closeSheet(); tutNote('up:' + e.t); selbar(); corner(); if (to > nx) toast(`${d.name} is on its way to level ${to}.`); } else toast(full ? 'All builders are busy.' : 'Not enough resources.'); };
+  openSheet('Upgrade ' + d.name, body, [
+    ...(jp && jp.ok ? [{ label: `To level ${jp.to}`, cls: 'gold', off: full && jp.t > 0, fn: () => go(jp.to) }] : []),
+    { label: 'Upgrade', cls: 'main', off: !afford(c) || (full && bt > 0), fn: () => go(nx) }]);
 }
 
 export function crewMenu() {
@@ -367,20 +369,22 @@ function garageMenu() {
     const lv = unitLv(k), to = lv + 1, c = researchCost(k, to), maxed = lv >= UNIT_MAX, capped = to > cap, busyNow = !!r;
     const why = maxed ? 'Max level' : capped ? (to > Math.max(PRE_VOID_MAX, hallLv()) ? 'Upgrade the Hall' : 'Upgrade the Garage') : busyNow ? (r.u === k ? 'Working on it' : 'Garage busy') : '';
     const pips = Array.from({ length: pipsMax }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('');
-    return `<button class="ucard ${why ? 'off' : ''}" data-a="p:${k}"><img src="${unitCard(k, 48)}" width="48" height="48" alt="">
-      <div><b>${U[k].name}</b><div class="pips ${pipsMax > PRE_VOID_MAX ? 'void' : ''}">${pips}</div><small>${maxed ? 'Fully upgraded.' : `Level ${to}: +${Math.round((unitMul(to) - 1) * 100)}% health and damage`}</small></div>
-      <div class="r">${why ? `<small>${why}</small>` : costHtml(c) + `<br><small>${icon('clock', 12)} ${time(researchSecs(to))}</small>`}</div></button>`;
+    const jp = why ? null : researchJump(k), jwhy = jp && jp.top < JUMP_TO ? `Crew can reach level ${cap} for now. A higher Garage or Rage Hall lifts it.` : '';
+    return `<div class="ucard ${why ? 'off' : ''}"><img src="${unitCard(k, 48)}" width="48" height="48" alt="">
+      <div><b>${U[k].name}</b><div class="pips ${pipsMax > PRE_VOID_MAX ? 'void' : ''}">${pips}</div><small>${maxed ? 'Fully upgraded.' : `Level ${to}: +${Math.round((unitMul(to) - 1) * 100)}% health and damage`}</small>${why ? '' : `<br>${costHtml(c)} <small>${icon('clock', 12)} ${time(researchSecs(to))}</small>`}${jumpLine(jp, jwhy)}</div>
+      <div class="r">${why ? `<small>${why}</small>` : `<button class="mini ${afford(c) ? 'main' : 'off'}" data-a="p:${k}">Upgrade</button>${jp && jp.ok ? `<p></p><button class="mini gold" data-a="p:j:${k}">To ${jp.to}</button>` : ''}`}</div></div>`;
   }).join('');
   const now = r ? `<div class="ucard"><img src="${unitCard(r.u, 48)}" width="48" height="48" alt=""><div><b>${U[r.u].name} → level ${r.to}</b>
       <div class="meter"><i style="width:${Math.min(100, (1 - (r.end - Date.now()) / 1000 / r.total) * 100)}%"></i></div><small>${time((r.end - Date.now()) / 1000)} left</small></div></div>` : '';
   const fin = r ? researchRush() : 0;
   openSheet('Gadget Garage', `<p class="sub">Crew can reach level ${cap} right now. One upgrade at a time.</p>${now}<div class="list">${rows}</div>`,
     r ? [{ label: fin ? `Finish now ${icon('gold')} ${fin}` : 'Finish (free)', cls: 'gold', fn: () => { if (rushResearch()) { sfx('build'); persist(); banner(`${icon('up', 36)} Level up!`); garageMenu(); } else toast('Not enough Golden Ducks.'); } }] : [], { wide: true });
-  pickFn = k => {
+  pickFn = v => {
+    const jump = v.startsWith('j:'), k = jump ? v.slice(2) : v, p = jump ? researchJump(k) : null;
     if (S.research) return toast('The Garage is busy. One upgrade at a time.');
     if (unitLv(k) >= UNIT_MAX) return toast('Already max level.');
     if (unitLv(k) + 1 > unitCap()) return toast('Upgrade the Rage Hall and Gadget Garage to go higher.');
-    if (!startResearch(k)) return toast('Not enough resources.');
+    if (!startResearch(k, p && p.ok ? p.to : undefined)) return toast('Not enough resources.');
     sfx('build'); persist(); garageMenu(); selbar();
   };
 }
@@ -494,11 +498,11 @@ function overlay(b, sx, sy, z) {
   }
   if (d.kind === 'prod' && (b.buf || 0) >= Math.min(30, d.buf(b.lv) * .1)) {
     // a little sign on the front of the building: what is waiting and how much
-    const full = b.buf >= d.buf(b.lv) * .9, txt = full ? 'FULL' : fmt(b.buf), f = Math.max(10, 13 * z), h = f * 1.55, w = h + txt.length * f * .62 + f * .5, x = cx - w / 2, y = sy + s * HH * 1.25 * z - h / 2 + (full ? Math.sin(V.t * 5) * 1.5 * z : 0);
+    const full = b.buf >= d.buf(b.lv) * .9, word = full ? 'Full' : fmt(b.buf), f = Math.max(10, 13 * z), h = f * 1.55, w = h + word.length * f * .62 + f * .5, x = cx - w / 2, y = sy + s * HH * 1.25 * z - h / 2 + (full ? Math.sin(V.t * 5) * 1.5 * z : 0);
     g.fillStyle = '#20140c'; rr(g, x - 2, y - 2, w + 4, h + 4, h * .4); g.fill();
     g.fillStyle = full ? '#ffd04a' : '#fff8e6'; rr(g, x, y, w, h, h * .34); g.fill();
     g.imageSmoothingEnabled = false; g.drawImage(iconCanvas(d.res), x + h * .1, y + h * .06, h * .88, h * .88); g.imageSmoothingEnabled = true;
-    g.font = `900 ${f}px system-ui, -apple-system, 'Segoe UI', sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = full ? '#9a2416' : '#3a2614'; g.fillText(txt, x + h * 1.05, y + h * .54);
+    txt(word, x + h * 1.05, y + h * .54, f, full ? '#9a2416' : '#3a2614', { align: 'left' });
   }
   else if (b.t === 'lawn' && !b.fresh && S.queue.length && !place) { // crew in training
     label(`${S.queue.length} in training`, cx, sy + s * HH * z - 7 * z, Math.max(10, 12 * z)); label(time((S.queue[S.queue.length - 1].end - Date.now()) / 1000), cx, sy + s * HH * z + 8 * z, Math.max(9, 11 * z), '#ffe27a');
