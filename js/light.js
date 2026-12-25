@@ -86,6 +86,9 @@ export function castOf(sp, s) {
 // Where a wall meets the ground no light gets in: a dark soft seam hugging the footprint (ambient occlusion). s = tiles.
 export const seamOf = s => once('seam' + s, (s * 64 + 28) / 2, (s * 32 + 28) / 2, (g, W, H) => { g.translate(W / 2, H / 2); for (let i = 0; i < 9; i++) { const d = 8 - i * 1.5, a = s * 16 + d, b = s * 8 + d * .6; g.fillStyle = `rgba(10,10,40,${.05 + i * .012})`; g.beginPath(); g.moveTo(0, -b); g.lineTo(a, 0); g.lineTo(0, b); g.lineTo(-a, 0); g.fill(); } });
 
+// Rocks and trees are round and smaller than their tiles: a soft smudge that starts at the foot and leans away from the sun.
+export const smudge = () => once('smudge', 96, 48, (g, W, H) => { for (const [x, y, r, a] of [[.36, .46, .3, .75], [.55, .54, .42, .55]]) { g.save(); g.translate(W * x, H * y); g.scale(1, H / W); const q = g.createRadialGradient(0, 0, 0, 0, 0, W * r); q.addColorStop(0, `rgba(10,18,48,${a})`); q.addColorStop(.45, `rgba(10,18,48,${a * .6})`); q.addColorStop(1, 'rgba(10,18,48,0)'); g.fillStyle = q; g.fillRect(-W, -W, W * 2, W * 2); g.restore(); } });
+
 // ---- water: the net of light that ripples across a shallow bed (caustics). 16 small pictures that loop ----
 const nets = [], TAU = Math.PI * 2;
 function net(k) { // light bends into the lines between moving cells: bright where two meet, brightest where three do

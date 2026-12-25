@@ -4,7 +4,7 @@
 // The Sprawl map uses the same camera but flat (V.iso = false).
 import { GRID, B } from './data.js';
 import { buildingSprite, drawLive, drawFence, rubble, scaffold, HWI, HHI, HOL } from './art.js';
-import { once, rgb, mix, rgba, rnd, grain, treePic, farLand, castOf, seamOf, puff, cloudShade, lampOpen, caustics, glow, calm, noise } from './light.js';
+import { once, rgb, mix, rgba, rnd, grain, treePic, farLand, castOf, seamOf, smudge, puff, cloudShade, lampOpen, caustics, glow, calm, noise } from './light.js';
 import Glass, { start as glassStart, show as glassShow, pace } from './glass.js';
 
 export const T = 32;               // world px per tile (game logic units)
@@ -333,7 +333,8 @@ export function footprint(x, y, s, fill, stroke) {
 // list: { t, lv, x, y, s, hp, max, dead, aim, flash, cd, up, fresh, sel, ghost, ok, def, stun, off }
 // units: anything with { x, y } in tiles; drawUnit(u) draws one.
 // opts.extra(b, sx, sy, z) runs after everything, for labels and bars on top.
-const FLAT = new Set(['lawn', 'bush', 'stump']);
+const FLAT = new Set(['lawn', 'bush', 'stump', 'rock', 'tree']);
+const SMUDGE = { rock: 1.15, tree: 1 };
 const FENCE = new Uint8Array(32 * 32), POOL = [], ITEMS = [], byD = (p, q) => p.d - q.d;
 export function drawScene(list, units = [], drawUnit = null, opts = {}) {
   const g = V.g, z = V.cam.z;
@@ -355,6 +356,7 @@ export function drawScene(list, units = [], drawUnit = null, opts = {}) {
     g.drawImage(c, b.sx - c.dx * z, b.sy - c.dy * z, c.width * q, c.height * q);
   }
   g.globalAlpha = 1;
+  for (const b of list) if (SMUDGE[b.t] && !b.dead && !b.ghost && b.sx > -300 && b.sy > -200 && b.sx < V.W + 300 && b.sy < V.H + 100) { const w = b.s * 64 * SMUDGE[b.t] * z; g.drawImage(smudge(), b.sx - w * .36, b.sy + b.s * HH * z - w * .2, w, w / 2); }
   // depth sort: reuse one pool of item records every frame
   let n = 0;
   const slot = () => { let it = POOL[n]; if (!it) it = POOL[n] = { d: 0, b: null, u: null }; n++; return it; };
