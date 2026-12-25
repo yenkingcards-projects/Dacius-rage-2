@@ -1,7 +1,7 @@
 // Hold the Line: the tower defense screen. Defend land you hold, either against a war party that is
 // marching on it or for practice: every win raises the outpost a level (more income, more room, harder next time).
 import { GRID, B, RES_KEYS, HEROES, HERO_ORDER, DUCKS, DUCK_ORDER, SKIP_NEED, POST_PAY, FORT, skipCost } from './data.js';
-import { S, persist, hallLv, lvOf, gain, getWorld, hasHero, heroLv, postLv, armyPower, siegeGear, heroX, findRelic, addRelic, nextSpeed, canSkip, skipPost, skipWins, afford, fortsAt, fortSlots, fortBack, buildFort, upFort, dropFort } from './save.js';
+import { S, persist, hallLv, lvOf, gainReward, getWorld, hasHero, heroLv, postLv, armyPower, siegeGear, heroX, findRelic, addRelic, nextSpeed, canSkip, skipPost, skipWins, afford, fortsAt, fortSlots, fortBack, buildFort, upFort, dropFort } from './save.js';
 import { Siege, DT, TOWERS, TOWER_ORDER, MAXT, TEAM, HONK_R, HONK_T, isBossLevel, LAIR, lairOrder, versus, classOf, FORT_TOWERS, towerName, makeRoad } from './siegesim.js';
 import { BOONS, PATHS, POSTS, SPOTS } from './boons.js';
 import { champXp } from './champs.js';
@@ -224,7 +224,7 @@ function update(dt) {
 function lairResults() {
   const id = ctx.lair, H = HOLIDAYS[id], win = sg.win, O = lairOrder(id), X = LAIR[O[ctx.room]], first = !progress(id).wins; let gold = 0, rel = null;
   S.stats.ducks += sg.kills; for (const h of sg.heroes) champXp(h.hid, win ? Math.min(60, 20 + ctx.level * 2) : 8);
-  const e = endRoom(id, win, sg), rw = win ? gain(postReward(ctx.level)) : null;
+  const e = endRoom(id, win, sg), rw = win ? gainReward(postReward(ctx.level)) : null;
   if (e.clear) { gold = first ? 10 : 4; S.gold += gold; const l = H.shop.filter(i => i.relic).map(i => i.relic); rel = addRelic(l.sort((a, b) => (S.relics[a] || 0) - (S.relics[b] || 0))[0]); } // the one you need most
   const paid = cheer('lair', win, { tried: sg.wave > 2, clear: e.clear }); persist();
   $('#bbar').className = 'hidden';
@@ -253,7 +253,7 @@ function results() {
   if (win) {
     S.stats.sieges = (S.stats.sieges || 0) + 1; rw = gp ? groupReward(gp) : postReward(L); gold = sg.stars === 3 ? (gp ? 2 : 1) : 0;
     if (gp) { beat(gp.id); S.stats.parties = (S.stats.parties || 0) + 1; } else if (S.world.owned[ctx.k]) { S.posts[ctx.k] = L; S.tdWins[L] = skipWins(L) + 1; if (isBossLevel(L)) { gold += 3; found = findRelic(Math.min(1, L / 30)); } }
-    rw = gain(rw); S.gold += gold;
+    rw = gainReward(rw); S.gold += gold;
   }
   persist();
   const k = ctx.k, again = !gp;
