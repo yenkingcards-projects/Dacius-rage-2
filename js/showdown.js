@@ -4,7 +4,7 @@ import { cheer } from './holidays.js';
 import { cheerRow } from './merchant.js';
 import { HERO_ORDER, UNIT_ORDER, LAIRS, VOID_LAIRS, RES_KEYS } from './data.js';
 import { S, persist, gain, gainReward, heroX, fx as relics, findRelic, hasHero, heroLv, unitLv, lvOf, getWorld, nextSpeed, capOf } from './save.js';
-import { Tactics, heroUnit, crewUnit, levelUp, GROUND, KINDS, BW, BH, MAX_TEAM, STATS, STAT_NAME, BRACE, dist } from './tactics.js';
+import { Tactics, heroUnit, crewUnit, levelUp, GROUND, KINDS, BW, BH, MAX_TEAM, BRACE, dist } from './tactics.js';
 import { V, toScreen, shake, label, edgeTint } from './view.js';
 import { openSheet, closeSheet, toast, banner, showHud, floatText, fmt, sheetOpen, $, setHtml } from './ui.js';
 import { icon, iconCanvas, drawUnit, heroCard, unitCard, duckCard, star, HOL } from './art.js';
@@ -66,7 +66,7 @@ function begin() {
   const sr = ctx.tile ? surround(getWorld(), S.world.owned, ctx.tile.q, ctx.tile.r) : { k: 0 };
   if (sr.k > 1) { for (const u of tk.side('crew')) { const b = sr.k - 1; if (!u.heal) u.pow += b; u.hp += b * 2; u.max += b * 2; } toast(`Lair surrounded ${sr.n}/${sr.of}: +${sr.k - 1} Power and +${(sr.k - 1) * 2} health for everyone.`); }
   for (const u of tk.units) { u.px = u.x; u.py = u.y; u.hit = 0; u.walk = 0; u.face = 1; }
-  phase = 'me'; banner('Your turn'); $('#btop').classList.remove('hidden'); bar();
+  phase = 'me'; $('#btop').classList.remove('hidden'); bar();
 }
 function clear() { sel = null; stops = []; from = null; aim = null; can = []; }
 
@@ -88,7 +88,7 @@ function giveXp(u, n) {
   while (up.xp >= 100) {
     up.xp -= 100; const got = levelUp(u.hid, up, Math.random);
     for (const s in got) { u[s] += got[s]; if (s === 'hp') u.max += got[s]; } u.lv = up.lv;
-    q.push({ t: 1.5, start: () => { sfx('star'); banner(`${u.name} level ${up.lv}!<br><small style="font-size:18px">${STATS.filter(s => got[s]).map(s => STAT_NAME[s] + ' +1').join(' · ')}</small>`); } });
+    q.push({ t: .3, start: () => { sfx('star'); say(u,'Level '+up.lv+'!','#ffe27a'); } });
   }
   persist();
 }
@@ -114,14 +114,14 @@ function update(dt) {
   if (phase === 'me') { if (!sel && !sheetOpen() && tk.side('crew').every(u => u.acted)) endTurn(); return; }
   if ((wait -= dt) > 0) return;
   const u = tk.side('duck').find(u => !u.acted);
-  if (!u) { const before = tk.reinforcements, anchor = tk.anchor?.progress; tk.begin('crew'); phase = 'me'; if (danger) danger = threats();
-    banner(tk.reinforcements > before ? 'Echo reinforcements!' : tk.anchor?.progress > anchor ? tk.objectiveStatus() : `Turn ${tk.turn}`); sfx('rally'); return bar(); }
+  if (!u) { tk.begin('crew'); phase = 'me'; if (danger) danger = threats();
+    sfx('rally'); return bar(); }
   const a = tk.think(u), moved = a.x !== u.x || a.y !== u.y;
   if (moved) { walkTo(u, a.x, a.y); u.x = a.x; u.y = a.y; }
   if (a.t) q.push({ t: .01, fn: () => act(u, a.t) }); else tk.wait(u);
   wait = moved || a.t ? .18 : 0;
 }
-function endTurn() { clear(); phase = 'duck'; wait = .7; tk.begin('duck'); banner('Ducks\' turn'); bar(); }
+function endTurn() { clear(); phase = 'duck'; wait = .7; tk.begin('duck'); bar(); }
 const threats = () => { const s = new Set(); for (const u of tk.side('duck')) for (const k of tk.threat(u)) s.add(k); return s; };
 
 // ---- input ----

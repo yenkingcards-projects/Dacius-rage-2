@@ -6,7 +6,7 @@ import { WORLD_R, RES_KEYS, RES } from './data.js';
 import { RELICS } from './relics.js';
 import { makeWorld, hexDist } from './world.js';
 import { hash } from './rng.js';
-import { openSheet, toast, banner, burst, flyTo, haptic, fmt, $ } from './ui.js';
+import { openSheet, toast, backgroundNotice, banner, burst, flyTo, haptic, fmt, $ } from './ui.js';
 import { icon } from './art.js';
 import { sfx } from './audio.js';
 import { cheer as holCheer, activeHoliday, HOLIDAYS } from './holidays.js';
@@ -161,7 +161,7 @@ export function claimWeek() {
 }
 // The same, with the cheering, for a tap in the Daily tab.
 export function tapJob(id, btn) { const got = claimJob(id); if (!got) return; if (btn) burst(btn); cheer(JOB_PAY.gold); toast(`Job done: ${got.join(', ')}.`); }
-export function tapWeek() { const got = claimWeek(); if (!got) return; cheer(WEEK_PAY.gold); banner(`${icon('chest', 40)} Weekly chest!`); setTimeout(() => toast(`Inside: ${got.join(', ')}.`), 500); }
+export function tapWeek() { const got = claimWeek(); if (!got) return; cheer(WEEK_PAY.gold); banner(`${icon('chest', 40)} Weekly chest!`); setTimeout(() => backgroundNotice(`Inside: ${got.join(', ')}.`), 500); }
 
 // ---- map rings: take every hex at one distance from home and that ring pays a chest and +1% production for good ----
 export const RING_PROD = .01;

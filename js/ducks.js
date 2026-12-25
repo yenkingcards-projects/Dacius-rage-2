@@ -2,7 +2,7 @@
 import { S, persist, gain, gainReward, capOf, builders, hallLv, collectReady, findRelic, ornLeft } from './save.js';
 import { RES_KEYS, RES, B, ORNS, EV_DECO } from './data.js';
 import { RELICS } from './relics.js';
-import { openSheet, closeSheet, toast, banner, burst, flyTo, $, haptic, fmt, time } from './ui.js';
+import { openSheet, closeSheet, toast, backgroundNotice, banner, burst, flyTo, $, haptic, fmt, time } from './ui.js';
 import { icon, HALL_FLAG, buildingCard, heroCard, HOL } from './art.js';
 import { sfx } from './audio.js';
 import { storyMenu, chapter } from './story.js';
@@ -42,7 +42,7 @@ function claimDaily(btn) {
   if (big) { const c = Math.round(capOf() * .25), got = gainReward({ planks: c, bolts: c, snacks: c }); const parts = RES_KEYS.filter(k => got[k] > 0).map(k => fmt(got[k]) + ' ' + RES[k].name); extra = ' plus a crate of ' + parts.join(', '); }
   persist(); reward(btn, r);
   banner(`${icon('gold', 40)} +${r} Golden Ducks!`);
-  if (big) setTimeout(() => toast('Big day! You got' + extra + '.'), 600);
+  if (big) setTimeout(() => backgroundNotice('Big day! You got' + extra + '.'), 600);
   setTimeout(() => ducksMenu('daily'), 700);
 }
 function reward(btn, n) {

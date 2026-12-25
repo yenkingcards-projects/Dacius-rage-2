@@ -120,6 +120,27 @@ export function initSheet(onAny) {
 let pick = null;
 export const onPick = f => { pick = f; };
 
+// Combat/activities keep running world simulation, but background updates wait until home.
+let activityFocused = false;
+export const inActivity = () => activityFocused;
+export function setActivityFocus(on) {
+  activityFocused = !!on;
+  if (on) { $('#toasts')?.replaceChildren(); $('#banner')?.remove(); $('#repop')?.classList.add('out'); }
+}
+export function backgroundNotice(msg, cls = '') {
+  if (!activityFocused && !sheetOpen()) { toast(msg,cls); return; }
+  const pending = S.activityNotes || (S.activityNotes = []);
+  const old = pending.find(x => x.msg === msg && x.cls === cls);
+  if (old) old.n++; else pending.push({msg,cls,n:1});
+  if (pending.length > 100) pending.shift();
+}
+export function flushBackgroundNotices() {
+  if (activityFocused || sheetOpen() || !S.activityNotes?.length) return false;
+  const notes = S.activityNotes.splice(0), count=notes.reduce((n,x)=>n+x.n,0);
+  const detail = notes.slice(-3).map(x => x.msg + (x.n>1?' (×'+x.n+')':'')).join('<br>');
+  toast('<b>'+count+' update'+(count===1?'':'s')+' while you were busy</b><br>'+detail+(notes.length>3?'<br>+'+(notes.length-3)+' more. Check your Yard and Reports.':''),notes.some(x=>x.cls==='warn')?'warn':'');
+  return true;
+}
 export function toast(msg, cls = '') {
   const t = document.createElement('div'); t.className = 'toast ' + cls; t.innerHTML = msg;
   const box = $('#toasts');

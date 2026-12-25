@@ -3,7 +3,7 @@ import { B, UNIT_ORDER, HERO_ORDER } from './data.js';
 import { buildingSprite, unitCard, heroCard, icon } from './art.js';
 import { S, persist, tick, reset, roomOf, crewUsed, capOf, hallLv, busy, bonus } from './save.js';
 import { V, initView, stepShake, startGlass, openLight, present } from './view.js';
-import { initSheet, onPick, openSheet, closeSheet, toast, hud, $, sheetOpen, banner } from './ui.js';
+import { initSheet, onPick, openSheet, closeSheet, toast, hud, $, sheetOpen, banner, setActivityFocus, inActivity, backgroundNotice, flushBackgroundNotices } from './ui.js';
 import { yard, onBar, onPlace, onSel, yardPick, corner, selbar } from './yard.js';
 import { sprawl, mapBar } from './map.js';
 import { raid } from './raid.js';
@@ -33,7 +33,7 @@ function go(name, opts) {
   if (name === 'defend') { name = 'raid'; opts = { ...opts, mode: 'defend' }; }
   if (cur && cur.exit) cur.exit();
   closeSheet(); if (cur) wipe();
-  curName = name; cur = scenes[name]; V.scene = cur;
+  curName = name; cur = scenes[name]; V.scene = cur; setActivityFocus(name !== 'yard' && name !== 'map');
   cur.enter(go, opts || {});
 }
 
@@ -59,7 +59,7 @@ function boot() {
   $('#bar').addEventListener('click', e => { const b = e.target.closest('[data-y]'); if (!b) return; unlock(); sfx('tap'); if (b.dataset.y === 'yard') go('yard'); else if (curName === 'map') mapBar(b.dataset.y); else onBar(b.dataset.y); });
   $('#selbar').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { unlock(); onSel(b.dataset.s); } });
   $('#placebar').addEventListener('click', e => { const b = e.target.closest('[data-pl]'); if (b) { unlock(); onPlace(b.dataset.pl); } });
-  $('#bbar').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (b) { unlock(); if (cur.onBar) cur.onBar(b.dataset.b); } });
+  $('#bbar').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (b && !b.disabled) { unlock(); if (cur.onBar) cur.onBar(b.dataset.b); } });
   addEventListener('pointerdown', unlock, { once: true });
   applyCosmetics(); syncHoliday(); setReportNav(go);
   const before = snapshot(), notes = tick();
@@ -96,11 +96,13 @@ function boot() {
       slow = 0; unstick(); syncHoliday();
       if (S.tut < 99) S.nextRaid = Math.max(S.nextRaid, Date.now() + 5 * 60e3);
       const due = S.nextRaid <= Date.now();
-      for (const n of tick()) { toast(n); sfx('build'); }
+      for (const n of tick()) { backgroundNotice(n); if (!inActivity() && !sheetOpen()) sfx('build'); }
+      if (!inActivity() && !sheetOpen()) flushBackgroundNotices();
       if ((curName === 'yard' || curName === 'map') && !sheetOpen() && S.tut >= 99) popNew();
       if (curName === 'yard' || curName === 'map' || (curName === 'td' && siege.building)) refreshHud();
       if (curName === 'yard' && !sheetOpen() && $('#placebar').classList.contains('hidden')) { corner(); selbar(); }
-      if (due && !wasDue && curName === 'yard') { sfx('alarm'); banner(`${icon('duck', 44)}<br>Duck raid!`); toast('They are gathering outside your Yard. Tap them when you are ready.', 'warn'); }
+      if (due && !wasDue) { if (inActivity()) backgroundNotice('Duck raid waiting outside your Yard.', 'warn');
+        else if (curName === 'yard' && !sheetOpen()) { sfx('alarm'); banner(`${icon('duck',44)}<br>Duck raid!`); toast('They are gathering outside your Yard. Tap them when you are ready.','warn'); } }
       wasDue = due;
     }, 'half-second tick');
   };

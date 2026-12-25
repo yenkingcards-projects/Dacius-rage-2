@@ -2,7 +2,7 @@
 // A page once found stays found: S.lore = { got: { id: 1 }, seen: { id: 1 } }.
 import { S, persist, hallLv, hasHero } from './save.js';
 import { BOOKS, PAGES } from './lore.js';
-import { openSheet, toast } from './ui.js';
+import { openSheet, backgroundNotice } from './ui.js';
 import { icon } from './art.js';
 import { sfx } from './audio.js';
 
@@ -35,7 +35,7 @@ export function scanLore() {
 export function loreNews() {
   if (S.tut < 99) return;
   if (document.getElementById('load')) return setTimeout(loreNews, 1500); // not behind the loading screen
-  const n = scanLore(); if (n.length) toast(n.length > 1 ? `${n.length} new Grimoire pages. Quests, then Story.` : `New Grimoire page: ${n[0].title}`);
+  const n = scanLore(); if (n.length) backgroundNotice(n.length > 1 ? `${n.length} new Grimoire pages. Quests, then Story.` : `New Grimoire page: ${n[0].title}`);
 }
 
 let back = () => {};

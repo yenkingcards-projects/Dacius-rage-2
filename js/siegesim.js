@@ -190,7 +190,7 @@ export class Siege {
     this.r = rng(this.seed + 7); this.road = makeRoad(this.seed, this.roadVersion); this.t = 0;
     this.pads = this.road.pads.map((p, i) => ({ ...p, i, b: null }));
     this.coins = 160 + this.hall * 10 + this.level * 12 + this.gear.coins; this.lives = this.maxLives = FLAG + this.gear.flag; this.wave = 0; this.waves = this.room === null ? waveCount(this.level) : roomWaves(this.room);
-    this.queue = []; this.gap = 0; this.rest = 0; this.started = false;
+    this.queue = []; this.gap = 0; this.rest = 0; this.started = false; this.rushPending = 0; this.rushSpawning = false;
     this.ducks = []; this.crew = []; this.fx = []; this.sounds = []; this.ev = []; this.kills = 0; this.lost = {}; this.over = false; this.win = false;
     this.mul = (1 + .085 * (this.level - 1) + .017 * Math.max(0, this.level - 5) ** 1.5) * (this.room !== null ? 1 : this.level < 3 ? .88 : 1 + .6 * Math.min(1, (this.level - 2) / 6)); this.buff = 0; // a lair has its own ramp
     this.boons = {}; this.offer = null; this.rerolls = 1; this.log = []; this.planAt = 0;
@@ -261,10 +261,10 @@ export class Siege {
   sell(i) { const p = this.pads[i]; if (!p || !p.b || p.b.fort) return false; for (const h of this.heroes) if (h.post === i || h.to === i) this.unpost(h); this.coins += this.refund(i); p.b = null; this.log = this.log.filter(e => e[0] === 'm' ? e[2] !== i : e[1] !== i); this.refresh(); this.sounds.push('coins'); return true; }
   // ---- champions ----
   moveHero(h, x, y) { const [d, off] = nearestOnRoad(this.road, x, y); if (off > 2.2) return false; this.leave(h); const [hx, hy] = at(this.road, d); h.hx = hx; h.hy = hy; this.log = this.log.filter(e => e[0] !== 'm' || e[1] !== h.hid); return true; }
-  leave(h) { h.to = null; if (h.post !== null) { const b = this.pads[h.post].b; if (b) b.man = null; h.post = null; this.refresh(); } }
+  leave(h) { h.to = null; if (h.post !== null) { const b = this.pads[h.post].b; if (b && b.man === h) b.man = null; h.post = null; this.refresh(); } }
   unpost(h) { return this.moveHero(h, ...at(this.road, nearestOnRoad(this.road, h.x, h.y)[0])); }
   post(h, i) { // send a champion to man a turret; they swap places with whoever is there
-    const b = this.pads[i] && this.pads[i].b; if (!b || !h || h.post === i) return false;
+    const b = this.pads[i] && this.pads[i].b; if (!b || !h || h.dead || h.post === i || h.to === i) return false;
     for (const o of this.heroes) if (o !== h && (o.post === i || o.to === i)) this.unpost(o);
     this.leave(h); h.to = i; h.hx = b.x + 1; h.hy = b.y + 1; this.log = this.log.filter(e => e[0] !== 'm' || e[1] !== h.hid); this.log.push(['m', h.hid, i]); return true;
   }
@@ -306,9 +306,20 @@ export class Siege {
   pick(id) { if (!this.offer || !this.offer.includes(id)) return false; this.offer = null; this.boons[id] = this.has(id) + 1; const b = BOONS.find(b => b.id === id); if (b.now) b.now(this); this.hook(); this.refresh(); this.sounds.push('star'); return true; }
   // ---- waves ----
   early() { return this.started && this.wave < this.waves && this.rest > 0 ? Math.round(this.rest * 2) : 0; }
+  // A player can tap Rush repeatedly while ducks are still spawning. Accelerate the current
+  // formation, queue the next wave(s), and preserve every enemy, boss, and boon choice.
+  rush() {
+    if (this.over || this.offer) return false;
+    if (!this.queue.length) return this.call();
+    this.rushSpawning = true; this.gap = Math.min(this.gap, .10);
+    this.rushPending = Math.min(this.waves - this.wave, this.rushPending + 1);
+    return true;
+  }
   call() { // start the next wave now; calling early pays a little
     if (this.over || this.offer || this.queue.length || this.wave >= this.waves) return false;
     this.coins += this.early();
+    if (this.rushPending > 0) this.rushPending--;
+    this.rushSpawning = this.rushPending > 0;
     this.started = true; this.queue = this.mk(this.wave); this.profile = this.nextProfile(); this.waveSpawned = 0; this.wave++; this.fire('wave'); this.gap = 0; this.rest = 0; this.sounds.push('alarm'); this.ev.push({ k: 'wave', n: this.wave, name: this.profile.legacy ? '' : this.profile.name });
     if (this.wave === 3 || this.wave === 6 || this.wave === 9) this.queue.splice(Math.floor(this.queue.length * .4), 0, 'gold');
     if (this.has('help')) for (let i = 0; i < 3; i++) { const p = this.mkCrew('hooper', this.road.total * .62 + i, (i % 3 - 1) * .5); p.pal = 1; this.crew.push(p); }
@@ -343,7 +354,7 @@ export class Siege {
     if (this.n % 4 === 0) { this.fire('tick'); for (const [u, n] of this.hb.q.splice(0)) this.hurt(u, n * this.mul); }
     if (this.n % 8 === 0) { if (this.plan) this.follow(); if (this.auto) this.pilot(); if (this.offer) return; }
     // waves
-    if (this.queue.length) { this.gap -= DT; if (this.gap <= 0) { this.spawn(this.queue.shift(), this.profile); this.waveSpawned++; this.gap = this.spawnGap(); if (!this.queue.length) this.rest = 14; } }
+    if (this.queue.length) { this.gap -= DT; if (this.gap <= 0) { this.spawn(this.queue.shift(), this.profile); this.waveSpawned++; const gap = this.spawnGap(); this.gap = this.rushSpawning ? Math.min(.10, gap) : gap; if (!this.queue.length) { this.rest = this.rushPending > 0 ? 0 : 14; this.rushSpawning = false; } } }
     else if (this.started && this.wave < this.waves) { this.rest -= DT * (this.ducks.length ? 1 : 2); if (this.rest <= 0) { this.rest = 0; this.call(); } }
     for (const p of this.pads) if (p.b) this.tower(p.b);
     for (const u of this.ducks) this.duck(u);
@@ -421,7 +432,7 @@ export class Siege {
     if (u.post !== null) { u.hp = Math.min(u.max, u.hp + u.max * .04 * DT); return; } // up on a turret: safe, and catching their breath
     if (u.to !== null) {
       if (Math.hypot(u.hx - u.x, u.hy - u.y) > .15) return this.go(u, u.hx, u.hy);
-      const b = this.pads[u.to].b; u.post = u.to; u.to = null; b.man = u; b.flash = .2; this.refresh(); this.sounds.push('rally'); this.ev.push({ k: 'post', x: u.x, y: u.y, id: u.hid }); return;
+      const b = this.pads[u.to]?.b; if (!b || (b.man && b.man !== u)) { this.unpost(u); return; } u.post = u.to; u.to = null; b.man = u; b.flash = .2; this.refresh(); this.sounds.push('rally'); this.ev.push({ k: 'post', x: u.x, y: u.y, id: u.hid }); return;
     }
     // crew think for themselves: meet the duck closest to your flag, fall back when hurt, keep shooters behind the line
     if (!u.hero) {

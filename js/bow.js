@@ -103,7 +103,7 @@ function event(e) {
   else if (e.k === 'bonk') floatText(...at(), 'Bonk!', '#ffe27a');
   else if (e.k === 'golden') { floatText(...at(), `${icon('gold', 22)} Golden goose!`, '#ffd04a'); haptic(2); }
   else if (e.k === 'goose') toast('A golden goose! Catch it if you can.');
-  else if (e.k === 'score') { floatText(...at(), String(e.n), e.n >= 8 ? '#ffd04a' : '#fff'); if (e.n === 10) banner('Bullseye!'); }
+  else if (e.k === 'score') { floatText(...at(), String(e.n), e.n >= 8 ? '#ffd04a' : '#fff'); }
   else if (e.k === 'miss') toast('Missed!');
   else if (e.k === 'ouch') { hurt = .6; shake(9); haptic(2); grab = null; banner('Bonked by bread!'); }
 }

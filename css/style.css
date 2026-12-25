@@ -459,3 +459,19 @@ ul.got { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
   #bbar.td button.siege-choice img { width: 36px; height: 32px; }
   #bbar.td button.siege-choice ~ button.x2 { height: 99px; }
 }
+
+/* Tower controls keep upgrade and destructive actions in separate, stable rows. */
+#bbar.td .td-upgrade-row,#bbar.td .td-actions-row { display:flex;flex:1 1 100%;gap:5px;min-width:0; }
+#bbar.td button.td-upgrade { flex:1 1 100%;height:46px;flex-direction:row;justify-content:center;gap:10px; }
+#bbar.td .td-actions-row button { flex:1 1 0;width:auto!important;min-width:0;height:40px!important; }
+#bbar.td .td-actions-row button.x2 { flex:0 0 40px;margin-left:0; }
+#bbar.td button.td-max { background:linear-gradient(#67786b,#43554b);opacity:1;color:#e5ffe9; }
+#bbar.td button.td-sell { background:linear-gradient(#ad5b4a,#70372e); }
+#bbar.td button:disabled:not(.td-max):not(.here) { opacity:.55; }
+#bbar.td .mn { height:64px; padding:3px; gap:3px; }
+#bbar.td .mn small { font-size:10px;overflow-wrap:anywhere; }
+#bbar.td .mn img { width:30px;height:30px; }
+#bbar.td .td-post-status { color:#29633e; }
+#bbar.td .td-assignment { border-color:#d7a83b; }
+#bbar.td .all small { position:relative;font-size:10px;font-weight:900; }
+#bbar.td button.lo.go small { font-size:10px; }
