@@ -38,8 +38,8 @@ node test/void-endgame.mjs
 Run the existing tests below as well. Development uses a separate branch; merging to `main` is the production deployment switch.
 
 ## The Grimoire
-- **52 lore pages in 8 books** that open as you play. Quests, then Story, then Grimoire.
-- **Three new story chapters** and a new ending after Overgoose Nox, and the bosses now have something to say once you beat them.
+- **73 lore pages in 10 books** that open as you play. Quests, then Story, then Grimoire.
+- **Twenty richer story chapters** with opening scenes and consequences, the same rewards and replayable ending. The recovered garden windows and Echo Atlas now unlock additional testimonies as you explore.
 - Every relic has a line of its own, and the villagers gossip about how far the story has got.
 
 ## What's new in v0.8: Merry Duckmas (10 to 31 December, every year)

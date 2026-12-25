@@ -1,6 +1,6 @@
 # The lore of Dacius Rage 2 (spoilers)
 
-Volume two. Volume one and the full canon are in the first game's repo, `dacius-game-2026/docs/LORE.md`. Read both before writing a page, a scene or a boss line. Every page is readable at `docs/lore.html`.
+Volume two. Volume one and the full canon are in the first game's repo, `dacius-game-2026/docs/LORE.md`. Read both before writing a page, a scene or a boss line. The cross-game chronology and reveal limits are in [SAGA.md](SAGA.md). Every page is readable at `docs/lore.html`.
 
 ## What is really going on
 
@@ -14,7 +14,10 @@ Volume two. Volume one and the full canon are in the first game's repo, `dacius-
 - **The five Void crews** are echoes of the heroes. **The Hollow Honker** is the Echo trying on being somebody.
 - **Overgoose Nox** is real: the one grey goose on the golden ducks' pond, who missed the joke and was told they laughed at him. They were laughing at Queen L in her curlers.
 - **Mossback** the turtle is the duck pond tile and writes in purple crayon. **Raccoons** ran the lost and found, **gnomes** stood in the twelve gardens, **possums** play dead for the Echo.
-- **The ending:** the Echo asks its first question of its own. "What is so funny?"
+- **The traveling feast ledger:** all eighteen gardens shared it. Queen L wrote “Keep this day”, meaning remember it; the Echo read it literally and repeated twelve perfect days, fearing the unknown next one. She did not mean to harm anyone. She admits what she wrote and owns the decision to lift the Emperor's lid rather than deny its danger. The merchants carried distinct ordinary scraps away. The intentionally blank next line was for tomorrow, not a spell.
+- **The recovered windows:** Garden Seals are evidence and lights, not proof that everybody who lived in the lost gardens has come home. The present map names are descriptions of recovered landmarks, not replacements for the gardens' lost names.
+- **The rival keeps and the Atlas:** defeating the copied crews gives them room to make choices; their identities are not the real champions'. The Atlas is a record of remembered fragments and distortions, not literal new history or a second physical recreation of the gardens.
+- **The ending:** the Echo asks its first question of its own. “What is so funny?” The gate stays on the latch, another plate is laid, and the next line stays blank.
 
 ## Left open on purpose
 

@@ -539,7 +539,7 @@ function gardenTileInfo(t) {
 function gardenSheet() {
   const rows = gardenProgress(getWorld(), S.world.owned, S.gardens, S.world.R), lit = rows.filter(g => g.lit).length;
   openSheet('The Twelve Fallen Gardens', `<div class="stat"><span>Garden Seals</span><b>${lit}/12</b></div>
-    <p>Light a window by claiming its beacon and half of its garden's land. Every seal adds a permanent bonus and 10 Golden Ducks, even if land is lost later.</p>
+    <p>Light a window by claiming its beacon and half of its garden's land. Every seal adds a permanent bonus and 10 Golden Ducks, even if land is lost later. Each restored window also preserves a piece of history. After chapter 18, read the recovered testimony in the Grimoire.</p>
     ${rows.map((g, i) => `<div class="ucard garden-card ${g.lit ? 'claim' : ''}"><div><i class="garden-pin" style="background:${g.col}"></i><b>${g.name}</b> <small>${g.lit ? 'Lit' : i < 6 ? 'Inner Void' : 'Outer Void'}</small><br>
       <small>${g.lit ? 'Seal collected' : `${Math.min(g.have,g.need)}/${g.need} land · ${g.beaconOwned ? 'Beacon held' : 'Beacon not held'}`}</small>
       <div class="vsbar"><i style="width:${g.lit ? 100 : Math.min(100, Math.round(g.have/g.need*100))}%;background:${g.col}"></i></div><small>${g.desc}</small></div>

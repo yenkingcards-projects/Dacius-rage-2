@@ -190,6 +190,7 @@ export const BOOKS = [
     P('v_gardens', 'Where the Twelve Gardens Went', G, 'Step through the black hole', p => p.void, [
       'They told you that the Void is empty. Then why has it got hills?',
       'There were eighteen gardens once. The Echo took twelve. It said the best day of each of them over and over until nobody could bear it, and the lights went out. This is where they went out to.',
+      'There are fragments of an old feast ledger in the foundations. A good day was to be remembered, not to be lived forever. We did not think it would be possible to confuse the two.',
       'Dig anywhere. That flat stone was a hearth. That is a croquet hoop. Under the third hex there is a bell with leaves on it, and under the ninth a very small desk, with DOT scratched into the lid.',
       'It is three times the size of the Sprawl. That is just how much was lost. Someone has measured.',
       'And this is why land here pays you double. You are not the only one who is glad when a light goes on. When you raise a flag out there, and stop, and listen, you can hear somebody underneath stop holding their breath.',
@@ -235,6 +236,7 @@ export const BOOKS = [
       'I was at the window that night, and I saw the whole of it. I have gone over it many times, and I do not think you ever had the first half.',
       'The voice said: supper. It said it in MY voice. And I had just that minute come out on to the step, in my curlers, with a bucket of actual supper. So there were two of me. One was in the pond, and very grand. The other had her slippers on the wrong feet.',
       'That is all it was. They were laughing at me.',
+      'The pond keeper was there too. He saw the duck at the door and wrote down what she was doing. Two of us saw it, Mr. Nox. You did not have to take one voice’s word for what had happened.',
       'And the last one did not look back to laugh at you. Think, now. She was holding the door. She stood there and held it for as long as she could, and she was saying her word, and it means what it has always meant. It means: come on, then!',
       'There is a bowl on the step with your name on it. I am told that I have spelled it right. It is still warm. It has been warm since that night.',
     ], 'he ate the sandwich. I saw. he ate it in the reeds so nobody would know'),
@@ -272,6 +274,7 @@ export const BOOKS = [
   { id: 'carts', icon: 'flag', name: 'The Twelve Carts', sub: 'The merchants find the new road', pages: [
     P('c_road', 'A Cart Can Stop Here', G, 'Join any event', p => p.events >= 1, [
       'The twelve merchants used to come to six gardens, one by one, and never stay. When the road opened they were the first ones on it.',
+      'Before the gardens fell they carried a feast ledger between all eighteen. Somebody would write down a small first, or a mistake so funny that they wanted to remember it. Nobody wrote tomorrow’s line.' ,
       'They pull up outside the Yard, and they get down, and they do a curious thing before they put up the awning. They look at the ruts. Then they look at the Hall that is standing on top of the ruts. Some of them take off their hats.',
       'Each of them ran from a garden that was stuck in its best day. Each of them had thought that running was all there was.',
       'You will see them go up to the wall, one after another, and lay a hand flat on it. Olga knocked, to see if it was solid. She said nothing at all for nearly a minute. For Olga, that is a hymn.',
@@ -356,6 +359,146 @@ export const BOOKS = [
       'I have reported this to the one who checks the list. He put down his pen. He said, “Leave the door on the latch.”',
     ]),
   ] },
+  { id: 'restored', icon: 'flag', name: 'The Recovered Windows', sub: 'What the lanterns found beneath the flags', pages: [
+    P("window_lantern", "The Lamp Left On", "Count Quackula", "Finish chapter 18 and restore Lantern Garden", q => q.ch >= 18 && !!q.gardens?.lantern, [
+      "We call it Lantern Garden on the new map. That vas not its name vhen I lived there. It is the thing that vas found beside the old doorstep.",
+      "That vas Gertrude's lamp. She came back from a very nice place one evening, and she found the Voice in her chair saying that she vas home.",
+      "She said Boo, a word she had never said before. The Voice went. She put the lamp in the doorway, to let anyone who vas still outside know which house vas hers.",
+      "When I left with the cart I took a slip of the feast ledger. On it the next day's supper vas not written. I kept it that vay.",
+      "The window is lit again now. I stood and stood before it. Nobody came down the path. That is all right. A light is a promise to wait, not a promise that nobody is lost."
+    ]),
+    P("window_clover", "Something Lost on Purpose", "Seamus McWaddle", "Finish chapter 18 and restore Clover Garden", q => q.ch >= 18 && !!q.gardens?.clover, [
+      "Ah, that's a clover growing through the stone where our little lost-property box used to be. We had the luckiest Tuesday that ever was.",
+      "Nicky Pockets took to lifting a watch, and slipping it back. Nobody could lose anything on a day that was never going to finish. He gave the poor watch owners a grand minute of worry, and a grander minute of relief.",
+      "I put the tale of that watch into our traveling ledger. I did not put its owner's name, for he was terrible proud of himself.",
+      "When the cart started rolling I tore off the bit about givin' it BACK. The bit about taking it got stuck under a plate.",
+      "Yesterday I found the other bit, in this garden. I shall stitch the two pieces together with different thread, so even Nicky can see which bit he forgot."
+    ]),
+    P("window_copper", "Absent, For Once", "Coach Quackers", "Finish chapter 18 and restore Copper Garden", q => q.ch >= 18 && !!q.gardens?.copper, [
+      "COPPER GARDEN. On the foundation there is a little plate with DOT scratched on it. Do NOT scratch your name into school furniture, unless the school has been gone for sixty years.",
+      "The Substitute called the same register every morning. He did not look up once. Every name was from the best day on record. Roll call was all he remembered.",
+      "That day had been good because a pupil who never spoke up had asked a question. We had put the question in the ledger, and the Voice had not understood the mark at the end.",
+      "When I escaped with the cart I tore out the register's final row. It is blank. Nobody was supposed to be assigned to it.",
+      "I shall pin the blank bit above the garden's new door. Tomorrow the register may be DIFFERENT. That is excellent. Class dismissed."
+    ]),
+    P("window_hearth", "Mustard Goes First", "Big Smokey", "Finish chapter 18 and restore Hearth Garden", q => q.ch >= 18 && !!q.gardens?.hearth, [
+      "ATTENTION. We found the old grill in the corner of this garden. That crater was where the grease tin used to go. DO NOT park a tank on it.",
+      "We once ate the very finest burger known to the county. We wrote that much in the ledger, and the next day somebody read it back. Same patty. Same ketchup. Same terrible joke about buns.",
+      "On the day Mustard went first, Ketchup didn't say his usual line. He was upset! The order was broken because somebody's feelings were different.",
+      "I ripped a bit of the list of recipes off and took it with the cart. There is no quantity beside SALT. It says taste and see.",
+      "Now I am making lunch beside the beacon. Different recipe. I have two bottles, and I am not telling which one gets used first."
+    ]),
+    P("window_bell", "The Ding We Heard", "Ringmaster Roxanne", "Finish chapter 18 and restore Bell Garden", q => q.ch >= 18 && !!q.gardens?.bell, [
+      "A bell in the grass, sugar. Not the bronze part; just the ring in a stone where the post stood. I know the bell we used to have.",
+      "Everybody remembers the biggest game's winner. In the ledger I kept the page about the littlest player, whose hammer barely lifted the marker. Hal gave him another go, even after the prize table was packed away.",
+      "It was the applause Hal remembered, not the prize. But the strange days kept stopping before the best bit. He carried a spoon to ring a bell that couldn't be reached.",
+      "I carried the ledger's bit about second chances out with my cart. The corners are covered with confetti.",
+      "Since the beacon lit we have heard one little ding. It may have been a loose hinge. I would like to think it was not."
+    ]),
+    P("window_library", "Page Forty-One", "Madame Teacup", "Finish chapter 18 and restore Library Garden", q => q.ch >= 18 && !!q.gardens?.library, [
+      "My dear, the stone upon which the Library Garden beacon stands has the weight of a book. Pip was a bookmark in a book much like it.",
+      "There were stories written down for the first time in that feast ledger. One ended with a little girl opening a window. I copied its ending into a book.",
+      "When the Voice read the same day back, it could not turn beyond page forty, because that was where the day ended. Poor Pip lay there waiting to find out if the girl had opened her window.",
+      "The fragment I kept after the garden fell is the heading of what should have come next. A date, and no entry underneath.",
+      "I shall not write the girl's ending for her. I shall lend the book to the first child who comes home and ask what she thinks ought to happen."
+    ]),
+    P("window_sunrise", "The Card in the Hedge", "Mr. Fernsworth", "Finish chapter 18 and restore Sunrise Garden", q => q.ch >= 18 && !!q.gardens?.sunrise, [
+      "There is a stone in the Sunrise Garden with a little place worn into it where a paper card was left to dry. I do know that stone, and I am terribly fond of it.",
+      "We wrote the name of each guest at our birthday table in the ledger. There was a space whose guest did not come. We wrote 'next year' beside it.",
+      "It seemed a small hopeful thing. The Voice repeated the invitation, and repeated the empty chair, and never got any closer to next year.",
+      "I brought the torn margin away in the cart. I can still read the word 'welcome'. I do not know who wrote it, and I shall not assign a name.",
+      "Now there is a lamp in the garden, and on the step I have left a card. It says 'come if you would like'. No date."
+    ]),
+    P("window_oak", "One Spoon Was Enough", "Grandma Gobbles", "Finish chapter 18 and restore Oak Garden", q => q.ch >= 18 && !!q.gardens?.oak, [
+      "Sweetie, there used to be an oak by the table in this garden. It had such a fine place for a crow to sit.",
+      "We put the best Thanksgiving in the ledger because the year before had been so hard. I remember writing down who was thanked and who had brought the squash.",
+      "Count Cornelius wasn't in it. He had sat above our heads the whole day. When all the lamps went out and the Voice sat down, he dropped a spoon. Everyone jumped. There was a gap.",
+      "I carried the pie out through that little gap with a folded paper underneath it, because I couldn't bear to leave the ledger all alone.",
+      "The new window looks high enough to see from our road. I have set the tiniest plate out there, under the branch. It is not a trap."
+    ]),
+    P("window_comet", "The Bit Before", "Professor Kaboom", "Finish chapter 18 and restore Comet Garden", q => q.ch >= 18 && !!q.gardens?.comet, [
+      "Stand WELL BACK. That is a launch pad under the Comet Garden, and there is the mark of the most unsuccessful rocket I ever built.",
+      "The feast ledger has a page of my sums, and one crooked star a child drew on it. Everybody had been excited about the biggest rocket in the world.",
+      "It fizzled! The child said she liked the bit before. That had not been in any plan of mine. We put that bit into the ledger instead of the explosion.",
+      "I got out with the paper that said FUSE, and right beside it there is nothing. The little note was elsewhere. I have missed it for years.",
+      "I found the crooked star scratched into the garden stone. No spark needed to copy it. You may look as long as you like. I shall not set it off."
+    ]),
+    P("window_rose", "The Missing Reply", "Baron von Smooch", "Finish chapter 18 and restore Rose Garden", q => q.ch >= 18 && !!q.gardens?.rose, [
+      "Ah, mon ami. Behind this beacon is the place where the two rose trellises leaned together. We never did get them to match.",
+      "Somebody wrote down my first 'I love you' in the feast ledger. I had blushed, she had laughed, and the writer thought the blush the finest part.",
+      "When the Voice repeated those words, one hundred thousand times, my beloved could not find the real one in among them.",
+      "I took the part of the page where she had not yet answered. Nothing about her was written there. Nobody's reply is owed to anybody, you understand?",
+      "I have put that little blank slip in my pocket again. I have leaned on this cart for too long. Perhaps tomorrow I shall ask whether she would like a walk."
+    ]),
+    P("window_crown", "The Guest Who Changed the Toast", "Olga, Party Planner of Asgard", "Finish chapter 18 and restore Crown Garden", q => q.ch >= 18 && !!q.gardens?.crown, [
+      "ALL RISE! We found one of the old feast benches beneath Crown Garden. Seat four hundred and six had a very nasty split in it.",
+      "The Party Crasher made that split when he stood on the bench and shouted SURPRISE! Nothing happened. He was only trying to make our toast DIFFERENT.",
+      "We used to write the best new joke each year in the feast ledger. That year's joke had the word 'surprise' in it. The Voice could repeat the word but not the surprise.",
+      "I escaped with the cart and a torn list of the places at the table. There is a little greasy bit beside the missing guest's number. He ate the corner of a cake.",
+      "That number has been put back on the bench. Whether he takes it is up to him. If he does, I am going to shout SURPRISE. It will be the first time that I mean it."
+    ]),
+    P("window_iron", "The Line Under the Snow", "Zhür, Agent of the North", "Finish chapter 18 and restore Iron Garden", q => q.ch >= 18 && !!q.gardens?.iron, [
+      "You have lit the Iron Garden. From above the window I can hear a very old sleigh bell. It has one note. The snow knows it.",
+      "We carried the feast ledger between gardens. I remember a child who signed her name in the wrong place, next to the list of presents. The mark was on the bottom, not the top.",
+      "The Voice made the list exactly right, every time. It never remembered where the child had meant to sign. It is not the ink that confused it. It was what a child wanted to do.",
+      "I have the strip of paper with the unfinished date. I have warmed it under my coat for years. The snow did not finish the date, and neither did I.",
+      "A garden has a window now. The one who checks the list asks us to wait and see whether somebody opens it. I have been asked to keep watch, not count names."
+    ]),
+    P("crown_one", "The Fort With Two Front Doors", "Dacius, a field report", "Finish chapter 18 and liberate a rival capital in the Void", p => p.ch >= 18 && p.rivalCrowns >= 1, [
+      "We took one of those forts with my buddies' faces all over it. The hall was arranged exactly as the one back home. Right down to a piece of bread under the table.",
+      "But there were two front doors. The captain couldn't tell me why. That was the thing that got him in trouble with the orders, so I asked if he was going to keep it.",
+      "He thought awhile, and said yes. I told him I thought it was better that way. We wrote the names of the people holding the fort on the map, not mine.",
+      "Some of them may come back with another idea. We haven't won every future argument by winning this one."
+    ]),
+    P("crown_all", "Five Seats at Five Tables", "Queen L", "Finish chapter 18 and liberate all 5 rival capitals in the Void", p => p.ch >= 18 && p.rivalCrowns >= 5, [
+      "The five keeps are lit. Your friends are sitting here at the Yard with me. They were never the commanders of those other keeps.",
+      "We do not know all the names of the commanders there yet. Do not give them your friends' names unless they ask for them.",
+      "Each fort gave us a permanent piece of help. What matters to me is that each will have a place to meet tomorrow, when they may have different opinions from ours.",
+      "Leave seats at their own tables as well as ours. We have had enough of a single feast being the only one anybody is allowed to have."
+    ])
+  ] },
+  { id: 'atlas', icon: 'hole', name: 'The Atlas Testimonies', sub: 'Fragments recovered from the Echo', pages: [
+    P("e_latch", "The Door on the Latch", "Queen L, a note pinned to the Atlas", "Finish the story", p => p.ch >= 20, [
+      "The Voice asked what was so funny, and ran. I had thought for so long that I would want an answer when it finally asked a question. In fact I only wanted to give it supper.",
+      "Thrillhouse has opened a map made of memories. There is no new garden on it. Take care what you think you have seen.",
+      "A piece of a day may have come through the Eye, and a different piece may be missing. Your expeditions will help us lay those pieces next to one another.",
+      "Do not read it as an order. If you come home with a different story from the one that I remember, I should like very much to hear it."
+    ]),
+    P("e_ward1", "The Flower That Was Put in the Wrong Pot", "Collected by BBear", "Clear 5 Echo Expeditions", p => p.ch >= 20 && p.echoBest >= 5, [
+      "In the Astral Gardens we found a path of four very ordinary flowerpots. All four had the same flowers. Except the fifth, which Madame Molt guarded with both wings.",
+      "It had one tiny plant whose roots had got into the wrong soil. I think that is why the garden remembered it.",
+      "The fragments show her letting go of a feather to help another duck. That was what the memory kept. It was not trying to show us a monster's worst day.",
+      "Somewhere there is a merchant who cannot remember how the last afternoon of her garden actually ended. I brought a little leaf to her. She knew the shape before I had finished speaking."
+    ]),
+    P("e_ward2", "The Shattered Road", "Old Dobbs, measuring a gap", "Clear 10 Echo Expeditions", p => p.ch >= 20 && p.echoBest >= 10, [
+      "A bridge is supposed to go over a gap. This one was breaking in exactly the places where it had already broken, over and over.",
+      "On the far side there was the impression of two boots, one pointed the wrong way. I put a second plank across, a little too long, so it would catch on the edge.",
+      "There was a great empty suit of armor there, holding its visor in its hands. I do not know whether that was the first time. The memory has got so much missing.",
+      "Dacius asked me whether he ought to build a bridge back home. I told him yes. Not because this one was bad. Because no one should have to wait for the exact right bridge."
+    ]),
+    P("e_ward3", "The Reflection That Waited", "Wheresscuba", "Clear 15 Echo Expeditions", p => p.ch >= 20 && p.echoBest >= 15, [
+      "I stood at the Mirror Basin and lifted my hand. My reflection saluted. Then it waited for me to lower my hand.",
+      "There were old light marks on the shore, where the night watch had hung a lamp. We went from bank to bank carrying the lamps, and one never got its chance to come on.",
+      "Sergeant Squall was standing on that island. I asked him if we could leave the watch light on tomorrow, as well. He didn't have an answer in his manual.",
+      "Next time you see the reflections in there, don't match every one of them. See which of them puts down a hand first."
+    ]),
+    P("e_ward4", "A Chair With a View", "A goose who did not sign his name", "Clear 20 Echo Expeditions", p => p.ch >= 20 && p.echoBest >= 20, [
+      "You fight the memory of Nox at the Cinder Citadel. He was sitting alone on that great throne, telling everyone he owned all the land.",
+      "Queen L took me up to the kitchen window. She showed me where she was standing, and where that last duck was standing, and where I was standing. We did not go back down the stair.",
+      "I found a note tucked behind the Warden's throne. It was not a command. It said 'there is a chair at the table'.",
+      "I have moved the throne to face the kitchen. This is not an invitation to sit on it. But I shall leave the chair nearby until somebody asks."
+    ]),
+    P("e_badroute", "A Line We Did Not Follow", "Thrillhouse", "Win an Echo Expedition on the Fractured Path", p => p.ch >= 20 && p.fractures >= 1, [
+      "Two trails through the Atlas: one that the map remembers, one where somebody stepped over a line and made the day turn.",
+      "We did the difficult one. It took longer, and it was a bit of a mess. The map nevertheless kept what we'd done, with a second set of marks beside it.",
+      "I have put the two reports in the same folder. A difference is not proof of a lie. It may be the first bit of a story that the old report was never asked to notice."
+    ]),
+    P("e_shards", "Pieces of a Day", "Thrillhouse", "Unlock any Echo Attunement", p => p.ch >= 20 && p.attuned >= 1, [
+      "The shards glitter, but it is not the glitter that is interesting. Each has a bit of a memory we recovered with it.",
+      "One is the way a gate swung open just far enough. One is the light from a lamp we kept carrying. One is the feeling of standing still until the friend beside you stood up.",
+      "We have made the little things into equipment. A Strider, a Lantern, a Ward. Use whichever lesson fits the road you are on. There is no prize for using the same one forever."
+    ])
+  ] },
   { id: 'none', icon: 'scroll', name: 'Loose Pages', sub: 'They do not belong to any book', pages: [
     P('x_door', 'Things That Were on the Mat This Morning', 'The night watch, Wheresscuba', 'Find 12 pages', p => p.pages >= 12, [
       'Monday. One tape measure. One left glove. A note: “not even, but youre welcome.”',
@@ -388,6 +531,7 @@ export const BOOKS = [
       'You know what that means. You were told it on the very first page. Nothing in the Song was sung twice. And so whatever is not in it at all has got to be new.',
       'The Echo set out to copy the world, and it made mistakes. And each mistake got up, and looked about, and asked for a different hat.',
       'It thinks that it has been failing for all this time. Somebody ought to tell it what it has been doing. It has been making things up.',
+      'At the end of the old ledger there is a line that was deliberately left blank. It was for tomorrow, and nobody had thought what to write there yet. I have left it blank.',
     ], 'I will tell it. I am nearest. I just have to think how to say it so it does not get scared'),
   ] },
 ];
@@ -424,4 +568,6 @@ export const FOLK = [
   [2, 'Thrillhouse says good morning a new way every day. I like that.'], [3, 'One of them had a bucket on. I waved.'], [5, 'A duck told me my curtains were brave.'],
   [6, 'I saw a light on at three. It was a duck. He bowed.'], [7, 'The ground hums where the Emperor sat.'], [7, 'We did not have a Tuesday for a long time where I come from.'],
   [9, 'Do not look at the hole too long. It looks back.'], [10, 'My old house is out there in the Void. I would know that hill.'], [16, 'A big grey goose is sitting in the reeds. Leave him be.'], [18, 'There are bowls on the step. One has NOX on it.'],
+  [7, 'The Emperor was doing the night watch all that time. Nobody brought him a blanket.'], [12, 'I told the man in the other keep he could have his own name. He asked me to come back tomorrow.'],
+  [13, 'The Queen keeps an old torn page in her apron. It is not a list of orders.'], [17, 'There is a window in the dark, but do not go calling every house home just yet.'], [18, 'Nox came to the door. I put the kettle on and said nothing at all.'], [20, 'Two plates extra at the table now. I have stopped asking whose they are.'], [20, 'The old ledger has a blank line at the bottom. That is how it ought to be.'],
 ];

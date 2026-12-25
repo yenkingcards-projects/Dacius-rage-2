@@ -2,9 +2,9 @@
 import { hash } from './rng.js';
 
 export const ASCENSIONS = {
-  vanguard: { name: 'Starbreaker', desc: 'Lead the charge. Stronger marches, fewer casualties and a harder-hitting champion.', perks: { atk: .10, loss: .08 }, hero: .07, signature: '+2 Power in Showdowns', tactic: { pow: 2 } },
-  scout: { name: 'Rift Runner', desc: 'Find the short way. Faster marches and weaker enemy hexes; your leader is quicker to strike.', perks: { spd: .10, foe: .06 }, hero: .04, signature: '+1 move and +2 Speed in Showdowns', tactic: { mov: 1, spd: 2 } },
-  guardian: { name: 'Garden Keeper', desc: 'Hold what you have. Stronger garrisons, safer retreats and a tougher champion.', perks: { hold: .12, safe: .10 }, hero: .06, signature: '+2 Guard in Showdowns', tactic: { def: 2 } },
+  vanguard: { name: 'Starbreaker', desc: 'Lead the charge. Stronger marches, fewer casualties and a harder-hitting champion.', lore: 'The first one across holds the door for the others.', perks: { atk: .10, loss: .08 }, hero: .07, signature: '+2 Power in Showdowns', tactic: { pow: 2 } },
+  scout: { name: 'Rift Runner', desc: 'Find the short way. Faster marches and weaker enemy hexes; your leader is quicker to strike.', lore: 'Measure the old road. Make a new turn when the old one ends.', perks: { spd: .10, foe: .06 }, hero: .04, signature: '+1 move and +2 Speed in Showdowns', tactic: { mov: 1, spd: 2 } },
+  guardian: { name: 'Garden Keeper', desc: 'Hold what you have. Stronger garrisons, safer retreats and a tougher champion.', lore: 'A flag is a promise to the people who will come home.', perks: { hold: .12, safe: .10 }, hero: .06, signature: '+2 Guard in Showdowns', tactic: { def: 2 } },
 };
 export const ASC_LEVELS = [1, 8, 15];
 export function ascensionRank(s) {
@@ -52,15 +52,15 @@ export const ECHO_RULES = [
 // Each five-stage expedition realm ends with a familiar boss's distorted memory.
 // Realms repeat, but seeded layouts, rules, and the player's selected route change.
 export const ECHO_REALMS = [
-  { id: 'garden', name: 'The Astral Gardens', desc: 'Luminous groves and scattered sanctuaries.', col: '#75dcae', boss: 'Madame Molt' },
-  { id: 'shard', name: 'The Shattered Causeway', desc: 'Ridges of floating stone split the approach into lanes.', col: '#dda0ff', boss: 'The Hollow Honker' },
-  { id: 'mirror', name: 'The Mirror Basin', desc: 'Silver channels and narrow islands reflect the crew.', col: '#79dffa', boss: 'Sergeant Squall' },
-  { id: 'cinder', name: 'The Cinder Citadel', desc: 'Ember-lit ramparts shelter the Echo garrison.', col: '#ffb184', boss: 'Overgoose Nox' },
+  { id: 'garden', name: 'The Astral Gardens', desc: 'Luminous groves and scattered sanctuaries. Something in the roots remembers the wrong flowerpot.', col: '#75dcae', boss: 'Madame Molt' },
+  { id: 'shard', name: 'The Shattered Causeway', desc: 'Ridges of floating stone split the approach into lanes. An unfinished bridge waits for the next plank.', col: '#dda0ff', boss: 'The Hollow Honker' },
+  { id: 'mirror', name: 'The Mirror Basin', desc: 'Silver channels and narrow islands reflect the crew. Watch for the reflection that puts its hand down first.', col: '#79dffa', boss: 'Sergeant Squall' },
+  { id: 'cinder', name: 'The Cinder Citadel', desc: 'Ember-lit ramparts shelter the Echo garrison. A chair is waiting by the window.', col: '#ffb184', boss: 'Overgoose Nox' },
 ];
 export const ECHO_ATTUNEMENTS = {
-  stride: { name: 'Rift Strider', cost: 4, desc: '+1 movement for every crew member during the first two turns.' },
-  lantern: { name: 'Lantern of Memory', cost: 6, desc: 'Every third turn, surviving crew recover 15% of their maximum health.' },
-  ward: { name: 'Mirror Ward', cost: 8, desc: 'Braced crew take 2 less damage from each hit.' },
+  stride: { name: 'Rift Strider', cost: 4, desc: '+1 movement for every crew member during the first two turns.', lore: 'A way to take the next step, not an order to follow the old path.' },
+  lantern: { name: 'Lantern of Memory', cost: 6, desc: 'Every third turn, surviving crew recover 15% of their maximum health.', lore: 'Light for somebody who may be looking for the way home.' },
+  ward: { name: 'Mirror Ward', cost: 8, desc: 'Braced crew take 2 less damage from each hit.', lore: 'What we learned from holding the line beside somebody.' },
 };
 const count = n => Math.max(0, Math.floor(Number(n) || 0));
 export function echoProgress(s) {

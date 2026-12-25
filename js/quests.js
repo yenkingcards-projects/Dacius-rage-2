@@ -130,7 +130,7 @@ function echoBody() {
   }).join('');
   const attunements = Object.entries(ECHO_ATTUNEMENTS).map(([id, a]) => {
     const owned = p.owned.includes(id), equipped = p.attune === id, canBuy = p.shards >= a.cost;
-    return `<div class="ucard ${equipped ? 'claim' : ''}"><div><b>${a.name}</b>${equipped ? ' · <b class="hl">Active</b>' : ''}<br><small>${a.desc}</small></div>
+    return `<div class="ucard ${equipped ? 'claim' : ''}"><div><b>${a.name}</b>${equipped ? ' · <b class="hl">Active</b>' : ''}<br><small>${a.desc}<br><i>${a.lore}</i></small></div>
     <div class="r"><button class="mini ${equipped || owned ? '' : canBuy ? 'gold' : 'off'}" data-a="p:echoequip:${equipped ? '' : id}">${equipped ? 'Remove' : owned ? 'Equip' : 'Unlock · ' + a.cost}</button></div></div>`;
   }).join('');
   return `<div style="padding:13px;background:radial-gradient(ellipse at top right,#53406a,#252138 65%);border:1px solid ${col};border-radius:14px;margin-bottom:10px">
@@ -138,7 +138,7 @@ function echoBody() {
     <p style="margin:8px 0"><b>Expedition ${e.stage}</b> · ${p.best} cleared · ${p.stars} ducks · ${p.fractures} fractured clears</p>
     <div style="display:flex;gap:4px">${roadmap}</div>
     <p style="margin:8px 0 0"><b style="color:#d5b7ff">✦ ${p.shards} Echo Shards</b> · ♛ ${p.seals} Warden Seals</p></div>
-    <p class="sub">Choose a route. The fractured path adds a second modifier and pays more. Both routes advance the same expedition, so you can retry either without losing your progress. The fifth stage of each realm is a two-phase Warden fight.</p>
+    <p class="sub"><b>Thrillhouse:</b> The Atlas remembers pieces of old days. Bring back the parts that disagree with the rest, even the little ones. The Grimoire will open new testimonies as we recover them.</p><p class="sub">Choose a route. The fractured path adds a second modifier and pays more. Both routes advance the same expedition, so you can retry either without losing your progress. The fifth stage of each realm is a two-phase Warden fight.</p>
     <div class="list">${cards}</div>
     <h4>Echo Attunements</h4><p class="sub">Spend shards to permanently unlock an attunement; freely swap your active one between battles. They only work inside Echo.</p><div class="list">${attunements}</div>
     <p class="sub c">Crew losses count normally; champions recover. Every Warden grants a seal, relic, extra gold and a larger crate.</p>`;
