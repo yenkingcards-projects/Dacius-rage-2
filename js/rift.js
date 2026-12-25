@@ -54,7 +54,9 @@ function hole(x, y, R, t) {
 }
 function words(txt, y, size, a = 1, color = '#fff') {
   if (a <= 0) return;
-  g.globalAlpha = a; g.font = `700 ${size}px system-ui, -apple-system, 'Segoe UI', sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const font = n => `700 ${n}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
+  g.globalAlpha = a; g.font = font(size); g.textAlign = 'center'; g.textBaseline = 'middle';
+  const fit = W - 28, tw = g.measureText(txt).width; if (tw > fit) { size = Math.max(10, size * fit / tw); g.font = font(size); } // a narrow phone: shrink to fit
   g.lineWidth = Math.max(2, size / 9); g.lineJoin = 'round'; g.strokeStyle = 'rgba(20,12,6,.7)'; g.strokeText(txt, W / 2, y); g.fillStyle = color; g.fillText(txt, W / 2, y); g.globalAlpha = 1;
 }
 function face(src, x, y, s, a = 1, ring = '#ffd04a') {
@@ -72,6 +74,32 @@ function goose(x, y, s, a, t) {
   const blink = Math.sin(t * 3) > .96 ? .2 : 1; g.fillStyle = '#ff2a2a'; g.shadowColor = '#ff2a2a'; g.shadowBlur = 14;
   g.fillRect(x + s * .04, y - s * .58, s * .07, s * .04 * blink); g.shadowBlur = 0; g.globalAlpha = 1;
 }
+
+// a golden duck, glowing, wings up when it laughs
+function gduck(x, y, s, a, t, laugh) {
+  if (a <= 0 || s <= 1) return;
+  g.globalAlpha = a;
+  const gl = g.createRadialGradient(x, y, s * .2, x, y, s * 1.6); gl.addColorStop(0, 'rgba(255,236,140,.75)'); gl.addColorStop(1, 'rgba(255,200,60,0)');
+  g.fillStyle = gl; g.beginPath(); g.arc(x, y, s * 1.6, 0, 7); g.fill();
+  g.lineWidth = Math.max(2, s * .06); g.strokeStyle = '#5a3408'; g.lineJoin = 'round';
+  const body = g.createLinearGradient(x - s, y - s, x + s, y + s); body.addColorStop(0, '#fff2a0'); body.addColorStop(.5, '#f2c03a'); body.addColorStop(1, '#c08a18');
+  g.fillStyle = body; g.beginPath(); g.ellipse(x, y + s * .25, s * .85, s * .55, 0, 0, 7); g.fill(); g.stroke();
+  const w = laugh ? -.9 - Math.sin(t * 18) * .15 : -.2; g.save(); g.translate(x - s * .15, y + s * .1); g.rotate(w); g.beginPath(); g.ellipse(-s * .35, 0, s * .5, s * .25, 0, 0, 7); g.fillStyle = '#e8b030'; g.fill(); g.stroke(); g.restore();
+  g.beginPath(); g.arc(x + s * .5, y - s * .35, s * .38, 0, 7); g.fillStyle = body; g.fill(); g.stroke();
+  const open = laugh ? .14 + Math.abs(Math.sin(t * 16)) * .1 : .03;
+  g.fillStyle = '#ff9a2a'; g.beginPath(); g.moveTo(x + s * .8, y - s * .4 - s * open); g.lineTo(x + s * 1.22, y - s * .32); g.lineTo(x + s * .8, y - s * .26 + s * open); g.closePath(); g.fill(); g.stroke();
+  g.fillStyle = '#2a1608'; g.beginPath(); g.arc(x + s * .6, y - s * .45, s * .06, 0, 7); g.fill();
+  g.globalAlpha = 1;
+}
+function lantern(x, y, s, a, t, i) {
+  if (a <= 0) return;
+  g.globalAlpha = a; g.fillStyle = '#3a2410'; g.fillRect(x - s * .06, y - s * .9, s * .12, s * .9);
+  const p = 1 + Math.sin(t * 3 + i) * .08, gl = g.createRadialGradient(x, y - s, 1, x, y - s, s * 1.4 * p);
+  gl.addColorStop(0, 'rgba(255,246,190,1)'); gl.addColorStop(.35, 'rgba(255,208,74,.7)'); gl.addColorStop(1, 'rgba(255,208,74,0)');
+  g.fillStyle = gl; g.beginPath(); g.arc(x, y - s, s * 1.4 * p, 0, 7); g.fill();
+  g.fillStyle = '#fff6c8'; g.beginPath(); g.arc(x, y - s, s * .28, 0, 7); g.fill(); g.globalAlpha = 1;
+}
+function sparkle(x, y, r, c) { g.fillStyle = c; g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r * .25, y - r * .25); g.lineTo(x + r, y); g.lineTo(x + r * .25, y + r * .25); g.lineTo(x, y + r); g.lineTo(x - r * .25, y + r * .25); g.lineTo(x - r, y); g.lineTo(x - r * .25, y - r * .25); g.closePath(); g.fill(); }
 
 const SCENES = {
   open: o => ({ len: 10, beats: [[.2, 'whoosh'], [2.8, 'alarm'], [3.5, 'crack'], [4.1, 'crack'], [4.6, 'crack'], [5, 'boom'], [5.1, 'thud'], [7, 'star'], [8.6, 'honk']],
@@ -124,6 +152,58 @@ const SCENES = {
     },
     cards: [['world', `${o.size}x the land`, 'Room for armies far bigger than the Sprawl ever held.'], ['gold', 'Void land pays double', 'Every hex here makes twice what it would on the Sprawl.'], ['yard', 'Your Yard just got bigger', '32×32 tiles, then 36×36 at one-quarter of the Void and 40×40 at three-quarters. Keep everything you built.'], ['champ', `${HEROES[o.lead].name} leads`, PERKS[o.lead].desc], ['raid', 'Five rivals', 'The other champions are taking land too. Beat them to it.'], ...(o.chest ? [['chest', 'Rift chest', `+${o.chest} Golden Ducks, ${o.relic || 'a relic'} and full stores.`]] : [])],
     btn: 'Into the Void!' }),
+
+  // every hex of the Void: the land turns gold, the gardens light each other up, and one laugh rings out
+  laugh: o => ({ len: 17, beats: [[.2, 'whoosh'], [.9, 'pop'], [2.6, 'hum'], [3.2, 'star'], ...Array.from({ length: 12 }, (_, i) => [5.4 + i * .2, 'chime']), [8.5, 'hum'], [11.2, 'gquack'], [11.3, 'boom'], [13.8, 'coins'], [14.2, 'star']],
+    draw(t) {
+      const cx = W / 2, cy = H * .55, rings = 10, s = Math.min(W / (rings * 3.25 + 1.5), H / 26), M = Math.min(W, H);
+      sky(t, 1 - ease(ramp(t, 12, 14)) * .7);
+      const wave = ease(ramp(t, 2.6, 5.2)) * (rings + 1), last = t > .8 && t < 1.6;
+      field(cx, cy, s, rings, (q, r) => {
+        const d = Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r));
+        if (d < wave) { const k = (q * 5 + r * 3 + 99) % 4; return [['#f2c03a', '#e8b030', '#ffd84a', '#d8a020'][k], 'rgba(120,70,0,.45)']; }
+        if (last && q === 2 && r === -1) return ['#c8ffb0', '#fff'];
+        return (q + r) % 3 ? ['#3a9a4c', 'rgba(0,0,0,.3)'] : ['#2f8a42', 'rgba(0,0,0,.3)'];
+      });
+      // the twelve gardens, and the gold roads between them
+      const R = s * 9.5, lp = i => { const a = i / 12 * Math.PI * 2 - Math.PI / 2; return [cx + Math.cos(a) * R, cy + Math.sin(a) * R * .62]; };
+      const road = ease(ramp(t, 6.6, 8.2));
+      if (road > 0) {
+        g.strokeStyle = 'rgba(255,220,110,.85)'; g.lineWidth = Math.max(2, s * .22); g.shadowColor = '#ffd04a'; g.shadowBlur = 10; g.lineCap = 'round';
+        g.beginPath(); for (let i = 0; i <= 12 * road; i++) { const [x, y] = lp(i % 12); i ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
+        for (let i = 0; i < 12; i++) { const [x, y] = lp(i), k = ease(ramp(t, 7 + i * .05, 8.2)); if (k > 0) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + (cx - x) * k, y + (cy - y) * k); g.stroke(); } }
+        g.shadowBlur = 0; g.lineCap = 'butt';
+      }
+      for (let i = 0; i < 12; i++) { const [x, y] = lp(i); lantern(x, y, s * 1.1, ramp(t, 5.4 + i * .2, 5.7 + i * .2), t, i); }
+      // the quiet before it
+      const dim = ramp(t, 8.4, 9.4) * (1 - ramp(t, 11.1, 11.4)) * .55;
+      if (dim > 0) { g.fillStyle = `rgba(6,2,16,${dim})`; g.fillRect(0, 0, W, H); }
+      // the golden duck comes down, and laughs
+      const dy = H * .42 - (1 - ease(ramp(t, 9.6, 11))) * H * .6, laughing = t > 11.2 && t < 13.2;
+      gduck(cx - M * .04, dy, M * .13 * (1 + .08 * Math.sin(t * 2)), ramp(t, 9.6, 10.2), t, laughing);
+      if (t > 11.2) { // rays and a flash
+        const k = ramp(t, 11.2, 13.5); g.save(); g.translate(cx, dy); g.rotate(t * .3);
+        for (let i = 0; i < 16; i++) { g.rotate(Math.PI / 8); g.fillStyle = `rgba(255,230,120,${.22 * (1 - k * .6)})`; g.beginPath(); g.moveTo(0, 0); g.lineTo(M * 1.2, -M * .06); g.lineTo(M * 1.2, M * .06); g.closePath(); g.fill(); }
+        g.restore();
+        if (t < 12) { g.fillStyle = `rgba(255,244,190,${.9 * (1 - ramp(t, 11.2, 12))})`; g.fillRect(0, 0, W, H); }
+      }
+      // Glimmer falls on everything
+      const rain = ramp(t, 12.6, 14);
+      if (rain > 0) for (const [x, y, r, p] of STARS) { const yy = ((y + t * .22 + p) % 1) * H, a = rain * (.5 + .5 * Math.sin(t * 4 + p * 3)); g.globalAlpha = a; sparkle(x * W, yy, (r + 1.2) * 2.2, p > 3 ? '#fff6c8' : '#ffd84a'); }
+      g.globalAlpha = 1;
+      HERO_ORDER.forEach((id, i) => { const a = i / 6 * Math.PI * 2 + t * .25, x = cx + Math.cos(a) * M * .36, y = H * .62 + Math.sin(a) * M * .18, p = ease(ramp(t, 14.4 + i * .12, 14.8 + i * .12)); face(heroCard(id, 56), x, y, 44 * p, p, '#ffd04a'); });
+      const big = Math.min(30, W / 15), small = Math.min(20, W / 20);
+      words('The last hex of the Void is yours.', H * .12, big, ramp(t, .3, 1) * (1 - ramp(t, 2.4, 2.8)));
+      words('Every hex. All of it.', H * .12, big, ramp(t, 3, 3.5) * (1 - ramp(t, 4.9, 5.3)), '#ffe68a');
+      words('The twelve gardens can see each other again.', H * .12, small, ramp(t, 6, 6.5) * (1 - ramp(t, 8.2, 8.6)), '#fff6c8');
+      words('Come along now...', H * .12, small, ramp(t, 8.8, 9.2) * (1 - ramp(t, 9.9, 10.3)), '#d8a8ff');
+      words('QUACK!', H * .14, Math.min(64, W / 6), ease(ramp(t, 11.2, 11.5)) * (1 - ramp(t, 12.4, 12.8)), '#fff2a0');
+      words('No echo came back.', H * .14, big, ramp(t, 12.6, 13.1) * (1 - ramp(t, 13.9, 14.2)));
+      words('THE GOLDEN LAUGH', H * .12, Math.min(46, W / 9), ease(ramp(t, 14.1, 14.7)), '#ffd84a');
+      words('Glimmer is falling on your Yard.', H * .19, small, ramp(t, 14.8, 15.3));
+    },
+    cards: [['glimmer', 'Glimmer', `A brand new resource. Build a Glimmer Well (Shop, Resources). ${o.gardens ? `Your ${o.gardens} lit gardens send some too.` : 'Every garden you light sends some too.'}`], ['gild', 'Gilding', 'Turn buildings and crew gold, star by star. Every star makes them stronger.'], ['star', 'The whole Void is yours', `Everything you make is up ${o.prod}% for good.`], ['gold', 'A golden chest', `${o.gold} Golden Ducks, a relic and ${o.glim} Glimmer to start.`]],
+    btn: 'Make it gold!' }),
 };
 
 function frame(now) {
@@ -163,7 +243,7 @@ export const riftPlaying = () => !!el;
 // A cinematic is only available to replay after its real unlock/reward occurred.
 // Reading this list cannot unlock or pay for anything.
 export function riftReplayKinds(state) {
-  return ['open', 'dive'].filter(kind => !!state.rift?.[kind]);
+  return [...['open', 'dive'].filter(kind => !!state.rift?.[kind]), ...(state.glim?.seen ? ['laugh'] : [])];
 }
 // for the tests: the scenes, without a screen
 export const _scenes = SCENES;

@@ -24,6 +24,7 @@ import { HOL } from './art.js';
 import { demoMode, demoDefenseTile } from './voiddemo.js';
 import { questMenu } from './quests.js';
 import { storyMenu } from './story.js';
+import { laughCheck, gildMenu } from './gild.js';
 
 const scenes = { yard, map: sprawl, raid, td: siege, tac: showdown, bow };
 let cur = null, curName = '';
@@ -33,7 +34,7 @@ function go(name, opts) {
   if (name === 'defend') { name = 'raid'; opts = { ...opts, mode: 'defend' }; }
   if (cur && cur.exit) cur.exit();
   closeSheet(); if (cur) wipe();
-  curName = name; cur = scenes[name]; V.scene = cur; setActivityFocus(name !== 'yard' && name !== 'map');
+  curName = name; cur = scenes[name]; V.scene = cur; V.gildLook = null; setActivityFocus(name !== 'yard' && name !== 'map');
   cur.enter(go, opts || {});
 }
 
@@ -65,7 +66,7 @@ function boot() {
   const before = snapshot(), notes = tick();
   go('yard');
   refreshHud();
-  $('#hud').addEventListener('click', e => { if (curName !== 'yard' || sheetOpen() || S.tut < 99) return; if (e.target.closest('#res-gold')) { unlock(); sfx('tap'); onBar(dailyDue() ? 'ducks' : 'dshop'); } else if (e.target.closest('.lvl')) { unlock(); sfx('tap'); onBar('rank'); } });
+  $('#hud').addEventListener('click', e => { if (curName !== 'yard' || sheetOpen() || S.tut < 99) return; if (e.target.closest('#res-gold')) { unlock(); sfx('tap'); onBar(dailyDue() ? 'ducks' : 'dshop'); } else if (e.target.closest('#res-glimmer')) { unlock(); sfx('tap'); gildMenu(); } else if (e.target.closest('.lvl')) { unlock(); sfx('tap'); onBar('rank'); } });
   loadScreen(() => {
     const demo = demoMode(), start = new URLSearchParams(location.search).get('start');
     if (demo === 'td' && S.mapOn === 'void') { const k = demoDefenseTile(S); if (k) return go('td', {k}); }
@@ -98,7 +99,8 @@ function boot() {
       const due = S.nextRaid <= Date.now();
       for (const n of tick()) { backgroundNotice(n); if (!inActivity() && !sheetOpen()) sfx('build'); }
       if (!inActivity() && !sheetOpen()) flushBackgroundNotices();
-      if ((curName === 'yard' || curName === 'map') && !sheetOpen() && S.tut >= 99) popNew();
+      if ((curName === 'yard' || curName === 'map') && !sheetOpen() && !inActivity() && S.tut >= 99 && !$('#load')) laughCheck();
+      if ((curName === 'yard' || curName === 'map') && !sheetOpen() && S.tut >= 99 && !$('#rift')) popNew();
       if (curName === 'yard' || curName === 'map' || (curName === 'td' && siege.building)) refreshHud();
       if (curName === 'yard' && !sheetOpen() && $('#placebar').classList.contains('hidden')) { corner(); selbar(); }
       if (due && !wasDue) { if (inActivity()) backgroundNotice('Duck raid waiting outside your Yard.', 'warn');

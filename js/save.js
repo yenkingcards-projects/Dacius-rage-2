@@ -61,6 +61,7 @@ function fresh() {
     gardens: {}, // Garden Seals and rewards stay with the Yard across both maps
     lore: { got: {}, seen: {} }, // Grimoire pages found and read (grimoire.js)
     voidTier: PRE_VOID_MAX, // permanent highest Rage Hall tier unlocked by Void progress
+    glim: null, // gild.js: a late unlock. { at: paid, seen: scene watched, n: Glimmer, b/u: gild stars by building and crew type }
   };
 }
 
@@ -178,6 +179,21 @@ export function syncVoidTier() {
   return Math.min(VOID_MAX, Math.max(PRE_VOID_MAX, hallLv(), S.voidTier || PRE_VOID_MAX));
 }
 export const hallCap = () => syncVoidTier();
+// Is every hex of the Void yours? Counts the land you can reach from your Yard over dry ground (from either map).
+const reachLand = new Map();
+export function voidFull() {
+  const w = S.mapOn === 'void' ? S.world : S.maps && S.maps.void && S.maps.void.world;
+  if (!w || (w.R || WORLD_R) <= WORLD_R) return false;
+  const key = w.seed + ':' + w.R;
+  let land = reachLand.get(key);
+  if (!land) {
+    const tiles = makeWorld(w.seed, w.R), seen = new Set(['0,0']), todo = ['0,0'];
+    while (todo.length) { const [q, r] = todo.pop().split(',').map(Number); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]]) { const k = (q + a) + ',' + (r + b), t = tiles.get(k); if (t && t.land !== 'lake' && !seen.has(k)) { seen.add(k); todo.push(k); } } }
+    land = [...seen]; reachLand.set(key, land);
+  }
+  for (const k of land) if (!w.owned[k]) return false;
+  return true;
+}
 export function upgradeLock(e) {
   const n = e.lv + 1;
   if (n > B[e.t].max) return 'Already max level.';
@@ -234,7 +250,10 @@ export function addRelic(id) {
 }
 export const findRelic = (luck = 0) => addRelic(rollRelic(Math.random, S.relics, luck));
 // How much more a resource building makes: land, boosters in reach and relics.
-export function prodX(e, land = bonus().prod) { const f = fx(); return (1 + land + boostsFor(S.yard, e).prod) * (1 + f.prod + f[B[e.t].res]); }
+export function prodX(e, land = bonus().prod) { const f = fx(); return (1 + land + boostsFor(S.yard, e).prod) * (1 + f.prod + (f[B[e.t].res] || 0)) * gildMul(S.glim && S.glim.b[e.t]); }
+// Gilding (gild.js): each star makes that kind of building or crew 6% better.
+export const GILD_MAX = 5, gildMul = n => 1 + .06 * Math.min(GILD_MAX, n || 0);
+export const gildU = k => gildMul(S.glim && S.glim.u[k]);
 // Everything that helps turrets and crew in Hold the Line.
 export function siegeGear() { const f = fx(); return { ...f, dmg: (1 + f.dmg) * (1 + siegeAmp(lvOf('amp'))) - 1, rate: (1 + f.rate) * (1 + siegeData(lvOf('data'))) - 1 }; }
 
@@ -380,7 +399,7 @@ export function rushChamp() {
 
 // ---- garrisons: crew posted on land you hold. They march there, live there, and fight for it ----
 export const armyRoom = g => { let n = 0; for (const k in g || {}) n += g[k] * U[k].house; return n; };
-export const armyPower = g => { let n = 0; for (const k in g || {}) n += g[k] * U[k].house * unitMul(unitLv(k)); return Math.round(n); };
+export const armyPower = g => { let n = 0; for (const k in g || {}) n += g[k] * U[k].house * unitMul(unitLv(k)) * gildU(k); return Math.round(n); };
 export const postLv = k => S.posts[k] || 0;
 export const postEffect = k => inVoid() ? roleEffects(S.postRoles, S.world.owned, k) : { role: null, links: 0, room: 0, hold: 0, research: 0, sight: 0, income: 0 };
 export function postResearch() { const v = inVoid() ? S : S.maps.void; return v ? networkResearch(v.world, v.postRoles) : 0; }
@@ -654,6 +673,7 @@ export function collectAll() {
 export function collect(e) {
   const d = B[e.t];
   if (d.kind !== 'prod' || (e.buf || 0) < 1) return 0;
+  if (d.res === 'glimmer') { if (!S.glim) return 0; const n = Math.floor(e.buf); S.glim.n += n; e.buf -= n; return n; }
   const got = gain({ [d.res]: Math.floor(e.buf) })[d.res] || 0;
   e.buf -= got;
   return got;

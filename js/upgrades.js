@@ -1,4 +1,5 @@
 // The upgrade manager: everything you could build or upgrade right now, best pick first, one tap each.
+import { extraBuild } from './gild.js';
 import { B, U, UNIT_ORDER, UNIT_MAX, SHOP_TABS, RES, POST_PAY, cost, buildTime, researchCost, skipCost, unitMul } from './data.js';
 import { S, persist, hallLv, lvOf, countOf, limitOf, capOf, busy, builders, afford, startUpgrade, rush, rushCost, isDeco, getWorld, unitLv, unitCap, startResearch, researchSecs, fx, canSkip, skipPost, postLv, HOME, hallCap, upgradeLock, upJump, researchJump, postJump } from './save.js';
 import { openSheet, closeSheet, toast, costHtml, time, jumpLine, steady } from './ui.js';
@@ -38,7 +39,7 @@ function items() {
     const { e, n } = seen[t], to = e.lv + 1, c = cost(e.t, to), bt = buildTime(e.t, to) * (1 - fx().build), lock = upgradeLock(e), [score, why] = advice(e), can = afford(c) && !lock && (free || !bt);
     out.push({ key: 'b' + t, g: 'yard', n, score: score + (can ? 200 : lock ? -200 : 0), can, lock, why: lock || why, img: buildingCard(e.t, to, 52), name: B[e.t].name, lv: `${e.lv} → ${to}`, c, bt, act: 'up:' + e.id, jump: free || !bt ? upJump(e) : null, jact: 'upj:' + e.id });
   }
-  for (const t of Object.values(SHOP_TABS).flatMap(s => s.list)) {
+  for (const t of [...Object.values(SHOP_TABS).flatMap(s => s.list), ...extraBuild()]) {
     const left = limitOf(t) - countOf(t); if (left < 1) continue;
     const c = cost(t, 1), bt = buildTime(t, 1) * (1 - fx().build), can = afford(c) && (free || !bt);
     out.push({ key: 'new' + t, g: 'yard', n: left, score: (t === 'fence' ? 35 : 72) + (can ? 200 : 0), can, why: `You can build ${left} more`, img: buildingCard(t, 1, 52), name: B[t].name, lv: 'New', c, bt, act: 'new:' + t });

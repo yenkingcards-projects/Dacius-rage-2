@@ -95,7 +95,7 @@ function painter(g, ax, ay) {
 
 // ---- building sprites ----
 const SIEGE_SPRITES = new Set(['arc', 'gravity']); // battle-only turrets, deliberately outside the Yard building catalog
-const HEAD = { arc: 120, gravity: 124, hall: 150, laser: 120, throne: 150, lawn: 90, maptable: 100, data: 110, fountain: 96 };
+const HEAD = { well: 104, arc: 120, gravity: 124, hall: 150, laser: 120, throne: 150, lawn: 90, maptable: 100, data: 110, fountain: 96 };
 export function buildingSprite(t, lv = 1) {
   const k = t + ':' + lv + (HOL.snow ? '*' : '');
   if (cache.has(k)) return cache.get(k);
@@ -130,6 +130,23 @@ export function buildingSprite(t, lv = 1) {
   out.w = W; out.h = H; out.ax = ax; out.ay = ay;
   cache.set(k, out);
   return out;
+}
+// The same building, gilded: a gold wash that grows with each star (1 to 5), and a shine across it.
+export function gildSprite(t, lv, n) {
+  const k = 'gild:' + t + ':' + lv + ':' + n + (HOL.snow ? '*' : '');
+  if (cache.has(k)) return cache.get(k);
+  const src = buildingSprite(t, lv), c = mk(src.width, src.height), g = c.getContext('2d');
+  const w = c.width, h = c.height, L = mk(w, h), l = L.getContext('2d');
+  // a gold layer cut to the building's shape, blended as colour so the detail and shading stay, plus a shine band
+  const lay = fill => { l.globalCompositeOperation = 'source-over'; l.clearRect(0, 0, w, h); l.fillStyle = fill; l.fillRect(0, 0, w, h); l.globalCompositeOperation = 'destination-in'; l.drawImage(src, 0, 0); };
+  const gr = l.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#ffe680'); gr.addColorStop(.5, '#f0b020'); gr.addColorStop(1, '#b87808');
+  g.drawImage(src, 0, 0); lay(gr);
+  g.globalCompositeOperation = 'color'; g.globalAlpha = Math.min(.9, .3 + .12 * n); g.drawImage(L, 0, 0);
+  const sh = l.createLinearGradient(0, h, w, 0); sh.addColorStop(.4, 'rgba(255,250,220,0)'); sh.addColorStop(.5, 'rgba(255,250,220,1)'); sh.addColorStop(.6, 'rgba(255,250,220,0)'); lay(sh);
+  g.globalCompositeOperation = 'screen'; g.globalAlpha = .12 + .06 * n; g.drawImage(L, 0, 0);
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  c.w = src.w; c.h = src.h; c.ax = src.ax; c.ay = src.ay; cache.set(k, c);
+  return c;
 }
 
 // ---- level dressing, shared by every building ----
@@ -318,6 +335,20 @@ export const DRAW = {
     p.cyl(1, 1, .66, 0, 9, stone, shade(stone, .25)); p.cyl(1, 1, .56, 8, 9, '#7a3a1e', '#a8542a');
     p.cyl(1, 1, .2, 9, 26, stone); p.cyl(1, 1, .36, 26, 31, stone, '#a8542a');
     if (T) { p.cyl(1, 1, .12, 31, 42, stone); p.cyl(1, 1, .24, 42, 46, stone, '#a8542a'); }
+  },
+  well(p, lv) {
+    // a round stone well with a gold rim, a pool of Glimmer, a peaked roof on two posts and a bucket
+    const T = tier(lv), stone = ['#b8b0a2', '#a8b4c8', '#e8dcc0'][T], gold = '#f2c03a', g = p.g;
+    p.box(.12, .12, 1.76, 1.76, 0, 4, STONE, { top: lv >= 11 ? '#3a3f5a' : '#b0aa9e' });
+    p.cyl(1, 1, .62, 4, 22, stone, shade(stone, .2)); p.cyl(1, 1, .64, 22, 25, gold, '#ffe68a'); p.cyl(1, 1, .5, 24, 25, '#fff2a8', '#fff6c8');
+    const [cx, cy] = p.P(1, 1); const gr = g.createRadialGradient(cx, cy - 25, 1, cx, cy - 25, 30); gr.addColorStop(0, 'rgba(255,250,210,.95)'); gr.addColorStop(1, 'rgba(255,214,90,0)');
+    g.fillStyle = gr; g.beginPath(); g.ellipse(cx, cy - 25, 30, 15, 0, 0, 7); g.fill();
+    for (const [u, v] of [[.5, .5], [1.5, 1.5]]) p.box(u - .07, v - .07, .14, .14, 24, 62, '#7a4a26');
+    p.gableU(.35, .35, 1.3, 1.3, 62, 20, T ? '#3a2a6a' : '#8a3a2a', '#5a3420');
+    const [rx, ry] = p.P(1, 1, 84); circ(g, rx, ry, 4, gold); star(g, rx, ry - 9, 5, '#fff6c0');
+    const [bx, by] = p.P(1.05, 1.05, 40); g.strokeStyle = '#3a2614'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(bx, by - 18); g.lineTo(bx, by - 4); g.stroke();
+    g.fillStyle = '#a8742a'; g.strokeStyle = INK; g.lineWidth = 1.4; g.beginPath(); g.moveTo(bx - 6, by - 4); g.lineTo(bx + 6, by - 4); g.lineTo(bx + 4, by + 6); g.lineTo(bx - 4, by + 6); g.closePath(); g.fill(); g.stroke();
+    for (let i = 0; i < 2 + T * 2; i++) { const a = i * 2.3, [x, y] = p.P(1 + Math.cos(a) * .3, 1 + Math.sin(a) * .3, 30 + (i % 3) * 7); star(g, x, y, 2.4 + (i % 2), i % 2 ? '#fff6c0' : '#ffd86a'); }
   },
   amp(p, lv) {
     // two guitar cabinets with a head on top
@@ -1005,6 +1036,15 @@ const blade = (g, f) => { // one crossed sword; f flips it
   hl(g, [[X(20), 52], [X(44), 76]], '#f2c03a', 6); hl(g, [[X(28), 68], [X(14), 82]], '#a0582a', 8);
 };
 export const HI_DRAW = {
+  glimmer: g => { // a four-point gold sparkle with a small one beside it
+    const sp = (x, y, r, c) => hp(g, [[x, y - r], [x + r * .28, y - r * .28], [x + r, y], [x + r * .28, y + r * .28], [x, y + r], [x - r * .28, y + r * .28], [x - r, y], [x - r * .28, y - r * .28]], c);
+    sp(44, 50, 40, '#ffd84a'); sp(44, 50, 18, '#fff6c8', 0); sp(78, 20, 14, '#fff0a0');
+  },
+  gild: g => { // a gold star on a little brush
+    hl(g, [[18, 80], [44, 54]], '#a0582a', 8); hp(g, [[40, 50], [52, 46], [58, 58], [46, 62]], '#f4e6bc');
+    const st = (x, y, r) => { const pts = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * .45 : r; pts.push([x + Math.cos(a) * q, y + Math.sin(a) * q]); } hp(g, pts, '#ffd84a'); };
+    st(64, 34, 28);
+  },
   raid: g => { blade(g, 1); blade(g); },
   world: g => { // a folded map with a pin in it
     hp(g, [[8, 26], [34, 16], [34, 76], [8, 86]], '#f4e6bc'); hp(g, [[34, 16], [62, 26], [62, 86], [34, 76]], '#dcc890'); hp(g, [[62, 26], [88, 16], [88, 76], [62, 86]], '#f4e6bc');

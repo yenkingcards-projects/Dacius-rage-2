@@ -204,6 +204,7 @@ export function hud(cap, used, room, busy, hallLv, land, rk = [1, 0]) {
         <div class="chip">${icon('hammer', 18)}<b class="t" id="h-bld"></b></div></div>
       <div class="col r">${RES_KEYS.map(k => `<div class="res" id="res-${k}"><i></i><span class="t"></span><em></em>${icon(k, 32)}</div>`).join('')}
         <div class="res" id="res-gold"><i style="background:#f2c03a;width:100%;opacity:.25"></i><span class="t"></span>${icon('gold', 32)}</div>
+        <div class="res hidden" id="res-glimmer"><i style="background:#ffe68a;width:100%;opacity:.3"></i><span class="t"></span></div>
         <div class="res" id="res-crew"><i style="background:#3a7ae0"></i><span class="t"></span>${icon('crew', 32)}</div></div>`;
     h.dataset.ready = 1;
   }
@@ -219,6 +220,8 @@ export function hud(cap, used, room, busy, hallLv, land, rk = [1, 0]) {
     p.classList.toggle('full', f >= .999);
   }
   $('#res-gold span').textContent = S.gold;
+  const gl = $('#res-glimmer'), on = !!(S.glim && S.glim.at); gl.classList.toggle('hidden', !on);
+  if (on) { if (!gl.querySelector('img')) gl.insertAdjacentHTML('beforeend', icon('glimmer', 32)); gl.querySelector('span').textContent = fmt(Math.floor(S.glim.n)); }
   $('#res-crew span').textContent = used + '/' + room;
   $('#res-crew i').style.width = Math.min(100, used / room * 100) + '%';
   $('#h-lv').textContent = hallLv;

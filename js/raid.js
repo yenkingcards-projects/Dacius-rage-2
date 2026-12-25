@@ -3,7 +3,8 @@ import { terrainGuard } from './gardens.js';
 import { cheer } from './holidays.js';
 import { cheerRow } from './merchant.js';
 import { B, U, UNIT_ORDER, HEROES, HERO_ORDER, CHAMPS, POWER_CD, GRID, RES_KEYS, RES, POSSUM_B } from './data.js';
-import { yardSize, S, persist, lvOf, hallLv, gain, bonus, isDeco, hasHero, heroLv, heroX, fx as relics, findRelic, getWorld, nextSpeed, HOME, armyPower, armyRoom } from './save.js';
+import { yardSize, S, persist, lvOf, hallLv, gain, bonus, isDeco, hasHero, heroLv, heroX, fx as relics, findRelic, getWorld, nextSpeed, HOME, armyPower, armyRoom, gildU, gildMul } from './save.js';
+const gildB = t => gildMul(S.glim && S.glim.b[t]);
 import { planSheet, planName, squadsFor, squadSize, faces } from './plans.js';
 import { Battle, DT, duckWaves, partyWaves, campGuards } from './battle.js';
 import { beat, groupById, RIVALS } from './npc.js';
@@ -36,6 +37,7 @@ function stages() {
 }
 
 function enter(nav, opts) {
+  V.gildLook = opts.mode === 'defend' ? t => (S.glim && S.glim.b[t]) || 0 : null; // your own Yard shows its gold
   go = nav; ctx = opts; bt = null; sel = null; acc = 0; speed = S.speed || 1; holding = null; done = false; squads = []; parts = []; flash = 0; warned = 0; scout = 0;
   fitYard(false, opts.mode === 'defend' ? yardSize() : opts.friend ? (opts.friend.size || GRID) : GRID);
   $('#bar').classList.add('hidden'); $('#selbar').classList.add('hidden'); showHud(false);
@@ -79,20 +81,20 @@ function start(hero) {
   if (ctx.mode === 'defend') {
     const layout = S.yard.filter(e => !e.fresh && !isDeco(e)).map(e => ({ t: e.t, lv: e.lv, x: e.x, y: e.y }));
     const land = bonus().land, seed = hash(S.world.seed, Date.now() / 1000 | 0);
-    bt = new Battle({ layout, size: yardSize(), mode: 'defend', waves: duckWaves(hallLv(), land, seed, yardSize()), duckMul: 1 + .12 * (hallLv() - 1) + land * .01, seed, limit: 120, gear: relics() });
+    bt = new Battle({ layout, size: yardSize(), mode: 'defend', waves: duckWaves(hallLv(), land, seed, yardSize()), duckMul: 1 + .12 * (hallLv() - 1) + land * .01, seed, limit: 120, gear: relics(), gild: gildB });
     if (ctx.skip) bt.finish(); else { sfx('alarm'); banner('Ducks incoming!'); }
   } else if (ctx.friendly) {
     // practice raid on a friend's Yard: no loot, no crew lost
     const layout = ctx.friendly.layout.map(e => ({ ...e, loot: B[e.t].kind === 'core' || B[e.t].kind === 'store' || B[e.t].kind === 'prod' ? { planks: 1, bolts: 1, snacks: 1 } : null }));
     pot = { planks: 0, bolts: 0, snacks: 0 };
-    bt = new Battle({ layout, army: { ...army() }, hero, lawn: lvOf('lawn') || 1, levels: S.levels, heroLv: heroLv(hero), heroX: heroX(hero), size: ctx.friendly.size || GRID, mode: 'raid', seed: hash(7, Date.now() / 1000 | 0), defendAll: 1 });
+    bt = new Battle({ layout, army: { ...army() }, hero, lawn: lvOf('lawn') || 1, levels: S.levels, heroLv: heroLv(hero), heroX: heroX(hero), gildU, size: ctx.friendly.size || GRID, mode: 'raid', seed: hash(7, Date.now() / 1000 | 0), defendAll: 1 });
     sel = UNIT_ORDER.find(k => bt.army[k] > 0) || 'hero';
     scout = SCOUT; maskTiles = [];
     for (let j = 0; j < bt.N; j++) for (let i = 0; i < bt.N; i++) if (bt.mask[j * bt.N + i]) maskTiles.push([i, j]);
   } else if (ctx.group) {
     const gp = ctx.group, seed = hash(gp.id, gp.t0 / 1000 | 0);
     pot = groupReward(gp);
-    bt = new Battle({ layout: [], army: { ...army() }, hero, lawn: lvOf('lawn') || 1, levels: S.levels, heroLv: heroLv(hero), heroX: heroX(hero), mode: 'field', crewMul: 1 + relics().crew, waves: partyWaves(gp.power, seed), duckMul: 1 + .1 * (hallLv() - 1), seed, limit: 120 });
+    bt = new Battle({ layout: [], army: { ...army() }, hero, lawn: lvOf('lawn') || 1, levels: S.levels, heroLv: heroLv(hero), heroX: heroX(hero), gildU, mode: 'field', crewMul: 1 + relics().crew, waves: partyWaves(gp.power, seed), duckMul: 1 + .1 * (hallLv() - 1), seed, limit: 120 });
     sel = UNIT_ORDER.find(k => bt.army[k] > 0) || 'hero';
     scout = 10; maskTiles = [];
     for (let j = 0; j < bt.N; j++) for (let i = 0; i < bt.N; i++) if (bt.mask[j * bt.N + i]) maskTiles.push([i, j]);
@@ -100,7 +102,7 @@ function start(hero) {
   } else {
     const t = ctx.tile, layout = campFor(t);
     pot = lootTotal(layout);
-    bt = new Battle({ layout, army: { ...army() }, hero, lawn: lvOf('lawn') || 1, levels: S.levels, heroLv: heroLv(hero), heroX: heroX(hero), mode: 'raid', seed: hash(t.seed, Date.now() / 1000 | 0), crewMul: surrounded().mul * (1 + relics().crew),
+    bt = new Battle({ layout, army: { ...army() }, hero, lawn: lvOf('lawn') || 1, levels: S.levels, heroLv: heroLv(hero), heroX: heroX(hero), gildU, mode: 'raid', seed: hash(t.seed, Date.now() / 1000 | 0), crewMul: surrounded().mul * (1 + relics().crew),
       guards: campGuards(t.L, layout, t.seed), duckMul: (1 + .12 * (t.L - 1) + (t.type === 'lair' ? .02 * t.L : 0)) * terrainGuard(t) });
     sel = UNIT_ORDER.find(k => bt.army[k] > 0) || 'hero';
     scout = SCOUT; tutNote('raidstart');

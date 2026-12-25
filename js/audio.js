@@ -37,5 +37,9 @@ const SFX = {
   pop: () => tone(900, .05, 'sine', .06, .5),
   coins: () => [1046, 1318, 1568].forEach((f, i) => setTimeout(() => tone(f, .06, 'square', .03), i * 50)),
   alarm: () => { tone(600, .15, 'square', .04); setTimeout(() => tone(450, .15, 'square', .04), 170); },
+  chime: () => { tone(1318, .5, 'sine', .05); setTimeout(() => tone(1976, .6, 'sine', .03), 60); },
+  // one bright, happy quack with nothing after it
+  gquack: () => { tone(740, .1, 'triangle', .09, 1.25); tone(370, .12, 'square', .03, 1.2); setTimeout(() => { tone(980, .16, 'triangle', .09, .8); tone(490, .16, 'square', .03, .8); }, 110); },
+  hum: () => tone(110, 1.6, 'sine', .05, 1.02),
 };
 export function sfx(n) { const now = performance.now(); if (last[n] && now - last[n] < 45) return; last[n] = now; (SFX[n] || SFX.tap)(); }

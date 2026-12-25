@@ -3,7 +3,7 @@
 // Game code keeps working in "world px" (tile * T); toScreen/toWorld do the projection.
 // The Sprawl map uses the same camera but flat (V.iso = false).
 import { GRID, B } from './data.js';
-import { buildingSprite, drawLive, drawFence, rubble, scaffold, HWI, HHI, HOL, onSay } from './art.js';
+import { buildingSprite, gildSprite, star, drawLive, drawFence, rubble, scaffold, HWI, HHI, HOL, onSay } from './art.js';
 import { once, rgb, mix, rgba, rnd, grain, treePic, farLand, castOf, seamOf, smudge, puff, cloudShade, lampOpen, caustics, glow, calm, noise } from './light.js';
 import Glass, { start as glassStart, show as glassShow, pace } from './glass.js';
 
@@ -380,7 +380,7 @@ export function drawScene(list, units = [], drawUnit = null, opts = {}) {
     if (b.ghost) g.globalAlpha = .8;
     if (b.t === 'fence') drawFence(g, b, fences, z);
     else {
-      const sp = b.fresh ? buildingSprite('site', b.s) : buildingSprite(b.t, b.lv);
+      const gn = !b.fresh && V.gildLook ? V.gildLook(b.t) : 0, sp = b.fresh ? buildingSprite('site', b.s) : gn ? gildSprite(b.t, b.lv, gn) : buildingSprite(b.t, b.lv);
       let k = 1, bob = 0;
       if (b.flash > 0) { k = 1 + b.flash * .35; }
       if (b.pop > 0) { k *= 1 + Math.sin(b.pop * 12) * b.pop * .25; }
@@ -389,6 +389,7 @@ export function drawScene(list, units = [], drawUnit = null, opts = {}) {
       g.drawImage(sp, x, y, w, h);
       if (b.flash > 0) { g.globalAlpha = Math.min(.6, b.flash * 6); g.globalCompositeOperation = 'lighter'; g.drawImage(sp, x, y, w, h); g.globalCompositeOperation = 'source-over'; g.globalAlpha = b.ghost ? .8 : 1; }
       if (!b.fresh) drawLive(g, b, sx, sy + bob, z, V.t);
+      if (gn) for (let i = 0; i < gn; i++) { const p = V.t * .7 + i * 1.7 + b.x * .3, a = Math.sin(p * 2.3); if (a > .2) star(g, x + w * (.2 + .6 * ((i * .37 + b.y * .11) % 1)), y + h * (.25 + .4 * ((i * .53 + b.x * .07) % 1)), (2 + 2.5 * a) * z, '#fff6c0'); }
     }
     g.globalAlpha = 1;
     if (b.up && !b.ghost && !b.fresh) scaffold(g, b, sx, sy, z, V.t);

@@ -484,3 +484,7 @@ ul.got { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
 .ducks .shead { margin: 10px 0 2px; }
 .ucard.lux { background: linear-gradient(135deg, #fff6c8, #f2cf6a 55%, #d9a63a); border-color: #7a4a10; box-shadow: inset 0 0 0 2px #fff3b0, 0 2px 0 #7a4a10; }
 .ucard.lux .sico { background: radial-gradient(#fffbe6, #f6dc8a); border-radius: 10px; }
+/* gilding stars (gild.js) */
+.gstars { color: #d89a10; font-size: 13px; letter-spacing: 1px; white-space: nowrap; }
+.gstars i { font-style: normal; color: rgba(90,60,30,.28); }
+#res-glimmer span { color: #fff6c8; }

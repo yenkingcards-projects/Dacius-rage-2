@@ -11,6 +11,7 @@ import { sfx } from './audio.js';
 import { setMapStat, setBack, storyTabs, shelf, loreDue, loreNews, storyPagesFound } from './grimoire.js';
 import { playRift, riftReplayKinds } from './rift.js';
 import { voidSize, RIFT_PROD } from './conquer.js';
+import { laughOpts } from './gild.js';
 
 const Q = ['queen', 'Queen L'];
 const H = id => [id, { dacius: 'Dacius', twobeard: 'Twobeard', wheresscuba: 'Wheresscuba', barnold: 'Barnold', thrillhouse: 'Thrillhouse', bbear: 'BBear' }[id]];
@@ -428,15 +429,16 @@ const past = n => CHAPTERS.slice(0, n).map((x, i) => `<button class="ucard" data
 const riftScenes = {
   open: ['Watch the black hole open', 'The sky cracks over the Sprawl'],
   dive: ['Watch the jump again', 'Your champion enters the Void'],
+  laugh: ['Watch the golden laugh again', 'Every hex of the Void turns gold'],
 };
 function riftArchive() {
   const scenes = riftReplayKinds(S); if (!scenes.length) return '';
-  return `<p class="sub"><b>Rift cinematics</b> · Replay only</p><div class="list">${scenes.map(kind => `<button class="ucard" data-a="p:rift:${kind}"><div><b>${riftScenes[kind][0]}</b><br><small>${riftScenes[kind][1]}</small></div><div class="r">${icon('hole', 28)}</div></button>`).join('')}</div>`;
+  return `<p class="sub"><b>Rift cinematics</b> · Replay only</p><div class="list">${scenes.map(kind => `<button class="ucard" data-a="p:rift:${kind}"><div><b>${riftScenes[kind][0]}</b><br><small>${riftScenes[kind][1]}</small></div><div class="r">${icon(kind === 'laugh' ? 'glimmer' : 'hole', 28)}</div></button>`).join('')}</div>`;
 }
 function replayRift(kind) {
   if (!riftReplayKinds(S).includes(kind)) return;
   closeSheet();
-  playRift(kind, { lead: S.voidChamp || S.heroes[0] || 'dacius', size: voidSize(), prod: Math.round(RIFT_PROD * 100) }, () => setTimeout(storyMenu, 360));
+  playRift(kind, kind === 'laugh' ? laughOpts() : { lead: S.voidChamp || S.heroes[0] || 'dacius', size: voidSize(), prod: Math.round(RIFT_PROD * 100) }, () => setTimeout(storyMenu, 360));
 }
 
 export function storyMenu() {

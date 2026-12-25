@@ -15,6 +15,7 @@ import { V, T, HW, HH, rr, tileFill, drawGround, drawScene, fitYard, tileScreen,
 import { openSheet, closeSheet, toast, floatText, flyTo, costHtml, fmt, time, $, banner, HUBS, onHub, patchKids, jumpLine } from './ui.js';
 import { icon, iconCanvas, buildingCard, unitCard, buildingSprite, drawUnit, HOL } from './art.js';
 import { sfx } from './audio.js';
+import { glimOn, gildStars, extraBuild, gildMenu } from './gild.js';
 import { tut, tutNote } from './tut.js';
 import { trainMenu } from './train.js';
 import { planSheet } from './plans.js';
@@ -29,7 +30,7 @@ let selId = null, go = null, tab = 'res', pops = new Map(), edit = null;
 export const yard = { enter, exit, draw, update, tap, down, move, up, refresh };
 
 function enter(nav) {
-  go = nav; place = null; selId = null; edit = null; fitYard(true, yardSize()); corner(); selbar(); makeWalkers(); if (S.tut >= 99) lateGifts(); setTimeout(loreNews, 1500);
+  go = nav; place = null; selId = null; edit = null; V.gildLook = gildStars; fitYard(true, yardSize()); corner(); selbar(); makeWalkers(); if (S.tut >= 99) lateGifts(); setTimeout(loreNews, 1500);
 }
 function exit() { if (edit) cancelEdit(); place = null; selId = null; $('#placebar').classList.add('hidden'); $('#selbar').classList.add('hidden'); }
 function refresh() { if (V.boardSize !== yardSize()) { fitYard(true, yardSize()); makeWalkers(); } corner(); selbar(); }
@@ -144,6 +145,7 @@ export function selbar() {
     if (e.t === 'maptable' && !e.fresh) out.push(btn('raid', icon('world', 28), 'World'));
     if (e.t === 'garage' && !e.fresh) out.push(btn('garage', icon('gear', 26), S.research ? time((S.research.end - Date.now()) / 1000) : 'Gadgets', S.research ? '' : 'up'));
     if (e.t === 'lodge' && !e.fresh) out.push(btn('hunt', icon('hunt', 28), 'Hunts', 'up'));
+    if (glimOn() && !e.fresh && !isDeco(e)) out.push(btn('gild', icon('gild', 26), gildStars(e.t) ? gildStars(e.t) + '★' : 'Gild', gildStars(e.t) >= 5 ? '' : 'gold'));
     out.push(btn('move', icon('move', 26), 'Move'));
   }
   // Only rebuild the buttons when the set of buttons changes. This runs twice a second, and replacing
@@ -165,6 +167,7 @@ export function onSel(a) {
   if (a === 'up') return upgradeSheet(e);
   if (a === 'finish') { if (!e.up) return; if (rush(e)) { sfx('build'); pop(e); persist(); toast(B[e.t].name + ' is done.'); tutNote('finish'); selbar(); } else toast('Not enough Golden Ducks.'); return; }
   if (a === 'collect') return doCollect(e);
+  if (a === 'gild') return gildMenu('b');
   if (a === 'train') return crewMenu();
   if (a === 'garage') return garageMenu();
   if (a === 'hunt') return questMenu('hunt', go);
@@ -187,7 +190,7 @@ function top(e) { const s = B[e.t].size, [x, y] = tileScreen(e.x + s / 2, e.y + 
 
 function doCollect(e) {
   const d = B[e.t], got = collect(e), [sx, sy] = top(e);
-  if (got > 0) { sfx('coin'); floatText(sx, sy - 20, `${icon(d.res)}+${got}`, RES[d.res].color); flyTo(sx, sy, d.res, '#res-' + d.res, Math.min(7, 2 + got / 60 | 0)); pop(e); persist(); tutNote('collect'); selbar(); corner(); return true; }
+  if (got > 0) { sfx(d.res === 'glimmer' ? 'chime' : 'coin'); floatText(sx, sy - 20, `${icon(d.res)}+${got}`, d.res === 'glimmer' ? '#ffe68a' : RES[d.res].color); flyTo(sx, sy, d.res, '#res-' + d.res, Math.min(7, 2 + got / 60 | 0)); pop(e); persist(); tutNote('collect'); selbar(); corner(); return true; }
   toast((e.buf || 0) < 1 ? 'Nothing to collect yet.' : 'Your storage is full. Build or upgrade a Storage Shed.');
   return false;
 }
@@ -196,7 +199,7 @@ function doCollect(e) {
 function shop() {
   closeSheet();
   if (tut().shopTab) tab = tut().shopTab;
-  const h = hallLv(), list = SHOP_TABS[tab].list, glow = tut().glow;
+  const h = hallLv(), list = tab === 'res' ? [...SHOP_TABS[tab].list, ...extraBuild()] : SHOP_TABS[tab].list, glow = tut().glow;
   const tabs = Object.entries(SHOP_TABS).map(([k, v]) => `<button data-a="p:tab:${k}" class="${tab === k ? 'on' : ''}">${v.name}</button>`).join('');
   const cards = list.map(t => {
     const n = countOf(t), lim = limitOf(t), c = cost(t, 1), next = (B[t].limit || []).findIndex(v => v > n), bt = buildTime(t, 1) * (1 - fx().build);
@@ -311,9 +314,10 @@ function tap(wx, wy, px, py) {
 
 // ---- sheets ----
 function stats(e, lv) {
-  const d = B[e.t], out = [['Health', fmt(d.hp(lv))]];
-  if (d.kind === 'prod') out.push(['Makes', `${(d.rate(lv) * 60 * prodX(e)).toFixed(0)} ${RES[d.res].name} a minute`], ['Holds', fmt(d.buf(lv))]);
-  if (d.def) { const k = boostsFor(S.yard, e), f = fx(); out.push(['Damage', `${(d.def.dmg(lv) / d.def.rate * (1 + k.dmg) * (1 + k.rate) * (1 + f.dmg) * (1 + f.rate)).toFixed(0)} a second`], ['Range', `${(d.def.range * (1 + f.range)).toFixed(1).replace('.0', '')} tiles${d.def.air ? '' : ', ground only'}`]); }
+  const d = B[e.t], gm = 1 + .06 * gildStars(e.t), out = [['Health', fmt(d.hp(lv) * gm)]];
+  if (gildStars(e.t)) out.push(['Gilded', `${'★'.repeat(gildStars(e.t))} +${Math.round((gm - 1) * 100)}%`]);
+  if (d.kind === 'prod') out.push(['Makes', d.res === 'glimmer' ? `${(d.rate(lv) * 3600 * prodX(e)).toFixed(0)} Glimmer an hour` : `${(d.rate(lv) * 60 * prodX(e)).toFixed(0)} ${RES[d.res].name} a minute`], ['Holds', fmt(d.buf(lv))]);
+  if (d.def) { const k = boostsFor(S.yard, e), f = fx(); out.push(['Damage', `${(d.def.dmg(lv) * gm / d.def.rate * (1 + k.dmg) * (1 + k.rate) * (1 + f.dmg) * (1 + f.rate)).toFixed(0)} a second`], ['Range', `${(d.def.range * (1 + f.range)).toFixed(1).replace('.0', '')} tiles${d.def.air ? '' : ', ground only'}`]); }
   if (d.boost) {
     const P = v => `+${Math.round(v * 1000) / 10}%`, n = S.yard.filter(b => boostWorks(e.t, b.t) && Math.hypot(b.x + B[b.t].size / 2 - e.x - d.size / 2, b.y + B[b.t].size / 2 - e.y - d.size / 2) <= boostReach(e.t, lv) + B[b.t].size / 2).length;
     if (d.boost.prod) out.push(['Resources made in reach', P(d.boost.prod(lv))], ['Repairs during duck raids', `${(d.mend(lv) * 100).toFixed(1)}% a second`]);

@@ -27,9 +27,9 @@ export class Battle {
     this.mode = o.mode || 'raid';
     this.t = 0; this.limit = o.limit || RAID_TIME;
     this.bs = (o.layout || []).filter(e => B[e.t].kind !== 'deco').map((e, i) => {
-      const d = B[e.t], hp = Math.round(d.hp(e.lv));
+      const d = B[e.t], gm = o.gild ? o.gild(e.t) : 1, hp = Math.round(d.hp(e.lv) * gm); // gm: gilding, your own Yard only
       return { i, t: e.t, lv: e.lv, x: e.x, y: e.y, s: d.size, hp, max: hp, kind: d.kind,
-        def: d.def && !(e.t === 'hall' && this.mode !== 'defend') ? { ...d.def, dmg: d.def.dmg(e.lv) } : null, cd: 0, shots: 0, mend: 0, stun: 0, off: 0, loot: e.loot || null, dead: false, aim: null, flash: 0 };
+        def: d.def && !(e.t === 'hall' && this.mode !== 'defend') ? { ...d.def, dmg: d.def.dmg(e.lv) * gm } : null, cd: 0, shots: 0, mend: 0, stun: 0, off: 0, loot: e.loot || null, dead: false, aim: null, flash: 0 };
     });
     this.gear = this.mode === 'defend' ? o.gear || null : null; this.heroX = o.heroX || 1;
     this.boosters = this.bs.filter(b => b.kind === 'boost').length;
@@ -46,6 +46,7 @@ export class Battle {
       if (i >= 0 && j >= 0 && i < N && j < N) this.mask[j * N + i] = 1;
     this.units = []; this.army = { ...(o.army || {}) };
     this.heroId = o.hero || null; this.heroLeft = this.heroId ? 1 : 0; this.heroUnit = null;
+    this.gildU = o.gildU || null;
     this.lawn = o.lawn || 1; this.duckMul = o.duckMul || 1; this.levels = o.levels || {}; this.heroLv = o.heroLv || 1; this.crewMul = o.crewMul || 1; // crewMul: land you have surrounded is easier to take
     this.waves = (o.waves || []).slice().sort((a, b) => a.at - b.at);
     this.ducksTotal = this.waves.length;
@@ -101,7 +102,7 @@ export class Battle {
     const r = this.r;
     let d, m = 1;
     if (type === 'hero') { const h = HEROES[this.heroId]; d = { ...HERO_STATS, range: h.range }; m = (1 + .08 * (this.lawn - 1)) * heroMul(this.heroLv) * this.crewMul * this.heroX; }
-    else if (side === 'crew') { d = U[type]; m = (1 + .06 * (this.lawn - 1)) * unitMul(this.levels[type]) * this.crewMul; }
+    else if (side === 'crew') { d = U[type]; m = (1 + .06 * (this.lawn - 1)) * unitMul(this.levels[type]) * this.crewMul * (this.gildU ? this.gildU(type) : 1); }
     else { d = DUCKS[type]; m = this.duckMul; }
     return { type, side, x, y, hp: d.hp * m, max: d.hp * m, dmg: d.dmg * m, heal: (d.heal || 0) * m, rate: d.rate, range: d.range, spd: d.spd,
       fly: !!d.fly, wall: d.wall || 1, pref: d.pref || null, boom: d.boom || 0, splash: d.splash || 0, resX: d.resX || 1, armor: d.armor || 0,

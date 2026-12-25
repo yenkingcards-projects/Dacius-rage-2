@@ -104,6 +104,9 @@ export const B = {
   lx_gazebo: { name: 'Crystal Gazebo', kind: 'deco', orn: 200, lux: 3, size: 2, max: 1, hp: () => 1, noBuild: 1, head: 110, crop: 76, desc: 'Six white columns under a glass dome with gold ribs, and a velvet bench inside.' },
   lx_fountain: { name: 'Gilded Duck Fountain', kind: 'deco', orn: 260, lux: 4, size: 2, max: 1, hp: () => 1, noBuild: 1, head: 110, crop: 76, desc: 'Three marble basins with gold rims. A crowned gold duck on top spouts water.' },
   lx_colossus: { name: 'Golden Duck Colossus', kind: 'deco', orn: 400, lux: 5, size: 2, max: 1, hp: () => 1, noBuild: 1, head: 124, crop: 92, desc: 'A giant gold duck in a red cape and jeweled crown, sceptre raised, on a marble plinth. The biggest flex in the Yard.' },
+  // Opens late (js/gild.js keeps it out of the Shop until then). Makes Glimmer, which gilds buildings and crew.
+  well:     { name: 'Glimmer Well', kind: 'prod', size: 2, max: VOID_MAX, late: [1, 1.35, 1.8, 2.4, 3.1], hp: lv => 620 * sc(lv, .4), base: { planks: 1500, bolts: 1500, snacks: 1200 }, grow: 1.6, t: 8, head: 104,
+              res: 'glimmer', rate: lv => .004 * (1 + .25 * (lv - 1)), buf: lv => 120 + 30 * lv, limit: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3], desc: 'Draws up Glimmer from deep under the Void. Tap it to collect. Spend Glimmer to gild your buildings and crew.' },
 };
 export const DECO = ['rock', 'tree', 'bush', 'stump'];
 export const ORNS = ['flowers', 'lamp', 'arch', 'statue'];
