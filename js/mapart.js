@@ -10,7 +10,7 @@ export function hexTile(land, own, v, snow, dim) { // own: '' or the colour of w
   return once(`hex${land}${own}${v}${snow}${dim}`, W, H, g => {
     const R = rnd(v * 7919 + land.length * 131 + land.charCodeAt(1) * 17 + 3), lake = land === 'lake', s = S * .965;
     const base = { meadow: '#6fae42', forest: '#3f8a3c', rocky: '#8d877a', orchard: '#86ac36', hill: '#a8944f', lake: '#2c86c8' }[land] || (VOID_TERRAIN[land] && VOID_TERRAIN[land].col) || '#6fae42';
-    const top = own ? mix(base, own, .72) : base; g.save(); g.translate(CX, CY);
+    const top = own ? mix(base, own, .42) : base; /* light enough that meadow, forest and rock still tell apart */ g.save(); g.translate(CX, CY);
     // the slab's sides: earth, darker away from the sun, with a lit lip
     const deep = 26; for (const [i, k] of [[0, .62], [1, .4], [2, .2]]) { const a = i * Math.PI / 3, b = a + Math.PI / 3, x0 = Math.cos(a) * s, y0 = Math.sin(a) * s, x1 = Math.cos(b) * s, y1 = Math.sin(b) * s; g.fillStyle = mix(mix('#8a6440', top, .25), '#140c24', k); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.lineTo(x1, y1 + deep); g.lineTo(x0, y0 + deep); g.fill(); g.fillStyle = 'rgba(0,0,0,.16)'; g.beginPath(); g.moveTo(x0, y0 + deep * .5); g.lineTo(x1, y1 + deep * .55); g.lineTo(x1, y1 + deep); g.lineTo(x0, y0 + deep); g.fill(); }
     path(g, s); const f = g.createLinearGradient(-s * .7, -s * .8, s * .6, s * .8); f.addColorStop(0, mix(top, own ? '#ffffff' : '#fff6a8', .32)); f.addColorStop(.5, top); f.addColorStop(1, mix(top, '#1a1450', .3)); g.fillStyle = f; g.fill();
@@ -85,7 +85,9 @@ export function drawDeep(g, w, h, dark) { g.drawImage(once('deep' + dark, 128, 2
 const poly = (g, pts, c) => { g.fillStyle = c; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fill(); g.strokeStyle = '#20140c'; g.lineWidth = 1.6; g.lineJoin = 'round'; g.stroke(); };
 const box = (g, x, y, w, h, c) => { const d = w * .5; poly(g, [[x - w, y - d * 0], [x, y + d], [x, y + d - h], [x - w, y - h]], c); poly(g, [[x + w, y], [x, y + d], [x, y + d - h], [x + w, y - h]], shade(c, -.35)); poly(g, [[x - w, y - h], [x, y + d - h], [x + w, y - h], [x, y - d - h]], shade(c, .25)); };
 function model(key, snow, paint) { return once('mark' + key + snow, 128, 144, (g, w, h) => { g.scale(2, 2); g.translate(32, 54); paint(g); lightSprite(g.canvas, { snow, res: 2, tex: .18, cap: 2.4 }); }); }
+const MARKED = { home: 1, lair: 1, stronghold: 1, outpost: 1 };
 export function drawMark(g, t, x, y, s, mine, res, snow, time) {
+  if (mine && !MARKED[t.type]) return; // plain land you hold gets no flag: the border and the tint already say it's yours
   const k = s / 30; let c = null, up = 0;
   g.fillStyle = 'rgba(8,10,50,.36)'; g.beginPath(); g.ellipse(x + 6 * k, y + 4 * k, 17 * k, 6 * k, .12, 0, 7); g.fill();
   if (t.type === 'home') { const b = buildingSprite('hall', 6), q = s * 1.75 / b.w; g.drawImage(b, x - b.ax * q, y - b.ay * q - s * .42, b.w * q, b.h * q); return; }

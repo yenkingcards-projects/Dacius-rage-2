@@ -154,7 +154,7 @@ function drawMarch(g, m, now, s, z) {
   g.setLineDash([7 * z, 5 * z]); g.lineDashOffset = -V.t * 30 * z; g.strokeStyle = col; g.lineWidth = 3.5 * z; g.beginPath(); g.moveTo(x, y); g.lineTo(tx, ty); g.stroke(); g.setLineDash([]);
   g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(x, y + 4 * z, 16 * z, 6 * z, 0, 0, 7); g.fill();
   for (let i = 0; i < 3; i++) { const bx = x + (i - 1) * 9 * z, by = y - Math.abs(Math.sin(V.t * 9 + i * 2)) * 3 * z; g.fillStyle = '#1a1410'; g.fillRect(bx - 4 * z, by - 13 * z, 8 * z, 14 * z); g.fillStyle = '#eba57c'; g.fillRect(bx - 3 * z, by - 12 * z, 6 * z, 5 * z); g.fillStyle = m.atk ? '#e8602a' : MINE; g.fillRect(bx - 3 * z, by - 7 * z, 6 * z, 7 * z); }
-  if (s > 16) txt(time((m.eta - now) / 1000), x, y + 15 * z, Math.max(11, 12 * z), '#fff', { pill: true });
+  if (s > 16 && (m.atk || sel === m.to || sel === m.from)) txt(time((m.eta - now) / 1000), x, y + 15 * z, Math.max(11, 12 * z), '#fff', { pill: true }); // only attacks show a timer, so crew moving between your own hexes don't fill the map with clocks
 }
 
 function draw() {
@@ -227,7 +227,7 @@ function draw() {
   // marching groups
   for (const p of n.parties) drawGroup(g, p, now, s, z, SEEN);
   for (const c of n.carts) drawGroup(g, c, now, s, z, SEEN, true);
-  for (const m of S.marches) drawMarch(g, m, now, s, z);
+  for (const m of S.marches) { if (m.sp && !m.atk) g.globalAlpha = .55; drawMarch(g, m, now, s, z); g.globalAlpha = 1; } // overflow drips are quieter
   const path = routePlan?.route || (campaignActive() ? S.campaign.route.slice(S.campaign.done) : null);
   if (path?.length) {
     g.save(); g.strokeStyle = '#8affce'; g.fillStyle = '#12352f'; g.lineWidth = Math.max(3, s * .1); g.setLineDash([s * .22, s * .12]); g.beginPath();
