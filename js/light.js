@@ -102,9 +102,9 @@ export function caustics(g, x, y, w, h, t, a, s = 128, squash = .5) {
 }
 
 // ---- trees: painted once per kind and stamped all over ----
-export function treePic(kind, v, snow, lair = false) {
-  return once(`tree${kind}${v}${snow}${lair}`, 128, 160, g => {
-    const R = rnd(v * 977 + kind.length * 31 + 5); g.scale(2, 2); g.translate(32, 74);
+export function treePic(kind, v, snow, lair = false, k = 1) { // k: how many times bigger to paint it, for close views
+  return once(`tree${kind}${v}${snow}${lair}${k}`, 128 * k, 160 * k, g => {
+    const R = rnd(v * 977 + kind.length * 31 + 5); g.scale(2 * k, 2 * k); g.translate(32, 74);
     g.fillStyle = '#4a2e1c'; g.fillRect(-3, -16, 6, 16); g.fillStyle = '#7a5030'; g.fillRect(-3, -16, 2.4, 16);
     const cold = lair ? '#5a86b8' : '#ffffff';
     if (kind === 'pine') {

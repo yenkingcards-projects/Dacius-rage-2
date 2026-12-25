@@ -19,6 +19,10 @@ The game is a flat Canvas 2D picture. A second see-through sheet (`js/glass.js`,
 | Volumetric fog | Drifting fog in layers, thicker at the edges, lit by the sun and the lamps | Look-alike: it has no depth, so it stays mostly off the middle of the board |
 | ACES filmic tone mapping | The full ACES curve on the final picture | Real |
 
+## Showdown and archery
+
+Both paint their scenery once, then add light every frame. Showdown (`boardPic()`, `lakeLight()` in `js/showdown.js`): grass with grain, one joined lake with banks and water nets, trees, peaks and stones with height, all shadows leaning the same way. Archery (`scenery()`, `leaves()`, `water()` in `js/bow.js`): sun, hazy hills, a pond that mirrors the trees, leaves that let the sun through at the top.
+
 ## Slow phones
 
 `pace()` watches the time between frames and steps down: 0 everything, 1 no fog, 2 no sheet (the flat picture with its painted shadows, seams and rims), 3 also no water nets and no mirrored water. If WebGL is missing or fails, the sheet hides and the game plays as before.

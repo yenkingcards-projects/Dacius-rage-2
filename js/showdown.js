@@ -7,7 +7,9 @@ import { S, persist, gain, heroX, fx as relics, findRelic, hasHero, heroLv, unit
 import { Tactics, heroUnit, crewUnit, levelUp, GROUND, KINDS, BW, BH, MAX_TEAM, STATS, STAT_NAME, BRACE, dist } from './tactics.js';
 import { V, toScreen, shake, label, edgeTint } from './view.js';
 import { openSheet, closeSheet, toast, banner, showHud, floatText, fmt, sheetOpen, $, setHtml } from './ui.js';
-import { icon, iconCanvas, drawUnit, heroCard, unitCard, duckCard, star } from './art.js';
+import { icon, iconCanvas, drawUnit, heroCard, unitCard, duckCard, star, HOL } from './art.js';
+import { puff, noise, rnd, mix, treePic, caustics, air, calm } from './light.js';
+import Glass from './glass.js';
 import { sfx } from './audio.js';
 import { key, surround } from './world.js';
 import { campFor, claimHex } from './conquer.js';
@@ -216,20 +218,75 @@ function results() {
 }
 
 // ---- drawing ----
-const COL = { '.': ['#8cc860', '#84c058'], F: ['#6aa84a', '#64a245'], M: ['#b0a070', '#a89868'], T: ['#b8b0a2', '#b0a89a'], W: ['#3f8fd0', '#3a88c8'], '#': ['#84c058', '#8cc860'] };
-function draw() {
-  const g = V.g, z = V.cam.z, s = TS * z; g.fillStyle = '#233a1c'; g.fillRect(0, 0, V.W, V.H); edgeTint('#233a1c'); if (!tk) return;
-  const [ox, oy] = toScreen(0, 0), X = x => ox + x * s, Y = y => oy + y * s, R = (c, x, y, a, b, w, h) => { g.fillStyle = c; g.fillRect(X(x) + a * s, Y(y) + b * s, w * s, h * s); };
-  g.fillStyle = '#1b0d06'; g.fillRect(ox - 4, oy - 4, BW * s + 8, BH * s + 8);
-  for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
-    const c = tk.m[y][x]; g.fillStyle = COL[c][(x + y) & 1]; g.fillRect(X(x), Y(y), s + 1, s + 1);
-    if (c === 'W') { g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 2 * z; g.beginPath(); g.moveTo(X(x) + s * .2, Y(y) + s * (.5 + .06 * Math.sin(V.t * 2 + x))); g.quadraticCurveTo(X(x) + s * .5, Y(y) + s * .35, X(x) + s * .8, Y(y) + s * .5); g.stroke(); }
-    if (c === 'F') for (const [a, b] of [[.12, .12], [.5, .04], [.3, .4]]) { R('#1b3a14', x, y, a, b, .36, .42); R('#2f7a2a', x, y, a + .03, b + .03, .3, .28); R('#4a9a3a', x, y, a + .06, b + .05, .14, .1); R('#5a3a1a', x, y, a + .14, b + .32, .08, .12); }
-    if (c === 'M') { for (const [a, b, w] of [[.5, .12, .38], [.3, .34, .28]]) { g.beginPath(); g.moveTo(X(x) + a * s, Y(y) + b * s); g.lineTo(X(x) + (a + w) * s, Y(y) + .86 * s); g.lineTo(X(x) + (a - w) * s, Y(y) + .86 * s); g.closePath(); g.fillStyle = '#8a7850'; g.fill(); g.strokeStyle = '#4a3a20'; g.lineWidth = 2 * z; g.stroke(); } }
-    if (c === '#') { R('#3a3a3e', x, y, .1, .2, .8, .68); R('#8a8a8e', x, y, .14, .24, .72, .5); R('#b0b0b4', x, y, .2, .28, .36, .14); }
-    if (c === 'T') { R('#4a4238', x, y, .06, .06, .88, .88); R('#c8c0b0', x, y, .1, .1, .8, .8); for (const [a, b] of [[.06, .06], [.74, .06], [.06, .74], [.74, .74]]) R('#8a8274', x, y, a, b, .2, .2); }
+// The whole board is painted once per match: grass with grain, trees and hills with height and soft shadows, one joined-up lake.
+const PX = 96, MX = 1, MY = 5; // pixels per tile, and the tiles of woods painted round the board
+let board = null, boardK = '', lake = null;
+function boardPic() {
+  const snow = !!HOL.snow, k = tk.m.map(r => [...r].join('')).join('') + snow; if (k === boardK) return board; boardK = k;
+  const W = (BW + MX * 2) * PX, H = (BH + MY * 2) * PX, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), r = rnd(hash(BW, k.length, k.charCodeAt(5), k.charCodeAt(17)) || 5), at = (x, y) => (tk.m[y] || [])[x], inB = (x, y) => x >= 0 && y >= 0 && x < BW && y < BH;
+  board = c; g.fillStyle = snow ? '#8ea6c8' : '#2f5a26'; g.fillRect(0, 0, W, H); g.translate(MX * PX, MY * PX);
+  puff(g, BW * PX / 2, BH * PX / 2, BW * PX, snow ? '#c4d4ec' : '#5a9a3a', .5);
+  g.fillStyle = 'rgba(10,20,40,.35)'; g.fillRect(4, 4, BW * PX + 6, BH * PX + 10); g.fillStyle = snow ? '#7f95bc' : '#6a4a28'; g.fillRect(-5, -5, BW * PX + 10, BH * PX + 14); g.fillStyle = snow ? '#ffffff' : '#a8dc60'; g.fillRect(-5, -5, BW * PX + 10, 5);
+  const each = f => { for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) f(x, y, at(x, y), x * PX, y * PX); };
+  const near = (x, y, t) => [[0, -1], [1, 0], [0, 1], [-1, 0]].filter(([a, b]) => at(x + a, y + b) === t).length;
+  // grass: a soft checker so squares still count, blotches, then tufts and flowers
+  const G = snow ? ['#e4edf9', '#d6e2f3'] : ['#8ccb58', '#7fbf4e']; each((x, y, t, X, Y) => { g.fillStyle = G[(x + y) & 1]; g.fillRect(X, Y, PX, PX); });
+  g.save(); g.beginPath(); g.rect(0, 0, BW * PX, BH * PX); g.clip();
+  for (let i = 0; i < 90; i++) puff(g, r() * BW * PX, r() * BH * PX, 50 + r() * 90, snow ? (i % 2 ? '#ffffff' : '#9db6dc') : i % 2 ? '#c4ea68' : '#2f8038', .2);
+  each((x, y, t, X, Y) => { if (t === 'F') { puff(g, X + PX / 2, Y + PX / 2, PX * .85, snow ? '#7f9cc0' : '#1f5a28', .5); } if (t === 'M') puff(g, X + PX / 2, Y + PX * .55, PX * .8, snow ? '#a8b4cc' : '#a88f58', .8); if (t === '#' || t === 'T') puff(g, X + PX / 2, Y + PX * .6, PX * .75, '#3a4a2a', .4); });
+  for (let i = 0; i < 520; i++) { const x = r() * BW, y = r() * BH, q = 6 + r() * 6, t = at(x | 0, y | 0); if (t === 'W' || t === 'T' || t === '#') continue; const X = x * PX, Y = y * PX; g.lineWidth = 1.6; for (let j = -1; j < 2; j++) { g.strokeStyle = snow ? 'rgba(130,150,190,.55)' : j < 0 ? 'rgba(196,240,110,.75)' : 'rgba(40,110,44,.6)'; g.beginPath(); g.moveTo(X + j * 2, Y); g.quadraticCurveTo(X + j * 3, Y - q * .6, X + j * 5, Y - q); g.stroke(); } if (!snow && i % 9 === 0) { g.fillStyle = ['#fff', '#ffd84a', '#ffa0c4'][i % 3]; for (let j = 0; j < 5; j++) { g.beginPath(); g.arc(X + 9 + Math.cos(j * 1.26) * 3.4, Y - 4 + Math.sin(j * 1.26) * 3, 2.5, 0, 7); g.fill(); } g.fillStyle = '#e88a1a'; g.beginPath(); g.arc(X + 9, Y - 4, 2, 0, 7); g.fill(); } }
+  // the lake: sandy bank, wet edge, deep middle, and the light that lies on it later in draw()
+  lake = null; const wet = []; each((x, y, t) => { if (t === 'W') wet.push([x, y]); });
+  if (wet.length) {
+    const shape = (q, pad) => { q.beginPath(); for (const [x, y] of wet) {
+      const w = (a, b) => at(x + a, y + b) === 'W' || !inB(x + a, y + b), l = w(-1, 0) ? 0 : pad, R = w(1, 0) ? 0 : pad, t = w(0, -1) ? 0 : pad, b = w(0, 1) ? 0 : pad, X0 = x * PX + l, Y0 = y * PX + t, X1 = (x + 1) * PX - R + (R ? 0 : .6), Y1 = (y + 1) * PX - b + (b ? 0 : .6);
+      // each corner: rounded off where two banks meet, nibbled where only the slanted neighbour is land
+      const cn = (p, o, a, d) => p && o ? [26, 0] : !p && !o && !w(a, d) ? [pad, pad] : [0, 0], A = cn(l, t, -1, -1), B = cn(R, t, 1, -1), C = cn(R, b, 1, 1), D = cn(l, b, -1, 1);
+      q.moveTo(X0 + A[0], Y0); q.lineTo(X1 - B[0], Y0); q.quadraticCurveTo(X1 - B[1], Y0 + B[1], X1, Y0 + B[0]); q.lineTo(X1, Y1 - C[0]); q.quadraticCurveTo(X1 - C[1], Y1 - C[1], X1 - C[0], Y1); q.lineTo(X0 + D[0], Y1); q.quadraticCurveTo(X0 + D[1], Y1 - D[1], X0, Y1 - D[0]); q.lineTo(X0, Y0 + A[0]); q.quadraticCurveTo(X0 + A[1], Y0 + A[1], X0 + A[0], Y0);
+    } };
+    g.fillStyle = snow ? '#8ba0c4' : '#7a5c30'; shape(g, 2); g.fill(); g.fillStyle = snow ? '#f4f8ff' : '#dcbc78'; shape(g, 5); g.fill(); g.fillStyle = '#16406e'; shape(g, 11); g.fill();
+    const m = document.createElement('canvas'); m.width = BW * PX; m.height = BH * PX; const q = m.getContext('2d'); q.fillStyle = '#2c86c4'; shape(q, 12); q.fill(); q.globalCompositeOperation = 'source-atop';
+    for (const [x, y] of wet) { const n = near(x, y, 'W'); puff(q, (x + .5) * PX, (y + .55) * PX, PX * (.5 + n * .09), '#0f4a8a', .6); if (at(x, y - 1) !== 'W') { const e = q.createLinearGradient(0, y * PX + 10, 0, y * PX + 46); e.addColorStop(0, 'rgba(6,20,50,.6)'); e.addColorStop(1, 'rgba(6,20,50,0)'); q.fillStyle = e; q.fillRect(x * PX, y * PX, PX, 50); } puff(q, (x + .3 + r() * .4) * PX, (y + .8) * PX, PX * .4, '#7fd8f0', .5); }
+    // what stands right behind the water hangs upside down in it
+    for (const [x, y] of wet) if (at(x, y - 1) === 'F' || y === 0) { q.save(); q.globalAlpha = .4; q.translate((x + .5) * PX, y * PX + 8); q.scale(1, -.8); q.drawImage(treePic('oak', x % 4, snow, false, 2), -PX * .5, -PX * 1.12, PX, PX * 1.25); q.restore(); }
+    q.globalCompositeOperation = 'source-over'; g.drawImage(m, 0, 0);
+    lake = document.createElement('canvas'); lake.width = m.width / 2; lake.height = m.height / 2; const lq = lake.getContext('2d'); lq.scale(.5, .5); lq.fillStyle = '#fff'; shape(lq, 13); lq.fill(); lake.wet = wet;
   }
-  g.strokeStyle = 'rgba(20,40,10,.18)'; g.lineWidth = 1; g.beginPath(); for (let x = 1; x < BW; x++) { g.moveTo(X(x), Y(0)); g.lineTo(X(x), Y(BH)); } for (let y = 1; y < BH; y++) { g.moveTo(X(0), Y(y)); g.lineTo(X(BW), Y(y)); } g.stroke();
+  g.restore();
+  // paving, and grain over everything flat
+  const slab = (X, Y, w, h, c1, R = 6) => { const q = g.createLinearGradient(X, Y, X + w * .5, Y + h); q.addColorStop(0, mix(c1, '#fff4d8', .4)); q.addColorStop(.5, c1); q.addColorStop(1, mix(c1, '#1a1440', .32)); g.fillStyle = 'rgba(16,14,40,.75)'; g.beginPath(); g.roundRect(X - 1.5, Y - 1.5, w + 3, h + 3, R + 1); g.fill(); g.fillStyle = q; g.beginPath(); g.roundRect(X, Y, w, h, R); g.fill(); g.fillStyle = 'rgba(255,250,230,.4)'; g.fillRect(X + R, Y + 1, w - R * 2, 2); };
+  each((x, y, t, X, Y) => { if (t !== 'T') return; puff(g, X + PX / 2 + 6, Y + PX / 2 + 8, PX * .7, '#101a30', .5); for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) slab(X + 7 + i * 28, Y + 7 + j * 28, 26, 26, (i + j) % 2 ? '#b8ac9a' : '#cabfae', 4); for (const [a, b] of [[4, 4], [68, 4], [4, 68], [68, 68]]) { puff(g, X + a + 18, Y + b + 20, 20, '#101a30', .6); slab(X + a, Y + b - 6, 24, 26, '#9a90a0', 5); g.fillStyle = '#3a8ae0'; g.beginPath(); g.moveTo(X + a + 12, Y + b - 2); g.lineTo(X + a + 19, Y + b + 6); g.lineTo(X + a + 12, Y + b + 14); g.lineTo(X + a + 5, Y + b + 6); g.fill(); } if (snow) { g.fillStyle = '#fff'; for (const [a, b] of [[4, 4], [68, 4], [4, 68], [68, 68]]) { g.beginPath(); g.ellipse(X + a + 12, Y + b - 5, 12, 5, 0, 0, 7); g.fill(); } } });
+  g.save(); g.globalCompositeOperation = 'overlay'; g.globalAlpha = .26; g.fillStyle = g.createPattern(noise(256, 3), 'repeat'); g.fillRect(-MX * PX, -MY * PX, W, H); g.restore();
+  // a hint of the squares
+  g.strokeStyle = snow ? 'rgba(60,80,130,.16)' : 'rgba(20,50,10,.2)'; g.lineWidth = 2; g.beginPath(); for (let x = 1; x < BW; x++) { g.moveTo(x * PX, 0); g.lineTo(x * PX, BH * PX); } for (let y = 1; y < BH; y++) { g.moveTo(0, y * PX); g.lineTo(BW * PX, y * PX); } g.stroke();
+  // everything that stands up, back to front, each with a long soft shadow to the lower right
+  const lay = (X, Y, w, h) => { g.save(); g.translate(X, Y); g.transform(1, 0, 1.1, .32, 0, 0); puff(g, 0, -h * .1, w, '#0c1630', .62); puff(g, h * .28, h * .5, w * .8, '#0c1630', .4); g.restore(); };
+  const tree = (kind, v, X, Y, h) => { lay(X, Y, h * .3, h * .6); g.drawImage(treePic(kind, v, snow, false, 2), X - h * .4, Y - h * .925, h * .8, h); };
+  const peak = (X, Y, w, h, v) => { lay(X, Y - 2, w * 1.05, h); const L = [[-w, 0], [-w * .62, -h * .4], [-w * .3, -h * .66], [0, -h]], M2 = [[w * .16, -h * .62], [-w * .06, -h * .34], [w * .14, 0]], Rr = [[w * .34, -h * .6], [w * .66, -h * .34], [w, 0]]; const poly = (p, c) => { g.fillStyle = c; g.beginPath(); p.forEach(([a, b], i) => i ? g.lineTo(X + a, Y + b) : g.moveTo(X + a, Y + b)); g.fill(); }; const lit = g.createLinearGradient(X - w, Y - h, X, Y); lit.addColorStop(0, snow ? '#e8eef8' : '#e8d0a0'); lit.addColorStop(1, snow ? '#9aa8c0' : '#a8875a'); const dk = g.createLinearGradient(X, Y - h, X + w, Y); dk.addColorStop(0, snow ? '#8090b0' : '#8a6a50'); dk.addColorStop(1, snow ? '#566488' : '#54405a'); g.lineJoin = 'round'; g.strokeStyle = '#2a1c2c'; g.lineWidth = 5; g.beginPath(); [...L, ...Rr].forEach(([a, b], i) => i ? g.lineTo(X + a, Y + b) : g.moveTo(X + a, Y + b)); g.closePath(); g.stroke(); poly([...L, ...M2], lit); poly([[0, -h], ...M2, ...[...Rr].reverse()], dk); g.strokeStyle = 'rgba(40,20,40,.3)'; g.lineWidth = 2; for (let i = 0; i < 4; i++) { const a = -w * (.7 - i * .2 - v * .05), b = -h * (.14 + i * .12); g.beginPath(); g.moveTo(X + a, Y + b); g.lineTo(X + a + 9, Y + b + 8); g.stroke(); } if (snow || h > PX * .7) { poly([[-w * .2, -h * .77], [0, -h], [w * .22, -h * .74], [w * .1, -h * .7], [w * .04, -h * .78], [-w * .05, -h * .66], [-w * .1, -h * .76]], '#ffffff'); poly([[0, -h], [w * .22, -h * .74], [w * .1, -h * .7], [w * .04, -h * .78]], '#b8c8ea'); } g.strokeStyle = 'rgba(180,220,255,.5)'; g.beginPath(); Rr.forEach(([a, b], i) => i ? g.lineTo(X + a - 2, Y + b + 1) : g.moveTo(X + a - 2, Y + b)); g.stroke(); };
+  for (let i = 0; i < (MX * 2 + BW) * MY * 2.2; i++) { const X = (r() * (BW + 2) - 1) * PX, Y = (-MY + i / ((MX * 2 + BW) * 2.2)) * PX + r() * 20; if (Y < -14) tree(r() < .4 ? 'pine' : 'oak', i % 4, X, Y, PX * (1.1 + r() * .4)); }
+  { const q = g.createLinearGradient(0, -MY * PX, 0, 0); q.addColorStop(0, 'rgba(14,24,50,.55)'); q.addColorStop(1, 'rgba(14,24,50,0)'); g.fillStyle = q; g.fillRect(-MX * PX, -MY * PX, W, MY * PX); }
+  for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
+    const t = at(x, y), X = x * PX, Y = y * PX, v = (x * 7 + y * 3) % 4;
+    if (t === 'F') { const kind = (x * 5 + y) % 3 ? 'oak' : 'pine'; tree(kind, v, X + 30 + v * 2, Y + 50, PX * .78); tree(kind === 'oak' && v === 1 ? 'pine' : kind, (v + 1) % 4, X + 68, Y + 62, PX * .74); tree('oak', (v + 2) % 4, X + 34, Y + 86, PX * .62); }
+    if (t === 'M') { peak(X + 60, Y + 74, 38, PX * .8, v); peak(X + 32, Y + 86, 30, PX * .55, v + 1); }
+    if (t === '#') { lay(X + PX / 2, Y + 82, PX * .5, PX * .7); g.fillStyle = 'rgba(16,14,40,.8)'; g.beginPath(); g.roundRect(X + 5, Y + 9, 86, 78, 8); g.fill(); for (let j = 0; j < 3; j++) for (let i = 0; i < 2 + (j & 1); i++) { const w = j & 1 ? 26 : 40; slab(X + 8 + i * (w + 2), Y + 30 + j * 19, w, 17, ['#8a8c9a', '#9a9aa6', '#7f8294'][(i + j + v) % 3], 4); } slab(X + 7, Y + 11, 82, 18, '#b4b6c2', 6); if (snow) { g.fillStyle = '#fff'; g.beginPath(); g.roundRect(X + 7, Y + 7, 82, 13, 7); g.fill(); } else { g.fillStyle = '#6ab040'; for (let i = 0; i < 5; i++) { g.beginPath(); g.ellipse(X + 14 + i * 7 + v * 6, Y + 13, 6, 3.6, 0, 0, 7); g.fill(); } g.fillStyle = '#4a8a34'; for (let i = 0; i < 3; i++) { g.beginPath(); g.ellipse(X + 18 + i * 10 + v * 6, Y + 18 + i % 2 * 3, 3, 6, 0, 0, 7); g.fill(); } } }
+  }
+  for (let i = 0; i < (MX * 2 + BW) * MY * 2; i++) { const X = (r() * (BW + 2) - 1) * PX, Y = (BH + 1.35 + i / ((MX * 2 + BW) * 2)) * PX; tree(r() < .4 ? 'pine' : 'oak', i % 4, X, Y, PX * (1.1 + r() * .4)); }
+  { const q = g.createLinearGradient(0, BH * PX, 0, (BH + MY) * PX); q.addColorStop(0, 'rgba(14,24,50,0)'); q.addColorStop(1, 'rgba(14,24,50,.7)'); g.fillStyle = q; g.fillRect(-MX * PX, BH * PX, W, MY * PX); }
+  return board;
+}
+// Light nets and glints that move over the lake.
+let sheen = null;
+function lakeLight(g, ox, oy, s) {
+  if (!lake || Glass.gear > 2) return; const w = lake.width, h = lake.height; if (!sheen) sheen = document.createElement('canvas'); if (sheen.width !== w || sheen.height !== h) { sheen.width = w; sheen.height = h; }
+  const q = sheen.getContext('2d'), t = calm ? 0 : V.t; q.globalCompositeOperation = 'source-over'; q.clearRect(0, 0, w, h); caustics(q, 0, 0, w, h, t, .5, 84, .8);
+  q.fillStyle = 'rgba(255,252,230,.9)'; for (let i = 0; i < lake.wet.length * 2; i++) { const [x, y] = lake.wet[i >> 1], a = Math.max(0, Math.sin(t * 1.6 + i * 2.3)); if (a < .1) continue; q.globalAlpha = a; q.beginPath(); q.ellipse((x + .25 + (i * 37 % 50) / 100 + Math.sin(t * .5 + i) * .05) * PX / 2, (y + .25 + (i * 53 % 50) / 100) * PX / 2, 6 * a, 1.1, 0, 0, 7); q.fill(); } q.globalAlpha = 1;
+  q.globalCompositeOperation = 'destination-in'; q.drawImage(lake, 0, 0); g.save(); g.globalCompositeOperation = 'lighter'; g.drawImage(sheen, ox, oy, BW * s, BH * s); g.restore();
+}
+function draw() {
+  const g = V.g, z = V.cam.z, s = TS * z; const edge = HOL.snow ? '#4a5e86' : '#1c3a20'; g.fillStyle = edge; g.fillRect(0, 0, V.W, V.H); edgeTint(edge); if (!tk) return;
+  const [ox, oy] = toScreen(0, 0), X = x => ox + x * s, Y = y => oy + y * s;
+  g.drawImage(boardPic(), ox - MX * s, oy - MY * s, (BW + MX * 2) * s, (BH + MY * 2) * s); lakeLight(g, ox, oy, s);
   const tile = (x, y, f, line) => { g.fillStyle = f; g.fillRect(X(x) + 1, Y(y) + 1, s - 2, s - 2); if (line) { g.strokeStyle = line; g.lineWidth = 2.5 * z; g.strokeRect(X(x) + 2, Y(y) + 2, s - 4, s - 4); } };
   if (danger) for (const k of danger) tile(k % BW, k / BW | 0, 'rgba(200,40,160,.28)');
   if (sel && !from) {
@@ -245,6 +302,7 @@ function draw() {
   for (const u of tk.units.filter(u => !u.dead || u.keep || u.hit > 0).sort((a, b) => a.py - b.py)) {
     let dx = 0, dy = 0; if (anim && anim.a === u) { const o = anim.b, d = Math.max(1, dist(u, o)), k = anim.k * (d > 1 ? .15 : .45); dx = (o.x - u.x) / d * k; dy = (o.y - u.y) / d * k; u._f = o.x < u.x ? -1 : 1; }
     const [x, y] = at(u.px + dx, u.py + dy), grey = u.acted && phase === 'me' && u.side === 'crew' && !q.length;
+    { const q = g.globalAlpha; puff(g, x + s * .1, y + s * .02, s * .42, '#0c1630', .5); g.globalAlpha = q; }
     g.fillStyle = u.side === 'crew' ? 'rgba(47,127,240,.75)' : 'rgba(216,64,42,.75)'; g.beginPath(); g.ellipse(x, y, s * .36, s * .14, 0, 0, 7); g.fill();
     if (grey) g.filter = 'grayscale(1) brightness(.75)';
     const hp = u.show === undefined ? u.hp : u.show, v = { type: u.type, side: u.side, hero: u.hero, x: u.px, y: u.py, hp: u.max, max: u.max, hit: u.hit, dead: u.dead && !u.keep, walk: u.walk, ox: u.ox, fly: u.fly, _f: u._f, nobar: true };
@@ -257,6 +315,7 @@ function draw() {
     if (u.brace) { g.drawImage(iconCanvas('shield'), x + s * .2, y - s * .8, s * .26, s * .26); }
     if (u.boss) star(g, x, y - s * 1.2, s * .15, '#ffd04a');
   }
+  air(g, V.W, V.H, V.t, { snow: !!HOL.snow, sun: .4, corner: .22, fog: .12, relief: .35 });
   // what your selected crew could do to each duck in reach
   const bob = Math.sin(V.t * 5) * 3 * z, mark = (u, txt, col) => { const [x, y] = at(u.px, u.py); label(txt, x, y - s * 1.02 + bob, Math.max(12, 15 * z), col); };
   if (sel && !from && !q.length) for (const { o, f } of can) mark(o, kills(f, o) ? 'KO' : '-' + f.me.dmg * (f.me.twice ? 2 : 1), kills(f, o) ? '#ffd04a' : '#ffb0a0');
