@@ -133,7 +133,7 @@ let placeFn = null;
 export const setPlaceFn = f => { placeFn = f; };
 const wearing = id => id.startsWith('suit:') && S.cos.suit === id.slice(5);
 // Dacius wearing a suit, for the shop list.
-function suitPic(k) { const was = HOL.suit; HOL.suit = k; const p = heroCard('dacius', 40); HOL.suit = was; return p; }
+function suitPic(k, size = 40) { const was = HOL.suit; HOL.suit = k; const p = heroCard('dacius', size); HOL.suit = was; return p; }
 export function applyCosmetics() { HALL_FLAG.c = (FLAGS[(S.cos || {}).flag] || FLAGS.red)[1]; }
 const trainLeft = () => S.queue.length ? Math.max(0, (S.queue[S.queue.length - 1].end - Date.now()) / 1000) : 0;
 const trainCost = () => Math.max(1, Math.ceil(trainLeft() / 180));
@@ -142,7 +142,9 @@ const onYard = t => S.yard.filter(e => e.t === t).length;
 function treasury() {
   const items = [];
   for (const t of LUX) { const n = ornLeft(t), own = n + onYard(t) > 0; items.push({ id: 'orn:' + t, pic: buildingCard(t, 1, 40), name: B[t].name, desc: B[t].desc + (n ? ' Yours. Tap Place to put it in your Yard.' : own ? ' Yours, and standing in your Yard.' : ''), cost: B[t].orn, place: n > 0, off: own ? 'Yours' : '', lux: true }); }
-  for (const [k, c] of Object.entries(LUX_SUITS)) if (!(S.cos.suits || []).includes(k)) items.push({ id: 'buysuit:' + k, pic: suitPic(k), name: SUITS[k].name, desc: SUITS[k].desc, cost: c, lux: true });
+  for (const [k, c] of Object.entries(LUX_SUITS)) items.push((S.cos.suits || []).includes(k)
+    ? { id: 'suit:' + k, pic: suitPic(k), name: SUITS[k].name, desc: S.cos.suit === k ? 'Every champion is wearing it.' : 'Yours. ' + SUITS[k].desc, cost: 0, own: true, lux: true }
+    : { id: 'buysuit:' + k, pic: suitPic(k), name: SUITS[k].name, desc: SUITS[k].desc, cost: c, lux: true });
   if (items.length) items[0].head = 'The Treasury';
   return items;
 }
@@ -164,7 +166,7 @@ function shopItems() {
     const own = (S.cos.owned || ['red']).includes(k), on = S.cos.flag === k;
     items.push({ id: 'flag:' + k, ico: 'flag', col: FLAGS[k][1], name: `Hall flag: ${name}`, desc: on ? 'Flying on your Rage Hall now.' : own ? 'Yours. Tap to fly it.' : rank ? `Unlocks at Rage Rank ${rank}.` : 'A new flag for your Rage Hall.', cost: own ? 0 : c, off: on ? 'On' : !own && rank ? 'Rank ' + rank : '', own });
   }
-  for (const k of S.cos.suits || []) items.push({ id: 'suit:' + k, pic: suitPic(k), name: SUITS[k].name, desc: S.cos.suit === k ? 'Every champion is wearing it.' : SUITS[k].desc, cost: 0, own: true });
+  for (const k of S.cos.suits || []) if (!LUX_SUITS[k]) items.push({ id: 'suit:' + k, pic: suitPic(k), name: SUITS[k].name, desc: S.cos.suit === k ? 'Every champion is wearing it.' : SUITS[k].desc, cost: 0, own: true });
   for (const [k, c] of Object.entries(SUIT_SHOP)) if (!(S.cos.suits || []).includes(k)) items.push({ id: 'buysuit:' + k, pic: suitPic(k), name: SUITS[k].name, desc: SUITS[k].desc, cost: c });
   for (const [k, r] of Object.entries(SUIT_RANK)) if (!(S.cos.suits || []).includes(k)) items.push({ id: 'ranksuit:' + k, pic: suitPic(k), name: SUITS[k].name, desc: `${SUITS[k].desc} Unlocks at Rage Rank ${r}.`, cost: 0, off: 'Rank ' + r });
   if (first) items[first].head = 'Everyday';
@@ -183,7 +185,7 @@ function buy(id, btn) {
   if (it.own) { S.cos.flag = id.split(':')[1]; applyCosmetics(); persist(); sfx('build'); return ducksMenu('shop'); }
   if (S.gold < it.cost) return toast(`You need ${it.cost - S.gold} more Golden Ducks.`);
   // spending asks once before it happens
-  openSheet(it.name, `<p class="c">${it.desc}</p><p class="c">Costs <b>${it.cost}</b> ${icon('gold')}. You have ${S.gold}.</p>`, [
+  openSheet(it.name, `${it.lux ? `<p class="c"><img src="${id.startsWith('orn:') ? buildingCard(id.slice(4), 1, 64) : suitPic(id.split(':')[1], 64)}" width="112" height="112" alt=""></p>` : ''}<p class="c">${it.desc}</p><p class="c">Costs <b>${it.cost}</b> ${icon('gold')}. You have ${S.gold}.</p>`, [
     { label: 'Back', fn: () => ducksMenu('shop') },
     { label: `Buy for ${it.cost}`, cls: 'gold', fn: () => {
       if (S.gold < it.cost) return;
