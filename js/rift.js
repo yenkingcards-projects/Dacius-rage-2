@@ -160,5 +160,10 @@ export function playRift(kind, o, done) {
   raf = requestAnimationFrame(frame);
 }
 export const riftPlaying = () => !!el;
+// A cinematic is only available to replay after its real unlock/reward occurred.
+// Reading this list cannot unlock or pay for anything.
+export function riftReplayKinds(state) {
+  return ['open', 'dive'].filter(kind => !!state.rift?.[kind]);
+}
 // for the tests: the scenes, without a screen
 export const _scenes = SCENES;

@@ -20,6 +20,7 @@ import { reportsMenu, reportsBtn, collectBtn, doCollectAll } from './reports.js'
 import { outpostsMenu, threats, defendPlan } from './outposts.js';
 import { GARDENS, gardenRegions, gardenProgress, VOID_TERRAIN, terrainGuard } from './gardens.js';
 import { ROLES, ROLE_NEED } from './voidposts.js';
+import { drawRiftTerrain, drawRiftField, drawRiftPortal } from './riftmap.js';
 
 const HS = 44, SQ3 = Math.sqrt(3);
 const center = (q, r) => [HS * 1.5 * q, HS * SQ3 * (r + q / 2)];
@@ -48,10 +49,6 @@ function riftCheck() {
 }
 const riftOpts = (o = {}) => ({ lead: S.voidChamp || S.heroes[0] || 'dacius', size: voidSize(), prod: Math.round(RIFT_PROD * 100), ...o });
 const relicName = id => id && RELICS[id] ? `the ${RELICS[id].name} relic` : '';
-const replays = () => [
-  ...(S.rift && S.rift.open ? [{ label: 'Watch the black hole open', fn: () => { closeSheet(); playRift('open', riftOpts()); } }] : []),
-  ...(S.rift && S.rift.dive ? [{ label: 'Watch the jump again', fn: () => { closeSheet(); playRift('dive', riftOpts()); } }] : []),
-];
 let tipAt = 0;
 function tipBar() {
   if (routePlan) {
@@ -169,7 +166,10 @@ function draw() {
   g.font = `bold ${Math.max(9, 13 * z)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
   const SEEN = seenSet(W, owned), now = Date.now(), n = npc();
   if ((tipAt += 1) % 30 === 0) tipBar();
-  const dark = inVoid(), snow = HOL.snow; drawDeep(g, V.W, V.H, dark);
+  const dark = inVoid(), snow = HOL.snow;
+  const riftKey = dark ? HOME : S.hole ? holeHex() : null;
+  const portal = riftKey ? toScreen(...center(...unkey(riftKey))) : null;
+  drawDeep(g, V.W, V.H, dark);
   if (sortW !== W || sorted.length !== W.size) { sortW = W; sorted = [...W.values()].sort((a, b) => (a.r + a.q / 2) - (b.r + b.q / 2) || a.q - b.q); }
   for (const t of sorted) { const [x, y] = toScreen(...center(t.q, t.r)); if (x < -s * 2 || y < -s * 2 || x > V.W + s * 2 || y > V.H + s * 2 || SEEN.has(key(t.q, t.r))) continue; drawFog(g, x, y, s, (t.q * 7 + t.r * 13 & 1023) % 4, V.t, dark); }
   // the ground first, from the back to the front, then the light on it, then what stands there
@@ -178,21 +178,23 @@ function draw() {
     const mine = !!owned[k], rv = n.rival[k], raid = !mine && canRaid(W, owned, t.q, t.r);
     // land that isn't yours sits in shadow, so your blue stands out
     drawHex(g, x, y, s, t.voidTerrain || (TERRAIN[t.land] ? t.land : 'meadow'), t.land === 'lake' ? '' : mine ? MINE : rv !== undefined ? RIVALS[rv].dark : '', (t.q * 5 + t.r * 11 & 1023) % 3, snow, mine || t.land === 'lake' ? 0 : raid ? .04 : .3);
+    if (portal) drawRiftTerrain(g, x, y, s, ...portal, t.q * 37 + t.r * 19, dark, Glass.gear);
   }
+  if (portal) drawRiftField(g, ...portal, s, V.t, dark, V.W, V.H, calm, Glass.gear);
   borders(g, W, SEEN, n, s);
   for (const t of sorted) {
     const [x, y] = toScreen(...center(t.q, t.r));
     if (x < -s * 2 || y < -s * 2 || x > V.W + s * 2 || y > V.H + s * 2) continue;
     const k = key(t.q, t.r); if (!SEEN.has(k)) continue;
     const mine = !!owned[k], raid = !mine && canRaid(W, owned, t.q, t.r), rv = n.rival[k];
-    if (t.land === 'lake') { lakeLight(g, W, SEEN, t, x, y, s, snow); g.lineWidth = 1.6 * z; for (let i = 0; i < 3; i++) { const q = (V.t * .25 + i / 3 + t.q * .17) % 1; g.strokeStyle = `rgba(225,250,255,${.55 * Math.sin(q * Math.PI)})`; g.beginPath(); g.ellipse(x, y, s * (.12 + q * .5), s * (.06 + q * .26), 0, 0, 7); g.stroke(); } for (let i = 0; i < 3; i++) glow(g, x + Math.sin(i * 2.4 + t.r) * s * .45, y + Math.cos(i * 3.1 + t.q) * s * .3, s * .14, '#ffffff', Math.max(0, Math.sin(V.t * 1.6 + i * 2 + t.q)) * .8); continue; }
+    if (t.land === 'lake') { lakeLight(g, W, SEEN, t, x, y, s, snow); g.lineWidth = 1.6 * z; for (let i = 0; i < 3; i++) { const q = ((V.t * .25 + i / 3 + t.q * .17) % 1 + 1) % 1; g.strokeStyle = `rgba(225,250,255,${.55 * Math.sin(q * Math.PI)})`; g.beginPath(); g.ellipse(x, y, s * (.12 + q * .5), s * (.06 + q * .26), 0, 0, 7); g.stroke(); } for (let i = 0; i < 3; i++) glow(g, x + Math.sin(i * 2.4 + t.r) * s * .45, y + Math.cos(i * 3.1 + t.q) * s * .3, s * .14, '#ffffff', Math.max(0, Math.sin(V.t * 1.6 + i * 2 + t.q)) * .8); continue; }
     if (raid) { hexPath(g, x, y, s * .82); g.setLineDash([s * .22, s * .14]); g.lineDashOffset = -V.t * 12; g.lineWidth = Math.max(4, s * .15); g.strokeStyle = `rgba(255,170,40,${.22 + .1 * Math.sin(V.t * 4)})`; g.stroke(); g.lineWidth = Math.max(2, s * .075); g.strokeStyle = `rgba(255,216,96,${.8 + .2 * Math.sin(V.t * 4)})`; g.stroke(); g.setLineDash([]); }
     if (sendFrom && mine && k !== sendFrom) { hexPath(g, x, y, s * .84); g.lineWidth = Math.max(3, s * .1); g.strokeStyle = `rgba(255,255,255,${.6 + .4 * Math.sin(V.t * 5)})`; g.stroke(); }
     if (sel === k) { hexPath(g, x, y, s * .9); g.lineWidth = 9; g.strokeStyle = 'rgba(255,255,255,.3)'; g.stroke(); g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke(); }
     const pb = s > 14 && (mine ? S.pb[k] : rv === 2 && possumAt(k));
-    if (pb) possumHouse(g, pb, x, y, s);
+    if (riftKey === k) { /* the portal replaces the old lair/home marker below */ }
+    else if (pb) possumHouse(g, pb, x, y, s);
     else if (rv !== undefined && !mine) rivalIcon(g, rv, x, y, s);
-    else if (t.type === 'home' && inVoid()) blackHole(g, x, y, s * .8);
     else drawMark(g, t, x, y, s, mine, t.res && RES[t.res] ? RES[t.res].color : '#ffd04a', snow, V.t);
     if (n.capitals && n.capitals[k]) {
       const col = mine ? '#8fd0ff' : '#ffd04a';
@@ -202,10 +204,10 @@ function draw() {
     }
     const fl = !mine && n.flat[k] > now;
     if (fl) rubble(g, x, y, s);
-    if (s > 22 && t.type !== 'home') { const L = liveTile(t).L; g.lineWidth = 3.4 * Math.max(.8, z); g.lineJoin = 'round'; g.strokeStyle = 'rgba(16,14,36,.85)'; g.strokeText(L, x, y + s * .55); g.fillStyle = fl ? '#9aff8a' : rv !== undefined ? '#ffb070' : '#fff'; g.fillText(L, x, y + s * .55); }
+    if (s > 22 && t.type !== 'home' && k !== riftKey) { const L = liveTile(t).L; g.lineWidth = 3.4 * Math.max(.8, z); g.lineJoin = 'round'; g.strokeStyle = 'rgba(16,14,36,.85)'; g.strokeText(L, x, y + s * .55); g.fillStyle = fl ? '#9aff8a' : rv !== undefined ? '#ffb070' : '#fff'; g.fillText(L, x, y + s * .55); }
   }
-  // the black hole, once the whole first Sprawl is yours
-  if (S.hole && !inVoid()) { const [x, y] = toScreen(...center(...unkey(holeHex()))); blackHole(g, x, y, s * 1.15); }
+  // Draw the event horizon after the terrain and before troop/badge overlays.
+  if (portal) drawRiftPortal(g, ...portal, s, V.t, dark, V.W, V.H, calm, Glass.gear);
   // surrounded land hits harder: only shown while you pick a hex to attack
   if (sendFrom && s > 14) for (const k of SEEN) {
     if (owned[k] || !marchable(k)) continue; const [q, r] = unkey(k), sr = surround(W, owned, q, r);
@@ -251,15 +253,6 @@ function lakeLight(g, W, SEEN, t, x, y, s, snow) {
   if (Glass.gear < 3) caustics(g, x - s, y - s, s * 2, s * 2, T + t.q * .7, .28, s * .95, .6); g.restore();
 }
 
-// The black hole: a dark middle in a purple swirl that turns.
-function blackHole(g, x, y, s) {
-  const R = s, gr = g.createRadialGradient(x, y, R * .1, x, y, R);
-  gr.addColorStop(0, '#000'); gr.addColorStop(.42, '#08020f'); gr.addColorStop(.7, 'rgba(122,58,224,.85)'); gr.addColorStop(1, 'rgba(122,58,224,0)');
-  g.fillStyle = gr; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill();
-  g.lineWidth = Math.max(2, s * .07); g.lineCap = 'round';
-  for (let i = 0; i < 4; i++) { const a = V.t * (1.6 + i * .3) + i * 1.6; g.strokeStyle = i % 2 ? 'rgba(90,216,255,.75)' : 'rgba(224,176,255,.85)'; g.beginPath(); g.arc(x, y, R * (.36 + .1 * i), a, a + 2.3); g.stroke(); }
-  g.lineCap = 'butt'; g.fillStyle = '#000'; g.beginPath(); g.arc(x, y, R * .3, 0, 7); g.fill();
-}
 // Possum buildings, drawn on the hex: a trash heap, a hanging den, a tail tower, a nap hollow.
 function possumHouse(g, t, x, y, s) {
   const k = s / 22, R = (c, a, b, w, h) => { g.fillStyle = c; g.fillRect(x + a * k, y + b * k, w * k, h * k); }, ink = '#1a1410', fur = '#c8b0d8', pink = '#ff9ac8';
@@ -556,9 +549,9 @@ function gardenSheet() {
 
 // ---- the black hole ----
 function holeSheet() {
-  if (inVoid()) return openSheet('Back to the Sprawl?', '<p>Your land here stays yours and keeps paying double while you are away.</p>', [{ label: `${icon('hole', 22)} Back to the Sprawl`, cls: 'main', fn: () => jump('home') }, ...replays()]);
+  if (inVoid()) return openSheet('Back to the Sprawl?', '<p>Your land here stays yours and keeps paying double while you are away.</p>', [{ label: `${icon('hole', 22)} Back to the Sprawl`, cls: 'main', fn: () => jump('home') }]);
   if (!S.hole) return openSheet('The edge of the Sprawl', `<p>Claim every hex to see what happens. ${cleared()}/${claimable()}</p>`);
-  if (S.voidChamp) return openSheet('The Black Hole', '<p>The Void is on the other side, where every hex pays double. Your land here keeps paying while you are away.</p>', [{ label: `${icon('hole', 22)} Jump in`, cls: 'main', fn: () => jump('void') }, ...replays()]);
+  if (S.voidChamp) return openSheet('The Black Hole', '<p>The Void is on the other side, where every hex pays double. Your land here keeps paying while you are away.</p>', [{ label: `${icon('hole', 22)} Jump in`, cls: 'main', fn: () => jump('void') }]);
   pickChamp(S.heroes[0]);
 }
 // First jump: choose who leads you into the Void. The rest of the champions are already there, grabbing land.

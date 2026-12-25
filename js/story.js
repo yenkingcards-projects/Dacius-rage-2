@@ -9,6 +9,8 @@ import { heroCard, queenCard, duckCard, icon, iconCanvas } from './art.js';
 import { openSheet, closeSheet, costHtml, banner, $ } from './ui.js';
 import { sfx } from './audio.js';
 import { setMapStat, setBack, storyTabs, shelf, loreDue, loreNews, pagesFound } from './grimoire.js';
+import { playRift, riftReplayKinds } from './rift.js';
+import { voidSize, RIFT_PROD } from './conquer.js';
 
 const Q = ['queen', 'Queen L'];
 const H = id => [id, { dacius: 'Dacius', twobeard: 'Twobeard', wheresscuba: 'Wheresscuba', barnold: 'Barnold', thrillhouse: 'Thrillhouse', bbear: 'BBear' }[id]];
@@ -96,7 +98,7 @@ export const chapter = () => CHAPTERS[st().ch] || null;
 const sceneDue = () => S.tut >= 99 && (!!chapter() && (!st().seen[st().ch] || chapter().done()));
 export const storyDue = () => sceneDue() || (S.tut >= 99 && loreDue() > 0);
 setMapStat(mapStat); setBack(() => storyMenu());
-const pick = v => { const [a, k] = v.split(':'); if (a === 'replay') return replay(+k); if (a === 'tab') return k === 'lore' ? shelf() : storyMenu(); };
+const pick = v => { const [a, k] = v.split(':'); if (a === 'replay') return replay(+k); if (a === 'rift') return replayRift(k); if (a === 'tab') return k === 'lore' ? shelf() : storyMenu(); };
 // The Story button: a waiting scene first, else new Grimoire pages, else the chapter you are on.
 export const storyOpen = () => !sceneDue() && loreDue() ? shelf() : storyMenu();
 
@@ -143,16 +145,30 @@ export function play(lines, done) {
 
 const past = n => CHAPTERS.slice(0, n).map((x, i) => `<button class="ucard" data-a="p:replay:${i}"><div><b>Chapter ${i + 1}: ${x.title}</b><br><small>Done. Tap to watch again.</small></div><div class="r">${icon('rduck', 22)}</div></button>`).join('');
 
+const riftScenes = {
+  open: ['Watch the black hole open', 'The sky cracks over the Sprawl'],
+  dive: ['Watch the jump again', 'Your champion enters the Void'],
+};
+function riftArchive() {
+  const scenes = riftReplayKinds(S); if (!scenes.length) return '';
+  return `<p class="sub"><b>Rift cinematics</b> · Replay only</p><div class="list">${scenes.map(kind => `<button class="ucard" data-a="p:rift:${kind}"><div><b>${riftScenes[kind][0]}</b><br><small>${riftScenes[kind][1]}</small></div><div class="r">${icon('hole', 28)}</div></button>`).join('')}</div>`;
+}
+function replayRift(kind) {
+  if (!riftReplayKinds(S).includes(kind)) return;
+  closeSheet();
+  playRift(kind, { lead: S.voidChamp || S.heroes[0] || 'dacius', size: voidSize(), prod: Math.round(RIFT_PROD * 100) }, storyMenu);
+}
+
 export function storyMenu() {
   const s = st(), c = chapter();
-  if (!c) return openSheet('The End?', `${storyTabs('story')}<p>The table is full, and something out in the dark has asked its first question. The Sprawl and the Void are yours... for now.</p><div class="list">${past(CHAPTERS.length)}</div>`, [{ label: 'Watch the ending', cls: 'main', fn: () => { closeSheet(); play(ENDING); } }], { wide: true, hub: 'quest:story', pick });
+  if (!c) return openSheet('The End?', `${storyTabs('story')}<p>The table is full, and something out in the dark has asked its first question. The Sprawl and the Void are yours... for now.</p>${riftArchive()}<div class="list">${past(CHAPTERS.length)}</div>`, [{ label: 'Watch the ending', cls: 'main', fn: () => { closeSheet(); play(ENDING); } }], { wide: true, hub: 'quest:story', pick });
   if (!s.seen[s.ch]) { s.seen[s.ch] = 1; persist(); return play(c.scene, storyMenu); }
   const [a, b] = c.prog(), ok = c.done();
   const old = past(s.ch);
   const rw = (c.reward.gold ? `${icon('gold')} ${c.reward.gold} ` : '') + (c.reward.relic ? `${icon('relic')} a relic ` : '');
   const { gold, relic, ...res } = c.reward;
   openSheet(`Chapter ${s.ch + 1}: ${c.title}`, `${storyTabs('story')}<div class="ucard"><div><b>${c.goal}</b><div class="meter"><i style="width:${Math.min(100, a / b * 100)}%"></i></div><small>${c.pc ? `${a}% of ${b}%` : `${a} / ${b}`}</small></div></div>
-    <p class="sub">Reward: ${rw}${Object.keys(res).length ? costHtml(res, { planks: 1e9, bolts: 1e9, snacks: 1e9 }) + '<br>Reward resources can go over storage capacity.' : ''}</p>${old ? `<div class="list">${old}</div>` : ''}`,
+    <p class="sub">Reward: ${rw}${Object.keys(res).length ? costHtml(res, { planks: 1e9, bolts: 1e9, snacks: 1e9 }) + '<br>Reward resources can go over storage capacity.' : ''}</p>${riftArchive()}${old ? `<div class="list">${old}</div>` : ''}`,
     [{ label: 'Watch scene', fn: () => { closeSheet(); play(c.scene, storyMenu); } }, ...(ok ? [{ label: 'Claim reward', cls: 'gold', fn: () => claim() }] : [])], { wide: true, hub: 'quest:story', pick });
 }
 export function replay(i) { const c = CHAPTERS[i]; closeSheet(); play([...c.scene, ...(c.after || [])]); }
