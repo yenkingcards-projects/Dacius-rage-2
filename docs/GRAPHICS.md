@@ -16,7 +16,7 @@ The game is a flat Canvas 2D picture. A second see-through sheet (`js/glass.js`,
 | Water caustics | 16 painted light nets that melt into each other, on the pond and the lakes | Look-alike, moving |
 | Fresnel rim light | Cool light edge on the side away from the sun (`rim`), stronger on crew | Look-alike, made from the outline |
 | Emissive bloom | Bright pixels and lamps are blurred at two sizes and added back | Real |
-| Volumetric fog | Drifting fog in layers, thicker at the edges, lit by the sun and the lamps | Look-alike: it has no depth, so it stays off the middle of the board |
+| Volumetric fog | Drifting fog in layers, thicker at the edges, lit by the sun and the lamps | Look-alike: it has no depth, so it stays mostly off the middle of the board |
 | ACES filmic tone mapping | The full ACES curve on the final picture | Real |
 
 ## Slow phones
