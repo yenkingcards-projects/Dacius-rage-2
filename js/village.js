@@ -97,7 +97,7 @@ export function drawVillager(g, f, x, y, z) {
 export function drawNight(g, list, z) {
   const n = night();
   if (n > .02) {
-    g.fillStyle = `rgba(16,22,70,${.46 * n})`; g.fillRect(0, 0, V.W, V.H); 
+    g.fillStyle = `rgba(16,22,70,${.46 * n})`; g.fillRect(0, 0, V.W, V.H);
     for (const b of list) { const d = B[b.t]; if (d.kind === 'deco' || d.kind === 'wall' || b.fresh) continue; const [x, y] = tileScreen(b.x + b.s / 2, b.y + b.s / 2, 14), r = (24 + b.s * 20) * z; if (x < -r || y < -r || x > V.W + r || y > V.H + r) continue; glow(g, x, y, r * 1.15, '#ff9a46', (['gerald', 'clap', 'laser', 'paint', 'flak'].includes(b.t) ? .2 : .46) * n); }
     pondLight(n);
   }

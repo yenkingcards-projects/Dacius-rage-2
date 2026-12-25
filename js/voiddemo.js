@@ -50,4 +50,3 @@ export function demoDefenseTile(s, world = makeWorld(s.world.seed, s.world.R)) {
   const t = candidates.sort((a,b) => b.d-a.d || a.q-b.q || a.r-b.r)[0];
   return t ? t.q+','+t.r : null;
 }
-
