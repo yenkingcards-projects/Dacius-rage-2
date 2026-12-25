@@ -449,3 +449,13 @@ ul.got { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
 .garden-card { justify-content:space-between; gap:8px; margin-bottom:7px; }
 .garden-pin { display:inline-block; width:12px; height:12px; vertical-align:baseline; margin-right:5px; border:1px solid #3a2614; border-radius:3px; }
 .garden-card > div { flex:1; min-width:0; }
+
+/* Hold the Line's seven distinct field towers need readable names on narrow screens. */
+#bbar.td button.siege-choice { flex: 1 1 70px; min-width: 59px; max-width: 90px; height: 113px; padding: 2px 3px; gap: 1px; }
+#bbar.td button.siege-choice small { overflow-wrap: anywhere; font-size: 10px; }
+#bbar.td button.siege-choice ~ button.x2 { height: 113px; flex: 0 0 35px; }
+@media (max-width: 460px) {
+  #bbar.td button.siege-choice { flex: 1 1 20%; max-width: 23%; height: 99px; }
+  #bbar.td button.siege-choice img { width: 36px; height: 32px; }
+  #bbar.td button.siege-choice ~ button.x2 { height: 99px; }
+}

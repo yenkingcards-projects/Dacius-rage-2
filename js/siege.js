@@ -2,7 +2,7 @@
 // marching on it or for practice: every win raises the outpost a level (more income, more room, harder next time).
 import { GRID, B, RES_KEYS, HEROES, HERO_ORDER, DUCKS, DUCK_ORDER, SKIP_NEED, POST_PAY, FORT, skipCost } from './data.js';
 import { S, persist, hallLv, lvOf, gain, getWorld, hasHero, heroLv, postLv, armyPower, siegeGear, heroX, findRelic, addRelic, nextSpeed, canSkip, skipPost, skipWins, afford, fortsAt, fortSlots, fortBack, buildFort, upFort, dropFort } from './save.js';
-import { Siege, DT, TOWERS, TOWER_ORDER, MAXT, TEAM, HONK_R, HONK_T, isBossLevel, LAIR, lairOrder, versus, classOf } from './siegesim.js';
+import { Siege, DT, TOWERS, TOWER_ORDER, MAXT, TEAM, HONK_R, HONK_T, isBossLevel, LAIR, lairOrder, versus, classOf, FORT_TOWERS, towerName, makeRoad } from './siegesim.js';
 import { BOONS, PATHS, POSTS, SPOTS } from './boons.js';
 import { champXp } from './champs.js';
 import { rnd, grain, glow, air } from './light.js';
@@ -35,6 +35,12 @@ function enter(nav, o) {
   if (o.party && !ctx.group) { toast('They already got where they were going.'); return go('map'); }
   ctx.level = ctx.group ? Math.max(1, Math.round(ctx.group.power / 8) - 1) : postLv(o.k) + 1;
   ctx.seed = hash(ctx.tile.seed, 5); // every hex has its own road
+  // Preserve the original pad numbers for existing permanent fortifications and replay plans.
+  // New roads stay pinned to this hex seed once visited, including across reloads.
+  const versions = S.tdRoads || (S.tdRoads = {});
+  ctx.roadVersion = versions[ctx.seed] || (versions[ctx.seed] = (fortsAt(ctx.k).length || S.tdPlan[ctx.k]?.length) ? 1 : 2);
+  ctx.biome = makeRoad(ctx.seed, ctx.roadVersion).biome.name;
+  persist();
   if (o.fort) { if (!fortSlots(o.k)) return go('map'); return fortOpen(); }
   open();
 }
@@ -42,19 +48,19 @@ function enter(nav, o) {
 function fortOpen() {
   ctx.level = postLv(ctx.k) + 1; fitYard(false); $('#bar').classList.add('hidden'); $('#selbar').classList.add('hidden'); showHud(true); fortLoad(); fitRoad();
 }
-function fortLoad() { sg = new Siege({ level: ctx.level, seed: ctx.seed, hall: hallLv(), yard: yardLv(), gear: siegeGear(), team: [], forts: fortsAt(ctx.k) }); barKey = ''; fortBar(); }
-const yardLv = () => { const yard = {}; for (const t of TOWER_ORDER) yard[t] = Math.max(1, lvOf(t)); return yard; };
+function fortLoad() { sg = new Siege({ level: ctx.level, seed: ctx.seed, roadVersion: ctx.roadVersion || 2, hall: hallLv(), yard: yardLv(), gear: siegeGear(), team: [], forts: fortsAt(ctx.k) }); barKey = ''; fortBar(); }
+const yardLv = () => { const yard = {}; for (const t of FORT_TOWERS) yard[t] = Math.max(1, lvOf(t)); return yard; };
 const spotLine = p => p.spot ? `<b class="spot">${SPOTS[p.spot].name}: ${SPOTS[p.spot].desc}</b>` : '';
 // One turret you could build on the chosen pad: what it is for, how much road it sees, and whether it pairs up.
 function turretBtn(t, price, ok, lock) {
   const q = lock ? null : sg.probe(sel, t), nx = sg.next(); let w = 0, n = 0;
   if (q && !ctx.fort) for (const k in nx) { const d = k === 'boss' ? (sg.level >= 10 ? 'knight' : 'honker') : k.startsWith('x:') ? LAIR[k.slice(2)].type : k; n += nx[k]; w += nx[k] * ((DUCKS[d].fly ? q.def.air : q.def.ground) ? versus(t, d) : 0); }
-  return `<button data-b="b:${t}" class="pad t ${ok ? '' : 'poor'} ${n && w / n > 1.1 ? 'good' : ''}"><img src="${buildingCard(t, 1, 44)}" width="44" height="40" alt="${B[t].name}"><small>${lock ? 'Hall ' + TOWERS[t].hall : TOWERS[t].hint}</small>${q ? `<small class="see">Road ${q.cover}${q.pairs.length ? ' <i>+pair</i>' : ''}</small>` : ''}<b class="cst">${lock ? icon('lock', 14) : price}</b></button>`;
+  return `<button data-b="b:${t}" class="pad t siege-choice ${ok ? '' : 'poor'} ${n && w / n > 1.1 ? 'good' : ''}"><img src="${buildingCard(t, 1, 44)}" width="44" height="40" alt=""><small><b>${towerName(t)}</b></small><small>${lock ? 'Hall ' + TOWERS[t].hall : TOWERS[t].hint}</small>${q ? `<small class="see">Road ${q.cover}${q.pairs.length ? ' <i>+pair</i>' : ''}</small>` : ''}<b class="cst">${lock ? icon('lock', 14) : price}</b></button>`;
 }
-const pairLine = i => { const l = TOWER_ORDER.filter(t => sg.hall >= TOWERS[t].hall).flatMap(t => sg.probe(i, t).pairs.map(p => `${B[t].name.split(' ')[0]}: ${p.name}`)); return l.length ? `Pairs here: ${[...new Set(l)].slice(0, 3).join(', ')}` : 'Build two kinds close together and they can pair up.'; };
+const pairLine = i => { const l = (ctx.fort ? FORT_TOWERS : TOWER_ORDER).filter(t => sg.hall >= TOWERS[t].hall).flatMap(t => sg.probe(i, t).pairs.map(p => `${towerName(t).split(' ')[0]}: ${p.name}`)); return l.length ? `Pairs here: ${[...new Set(l)].slice(0, 3).join(', ')}` : 'Build two kinds close together and they can pair up.'; };
 function fortBar() {
   const k = ctx.k, l = fortsAt(k), max = fortSlots(k), p = sel === null ? null : sg.pads[sel], f = p && l.find(f => f.i === sel), bb = $('#bbar'); let h;
-  if (p && !f) h = `<div class="panel">${spotLine(p)} ${pairLine(sel)}</div>` + TOWER_ORDER.map(t => { const lock = sg.hall < TOWERS[t].hall, c = FORT.cost(t, 1); return turretBtn(t, Object.entries(c).map(([r, v]) => icon(r, 12) + fmt(v)).join('<br>'), !lock && afford(c) && l.length < max, lock); }).join('') + '<button data-b="x" class="x2 t">✕</button>';
+  if (p && !f) h = `<div class="panel">${spotLine(p)} ${pairLine(sel)}</div>` + FORT_TOWERS.map(t => { const lock = sg.hall < TOWERS[t].hall, c = FORT.cost(t, 1); return turretBtn(t, Object.entries(c).map(([r, v]) => icon(r, 12) + fmt(v)).join('<br>'), !lock && afford(c) && l.length < max, lock); }).join('') + '<button data-b="x" class="x2 t">✕</button>';
   else if (f) { const d = p.b.def, c = f.lv < FORT.max ? FORT.cost(f.t, f.lv + 1) : null, ps = sg.pairs(p.b);
     h = `<div class="panel"><b>${B[f.t].name}</b> level ${f.lv} · ${Math.round(d.dmg / d.rate)} damage a second ${spotLine(p)}${ps.length ? `<br><small>${ps.map(c => `<b>${c.name}</b>: ${c.desc}`).join(' · ')}</small>` : ''}</div>
       ${c ? `<button data-b="up" class="wide go t ${afford(c) ? '' : 'poor'}"><small><b>Upgrade</b></small><b class="cst">${Object.entries(c).map(([r, v]) => `${icon(r, 12)}${fmt(v)}`).join(' ')}</b></button>` : ''}<button data-b="sell" class="wide t"><small>Take down</small><b class="cst">${Object.entries(fortBack(f)).map(([r, v]) => `${icon(r, 12)}+${fmt(v)}`).join(' ')}</b></button><button data-b="x" class="x2 t">✕</button>`; }
@@ -67,10 +73,15 @@ function fortTap(a) {
   if (a === 'x') sel = null;
   else if (a === 'up') { if (!upFort(k, sel)) return toast('Not enough resources.'); return ok(); }
   else if (a === 'sell') { dropFort(k, sel); sel = null; return ok(); }
-  else if (a.startsWith('b:')) { const t = a.slice(2); if (sg.hall < TOWERS[t].hall) return toast(`Unlocks at Rage Hall ${TOWERS[t].hall}.`); if (full) return toast('Every spot is taken. Take one down, or raise the outpost level.'); if (!buildFort(k, sel, t)) return toast('Not enough resources.'); return ok(); }
+  else if (a.startsWith('b:')) { const t = a.slice(2); if (!FORT_TOWERS.includes(t)) return toast('Field tower only.'); if (sg.hall < TOWERS[t].hall) return toast(`Unlocks at Rage Hall ${TOWERS[t].hall}.`); if (full) return toast('Every spot is taken. Take one down, or raise the outpost level.'); if (!buildFort(k, sel, t)) return toast('Not enough resources.'); return ok(); }
   sfx('tap'); fortBar();
 }
-function fitRoad() { V.cam.z = Math.min(1.5, V.W / (23 * HW), (V.H - 285) / (46 * HH + 70)); V.cam.x = 0; V.cam.y = 23 * HH + 26; V.zmin = Math.min(V.zmin, V.cam.z); }
+function fitRoad() {
+  const points = [...sg.road.pts, ...sg.pads.flatMap(p => [[p.x,p.y+2],[p.x+2,p.y]])], xs = points.map(([x,y]) => x-y);
+  const lo = Math.min(...xs), hi = Math.max(...xs);
+  V.cam.z = Math.min(1.5, V.W / (Math.max(23,hi-lo+4) * HW), Math.max(140,V.H - 285) / (46 * HH + 70));
+  V.cam.x = (lo+hi) * HW / 2; V.cam.y = 23 * HH + 26; V.zmin = Math.min(V.zmin, V.cam.z);
+}
 function open() {
   fitYard(false); $('#bar').classList.add('hidden'); $('#selbar').classList.add('hidden'); showHud(false);
   prep();
@@ -94,12 +105,12 @@ function prep() {
   const cards = champCards(team);
   let left = false; const back = () => { if (!left) { left = true; closeSheet(); go('map'); } };
   openSheet(`Hold the Line · level ${ctx.level}`, `<p><b>${who}</b> ${gp ? `of strength ${gp.power}` : 'want this land back'}. Build turrets beside the road and don't let them reach your flag.</p>
-    <p><b>Garrison</b> · strength ${armyPower(g)}</p><div class="queue">${crew || '<small>Nobody here yet. Reinforcements block the road for you.</small>'}</div><p><b>Champions</b> · ${team.length} of ${Math.min(TEAM, S.heroes.length)} · on a turret they give:${S.heroes.length < TEAM ? ' <small>Research more to bring three</small>' : ''}</p><div class="grid heroes">${cards}</div>${gp ? '' : `${isBossLevel(ctx.level) ? '<p class="hl c">Boss level! A huge duck leads the last wave. Double rewards.</p>' : ''}<p class="sub c">Win to raise this outpost to level ${ctx.level}. ${canSkip(ctx.k) ? `Or skip it for ${costHtml(skipCost(ctx.level))}` : `Level ${ctx.level} won on ${skipWins(ctx.level)} of the ${SKIP_NEED} outposts you need to unlock skipping.`}</p>`}`,
+    <p class="sub c"><b>Battlefield:</b> ${ctx.biome} · ${ctx.level >= 3 ? 'Specialist enemy formations' : 'Scout patrols'}</p><p><b>Garrison</b> · strength ${armyPower(g)}</p><div class="queue">${crew || '<small>Nobody here yet. Reinforcements block the road for you.</small>'}</div><p><b>Champions</b> · ${team.length} of ${Math.min(TEAM, S.heroes.length)} · on a turret they give:${S.heroes.length < TEAM ? ' <small>Research more to bring three</small>' : ''}</p><div class="grid heroes">${cards}</div>${gp ? '' : `${isBossLevel(ctx.level) ? '<p class="hl c">Boss level! A huge duck leads the last wave. Double rewards.</p>' : ''}<p class="sub c">Win to raise this outpost to level ${ctx.level}. ${canSkip(ctx.k) ? `Or skip it for ${costHtml(skipCost(ctx.level))}` : `Level ${ctx.level} won on ${skipWins(ctx.level)} of the ${SKIP_NEED} outposts you need to unlock skipping.`}</p>`}`,
     [{ label: 'Back', fn: back }, ...(!gp && canSkip(ctx.k) ? [{ label: 'Skip level', off: !afford(skipCost(ctx.level)), fn: () => { if (!skipPost(ctx.k)) return toast('Not enough resources.'); persist(); sfx('star'); toast(`Outpost level ${ctx.level}: +${Math.round(ctx.level * POST_PAY * 100)}% income.`); ctx.level++; prep(); } }] : []), { label: `${icon('tower', 24)} Defend!`, cls: 'main big', fn: () => { left = true; closeSheet(); begin(); } }], { wide: true, onClose: back });
 }
 function begin() {
   const run = ctx.lair ? checkRunNow() : null, yard = yardLv();
-  sg = new Siege({ level: ctx.level, seed: ctx.seed, hall: hallLv(), yard, team: crewOf().map(id => ({ id, lv: heroLv(id), x: heroX(id) })), gear: siegeGear(), auto: S.tdAuto, lawn: lvOf('lawn') || 1, garrison: { ...(S.garrison[ctx.k] || {}) }, levels: S.levels, holiday: activeHoliday(), forts: ctx.lair ? [] : fortsAt(ctx.k), ...(run ? { room: ctx.room, boons: run.boons, lives: run.lives } : {}) });
+  sg = new Siege({ level: ctx.level, seed: ctx.seed, roadVersion: ctx.roadVersion || 2, hall: hallLv(), yard, team: crewOf().map(id => ({ id, lv: heroLv(id), x: heroX(id) })), gear: siegeGear(), auto: S.tdAuto, lawn: lvOf('lawn') || 1, garrison: { ...(S.garrison[ctx.k] || {}) }, levels: S.levels, holiday: activeHoliday(), forts: ctx.lair ? [] : fortsAt(ctx.k), ...(run ? { room: ctx.room, boons: run.boons, lives: run.lives } : {}) });
   who = sg.heroes[0].hid; asked = false;
   fitRoad();
   $('#btop').innerHTML = `<div class="loot"><b class="t">Rage Coins</b><div>${icon('gold', 20)}<b class="t" id="td-c"></b></div></div><div class="mid"><div class="pct t" id="td-w"></div><small class="t" id="td-n"></small></div><div class="tm"><small>Flag</small><b class="t" id="td-l"></b></div>`;
@@ -109,8 +120,8 @@ const checkRunNow = () => progress(ctx.lair).run;
 const T_ = (id, v) => { const el = document.getElementById(id); if (el && el.textContent !== v) el.textContent = v; };
 const sel_ = () => sg.champ(who), plan = () => S.tdPlan[ctx.k];
 function hud() {
-  T_('td-c', String(sg.coins)); T_('td-l', `${sg.lives}/${sg.maxLives}`); T_('td-w', sg.started ? `Wave ${sg.wave}/${sg.waves}` : 'Build!');
-  T_('td-n', !sg.started ? 'Tap a pad by the road' : sg.queue.length ? `${sg.queue.length} more coming` : sg.wave < sg.waves ? `Next in ${Math.ceil(sg.rest)}s` : 'Last wave!');
+  T_('td-c', String(sg.coins)); T_('td-l', `${sg.lives}/${sg.maxLives}`); T_('td-w', sg.started ? `Wave ${sg.wave}/${sg.waves}` : sg.road.biome.name);
+  T_('td-n', !sg.started ? 'Tap a pad by the road' : sg.queue.length ? `${sg.profile?.legacy ? '' : (sg.profile?.name || '') + ' · '}${sg.queue.length} more` : sg.wave < sg.waves ? `Next in ${Math.ceil(sg.rest)}s` : 'Last wave!');
   // live bits of the bar are changed in place, so a redraw never eats a tap
   for (const h of sg.heroes) {
     const hp = document.getElementById('hp-' + h.hid), cd = document.getElementById('cd-' + h.hid); if (!hp) continue;
@@ -127,18 +138,18 @@ function bar() {
   if (p && !p.b) {
     const list = TOWER_ORDER.map(t => ({ t, T: TOWERS[t], cost: sg.price(TOWERS[t].cost), lock: sg.hall < TOWERS[t].hall }));
     key = 'pad' + sel + list.map(o => o.lock ? 'x' : c >= o.cost ? 1 : 0).join('');
-    key += sg.wave; if (key !== barKey) h = `<div class="panel">${spotLine(p)} ${pairLine(sel)} <small>Green suits the next wave.</small></div>` + list.map(({ t, lock, cost }) => turretBtn(t, icon('gold', 14) + cost, !lock && c >= cost, lock)).join('') + `<button data-b="x" class="x2 t">✕</button>`;
+    key += sg.wave; if (key !== barKey) h = `<div class="panel">${spotLine(p)} ${pairLine(sel)} <small>Green suits the next wave. Arc Coil and Gravity Well are field-only towers.</small></div>` + list.map(({ t, lock, cost }) => turretBtn(t, icon('gold', 14) + cost, !lock && c >= cost, lock)).join('') + `<button data-b="x" class="x2 t">✕</button>`;
   } else if (p) {
     const b = p.b, last = b.tl >= MAXT, uc = b.path ? 0 : sg.upPrice(sel), ok = c >= uc, d = b.def, ps = sg.pairs(b), path = b.path && PATHS[b.t].find(o => o.id === b.path); key = 'tw' + sg.started + ps.length + sel + b.t + b.tl + b.path + b.mode + ok + d.dmg + d.rate + sg.heroes.map(h => h.post === sel || h.to === sel ? 1 : 0).join('');
     const buy = (a, n, sub) => `<button data-b="${a}" class="wide go t ${sub ? 'path' : ''} ${ok ? '' : 'poor'}"><small><b>${n}</b></small>${sub ? `<small>${sub}</small>` : ''}<b class="cst">${icon('gold', 14)}${uc}</b></button>`;
-    h = `<div class="panel"><b>${path ? path.name : B[b.t].name}</b> ${path ? '' : `level ${b.tl}`} · ${Math.round(d.dmg / d.rate)} damage a second${path ? ` · ${path.desc}` : ''} ${spotLine(p)}${ps.length ? `<br><small>${ps.map(c => `<b>${c.name}</b>: ${c.desc}`).join(' · ')}</small>` : ''}</div>
+    h = `<div class="panel"><b>${path ? path.name : towerName(b.t)}</b> ${path ? '' : `level ${b.tl}`} · ${Math.round(d.dmg / d.rate)} damage a second${path ? ` · ${path.desc}` : ''} ${spotLine(p)}${ps.length ? `<br><small>${ps.map(c => `<b>${c.name}</b>: ${c.desc}`).join(' · ')}</small>` : ''}</div>
       <div class="chs">${sg.heroes.map(h => { const on = h.post === sel || h.to === sel; return `<button data-b="m:${h.hid}" class="mn t ${on ? 'here' : ''}"><img src="${heroCard(h.hid, 34)}" width="34" height="34" alt="${HEROES[h.hid].name}"><small>${on ? 'Step down' : POSTS[h.hid]}</small></button>`; }).join('')}</div>
       ${b.path ? '' : last ? PATHS[b.t].map(o => buy('up:' + o.id, o.name, o.desc)).join('') : buy('up', 'Upgrade')}<button data-b="mode" class="sm t"><small>Aim at</small><b>${b.mode === 'strong' ? 'Tough' : 'First'}</b></button>${b.fort ? '' : `<button data-b="sell" class="sm t"><small>Sell</small><b class="cst">+${sg.refund(sel)}</b></button>`}<button data-b="x" class="x2 t">✕</button>`;
   } else {
     const can = !sg.queue.length && sg.wave < sg.waves, full = sg.rage >= sg.rageMax;
     key = ['main', can, speed, sg.started, sg.wave, who, sg.auto, full, !!sg.plan, ...sg.heroes.map(h => [h.dead, h.pcd <= 0, h.post !== null || h.to !== null])].join();
-    const nx = sg.next(), isB = t => t === 'boss' || t.startsWith('x:'), kinds = Object.keys(nx).sort((a, b) => isB(b) - isB(a) || DUCK_ORDER.indexOf(a) - DUCK_ORDER.indexOf(b)), fly = kinds.some(t => !isB(t) && DUCKS[t].fly);
-    h = (kinds.length ? `<div class="panel nextw"><small><b>Next</b></small>${kinds.map(t => `<span><img src="${t.startsWith('x:') ? duckCard(LAIR[t.slice(2)].type, 24, t.slice(2)) : duckCard(t === 'boss' ? 'honker' : t, 24)}" width="24" height="24" alt="" style="vertical-align:middle"> <b>${isB(t) ? 'BOSS' : nx[t]}</b></span>`).join('')}${fly ? '<small class="fly"><b>Flyers!</b></small>' : ''}</div>` : '') + `<div class="chs">${sg.heroes.map(champBtn).join('')}</div>
+    const profile = sg.nextProfile(), nx = sg.next(), isB = t => t === 'boss' || t.startsWith('x:'), kinds = Object.keys(nx).sort((a, b) => isB(b) - isB(a) || DUCK_ORDER.indexOf(a) - DUCK_ORDER.indexOf(b)), fly = kinds.some(t => !isB(t) && DUCKS[t].fly);
+    h = (kinds.length ? `<div class="panel nextw"><small><b>Next${profile.legacy ? '' : ': ' + profile.name}</b></small>${kinds.map(t => `<span><img src="${t.startsWith('x:') ? duckCard(LAIR[t.slice(2)].type, 24, t.slice(2)) : duckCard(t === 'boss' ? 'honker' : t, 24)}" width="24" height="24" alt="" style="vertical-align:middle"> <b>${isB(t) ? 'BOSS' : nx[t]}</b></span>`).join('')}${fly ? '<small class="fly"><b>Flyers!</b></small>' : ''}${profile.legacy ? '' : `<small style="width:100%">${profile.tip}</small>`}</div>` : '') + `<div class="chs">${sg.heroes.map(champBtn).join('')}</div>
       <button data-b="call" class="wide go lo t ${can ? '' : 'off'}"><b id="td-early"></b></button>
       ${!sg.started && plan() ? `<button data-b="same" class="lo t ${sg.plan ? 'here' : ''}"><small>Same build</small><b>${sg.plan ? 'On' : 'Off'}</b></button>` : `<button data-b="all" class="lo all t ${full ? 'ready' : ''}"><i id="td-rage"></i><b>ALL IN</b></button>`}
       <button data-b="auto" class="lo t ${sg.auto ? 'here' : ''}"><small>Auto</small><b>${sg.auto ? 'On' : 'Off'}</b></button><button data-b="speed" class="lo nr t"><b>x${speed}</b></button><button data-b="end" class="lo nr end t"><small>Leave</small></button>`;
@@ -162,7 +173,7 @@ function onBar(a) {
   else if (a === 'up' || a.startsWith('up:')) { if (!sg.upgrade(sel, a.slice(3))) toast('Not enough Rage Coins.'); }
   else if (a === 'sell') { sg.sell(sel); sel = null; }
   else if (a === 'end') { paused = true; return openSheet('Leave the fight?', `<p>${ctx.lair ? 'This try is used up, but you keep your room.' : ctx.group ? 'The war party keeps marching.' : 'This outpost stays at its level.'}</p>`, [{ label: 'Keep fighting', cls: 'main', fn: closeSheet }, { label: 'Start again', fn: () => { paused = false; closeSheet(); if (ctx.lair) { endRoom(ctx.lair, false, sg); return go('td', { lair: ctx.lair }); } go('td', { k: ctx.k, ...(ctx.group ? { party: ctx.party } : {}) }); } }, { label: 'Leave', cls: 'danger', fn: () => { paused = false; closeSheet(); if (ctx.lair) { endRoom(ctx.lair, false, sg); return home(); } go('map'); } }], { onClose: () => { paused = false; } }); }
-  else if (a.startsWith('b:')) { const t = a.slice(2); if (sg.hall < TOWERS[t].hall) return toast(`Unlocks at Rage Hall ${TOWERS[t].hall}.`); if (sg.build(sel, t)) { sel = null; if (!S.tdTip) { S.tdTip = 1; toast('Tap a turret to post a champion on it.'); } } else toast('Not enough Rage Coins. Bonk more ducks!'); }
+  else if (a.startsWith('b:')) { const t = a.slice(2); if (!TOWERS[t]) return; if (sg.hall < TOWERS[t].hall) return toast(`Unlocks at Rage Hall ${TOWERS[t].hall}.`); if (sg.build(sel, t)) { sel = null; if (!S.tdTip) { S.tdTip = 1; toast('Tap a turret to post a champion on it.'); } } else toast('Not enough Rage Coins. Bonk more ducks!'); }
   sfx('tap'); bar(); hud();
 }
 // Pick one of three between waves. The fight waits for you.
@@ -191,7 +202,7 @@ function update(dt) {
   acc += Math.min(.1, dt) * speed; while (acc >= DT) { acc -= DT; if (sg.offer) acc = 0; else sg.step(); }
   for (const s of sg.sounds) sfx(s); sg.sounds.length = 0;
   for (const e of sg.ev) {
-    if (e.k === 'wave') banner(e.n === sg.waves ? 'Last wave!' : `Wave ${e.n}`);
+    if (e.k === 'wave') banner(e.name ? `Wave ${e.n}: ${e.name}` : e.n === sg.waves ? 'Last wave!' : `Wave ${e.n}`);
     else if (e.k === 'allin') banner('ALL IN!');
     else if (e.k === 'gold') { toast(`${icon('gold', 18)} A Golden Duck! Tap it before it gets away.`); sfx('cheer'); }
     else if (e.k === 'tele' && sg.warned !== (sg.warned = 1)) toast(e.txt ? `${LAIR[lairOrder(ctx.lair)[ctx.room]].name} is up to something! Use a champion power next to it.` : 'The boss is about to HONK! Use a champion power next to it.', 'warn');
@@ -225,7 +236,7 @@ function lairResults() {
 // How your turrets did, best first, and after a loss what got through and what would have stopped it.
 function report() {
   const l = sg.pads.filter(p => p.b && p.b.dealt > 0).sort((a, b) => b.b.dealt - a.b.dealt), all = l.reduce((n, p) => n + p.b.dealt, 0); if (!l.length) return '';
-  const bars = l.slice(0, 3).map(p => { const n = Math.round(p.b.dealt / all * 100), ps = sg.pairs(p.b).filter(c => c.to === p.b.t); return `<div class="rep"><img src="${buildingCard(p.b.t, p.b.lv, 36)}" width="36" height="36" alt=""><div><b>${B[p.b.t].name}</b> <small>${[p.spot && SPOTS[p.spot].name, ...ps.map(c => c.name)].filter(Boolean).join(' · ')}</small><div class="meter thin"><i style="width:${n}%"></i></div></div><b>${n}%</b></div>`; }).join('');
+  const bars = l.slice(0, 3).map(p => { const n = Math.round(p.b.dealt / all * 100), ps = sg.pairs(p.b).filter(c => c.to === p.b.t); return `<div class="rep"><img src="${buildingCard(p.b.t, p.b.lv, 36)}" width="36" height="36" alt=""><div><b>${towerName(p.b.t)}</b> <small>${[p.spot && SPOTS[p.spot].name, ...ps.map(c => c.name)].filter(Boolean).join(' · ')}</small><div class="meter thin"><i style="width:${n}%"></i></div></div><b>${n}%</b></div>`; }).join('');
   const worst = Object.keys(sg.leaks).sort((a, b) => sg.leaks[b] - sg.leaks[a])[0], cls = worst && (worst === 'boss' ? 'big' : classOf(worst));
   const tip = sg.win || !worst ? '' : `<p class="hl c">${worst === 'boss' ? 'The boss' : `${sg.leaks[worst]} ${DUCKS[worst].name}${sg.leaks[worst] > 1 ? 's' : ''}`} got through. ${{ big: sg.hall >= TOWERS.laser.hall ? 'Laser Posts hit big ducks hardest. Put one on a Hilltop.' : 'Pair Paint with Gerald, and post a champion by the road.', air: sg.hall >= TOWERS.flak.hall ? 'Firework Racks are made for flyers.' : 'Only Gerald and Paint reach flyers for now.', small: 'Gerald and Clap eat small ducks. Build where they see the most road.' }[cls]}</p>`;
   return `<p><b>Your turrets</b></p>${bars}${tip}`;
@@ -256,13 +267,41 @@ function results() {
 
 const list = [];
 // The road is painted once per fight: a packed track with raised banks, ruts, pebbles and shade along its far side.
-const GLOW = { gerald: '#ffd070', clap: '#8ab8ff', laser: '#6aff9a', paint: '#ff8ac8', flak: '#ff9a5a' };
+const GLOW = { arc: '#8cddff', gravity: '#ba8bff', gerald: '#ffd070', clap: '#8ab8ff', laser: '#6aff9a', paint: '#ff8ac8', flak: '#ff9a5a' };
 let roadPic = null, roadFor = null;
 function paintRoad() {
   const K = 1.5, w = GRID * HW * 2 + 40, h = GRID * HH * 2 + 40, c = document.createElement('canvas'); c.width = w * K; c.height = h * K; const g = c.getContext('2d'); g.scale(K, K); g.translate(w / 2, 20);
-  const ice = ctx.lair === 'christmas', snow = HOL.snow, P = (x, y) => [(x - y) * HW, (x + y) * HH], R = rnd(ctx.seed || 5), has = new Set(sg.road.tiles.map(([x, y]) => x + y * 99));
+  const ice = ctx.lair === 'christmas', snow = HOL.snow, biome = sg.road.biome, P = (x, y) => [(x - y) * HW, (x + y) * HH], R = rnd(ctx.seed || 5), has = new Set(sg.road.tiles.map(([x, y]) => x + y * 99));
   const fill = (d, grow, col) => { g.beginPath(); for (const [x, y] of sg.road.tiles) { const e = grow, p = [P(x - e, y - e), P(x + 1 + e, y - e), P(x + 1 + e, y + 1 + e), P(x - e, y + 1 + e)]; p.forEach(([u, v], i) => i ? g.lineTo(u, v + d) : g.moveTo(u, v + d)); g.closePath(); } g.fillStyle = col; g.fill(); };
-  fill(3, .16, snow ? 'rgba(70,100,165,.45)' : 'rgba(24,40,16,.4)'); fill(-1, .14, ice ? '#e8f4ff' : snow ? '#ffffff' : '#a8c46a'); fill(0, .02, ice ? '#7f9fc4' : '#7a5638'); fill(4, -.0, ice ? '#a9c6e4' : '#b98e5c');
+  // Distinct scenery is painted into the battlefield rather than obstructing play.
+  if (!snow && !ctx.lair) {
+    for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) {
+      if (has.has(i + j * 99)) continue;
+      const pts = [P(i, j), P(i+1, j), P(i+1, j+1), P(i, j+1)];
+      g.globalAlpha = .36 + R() * .13; g.fillStyle = biome.grass; g.beginPath(); pts.forEach(([a,b],k) => k ? g.lineTo(a,b) : g.moveTo(a,b)); g.closePath(); g.fill();
+    }
+    g.globalAlpha = 1;
+    for (const o of sg.road.decor) {
+      const [x,y] = P(o.x+.5, o.y+.5), s = o.s, e = (rx,ry,c, yy=0) => { g.fillStyle = c; g.beginPath(); g.ellipse(x,y+yy,rx*s,ry*s,0,0,7); g.fill(); };
+      e(17,8,'rgba(23,19,30,.24)',2);
+      if (biome.id === 'marsh') {
+        e(17,8,'#43858c'); e(14,6,'#64a6b2'); e(9,2,'#96cbd1',-1);
+        for (let n = 0; n < 5; n++) { const a = n*1.7; g.strokeStyle = '#b0ca94'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x+Math.cos(a)*11*s,y+Math.sin(a)*5*s); g.lineTo(x+Math.cos(a)*15*s,y-10*s+Math.sin(a)*4*s); g.stroke(); }
+      } else if (biome.id === 'rift' || biome.id === 'ashen') {
+        for (let n = 0; n < 3; n++) { const a = x+(n-1)*9*s, b = y+(n%2)*3*s, ht = (10+o.v*14+n*4)*s;
+          g.fillStyle = biome.id === 'rift' ? '#62548e' : '#55454b'; g.beginPath(); g.moveTo(a-5*s,b-4*s); g.lineTo(a+2*s,b-ht); g.lineTo(a+7*s,b-3*s); g.lineTo(a,b+4*s); g.closePath(); g.fill();
+          g.fillStyle = biome.accent; g.beginPath(); g.moveTo(a+2*s,b-ht); g.lineTo(a-5*s,b-4*s); g.lineTo(a+1*s,b-6*s); g.closePath(); g.fill();
+        }
+      } else if (biome.id === 'ruins') {
+        for (let n = 0; n < 2; n++) { const a=x+(n?7:-7)*s,b=y+(n?1:4)*s,ht=(8+n*8+o.v*10)*s; g.fillStyle='#535d68';g.fillRect(a-4*s,b-ht,9*s,ht);g.fillStyle='#b0c3c4';g.fillRect(a-4*s,b-ht,9*s,3*s);g.fillStyle='#89999e';g.fillRect(a-4*s,b-ht+3*s,3*s,ht-3*s); }
+      } else if (biome.id === 'canyon') {
+        e(14,7,'#936b53'); e(11,6,'#c5936a',-5*s); e(6,3,'#ecc69a',-7*s);
+      } else {
+        for (let n=0;n<4;n++) { const a=n*1.57,b=x+Math.cos(a)*7*s,c=y+Math.sin(a)*4*s; g.fillStyle='#41784f';g.beginPath();g.arc(b,c,4*s,0,7);g.fill();g.fillStyle=biome.accent;g.beginPath();g.arc(b,c-3*s,2.2*s,0,7);g.fill(); }
+      }
+    }
+  }
+  fill(3, .16, snow ? 'rgba(70,100,165,.45)' : 'rgba(24,40,16,.4)'); fill(-1, .14, ice ? '#e8f4ff' : snow ? '#ffffff' : biome.edge); fill(0, .02, ice ? '#7f9fc4' : biome.bed); fill(4, -.0, ice ? '#a9c6e4' : biome.top);
   g.globalCompositeOperation = 'source-atop';
   for (const [x, y] of sg.road.tiles) {
     for (let i = 0; i < 9; i++) { const [a, b] = P(x + R(), y + R()), l = R() < .5; g.fillStyle = l ? 'rgba(255,240,205,.3)' : ice ? 'rgba(50,80,140,.2)' : 'rgba(70,40,16,.26)'; g.beginPath(); g.ellipse(a, b, 3 + R() * 9, 1.4 + R() * 3, 0, 0, 7); g.fill(); }

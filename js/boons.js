@@ -19,6 +19,8 @@ export const PATHS = {
   clap:   [{ id: 'arena', name: 'Arena Speaker', desc: '+40% range and splash' }, { id: 'bass', name: 'Bass Drop', desc: 'Knocks ducks back' }],
   flak:   [{ id: 'finale', name: 'Grand Finale', desc: '+60% splash, +30% damage' }, { id: 'ground', name: 'Ground Show', desc: 'Hits walkers too' }],
   laser:  [{ id: 'prism', name: 'Prism', desc: 'Hits 3 ducks at once' }, { id: 'big', name: 'Duck Melter', desc: 'x2.2 damage to big ducks' }],
+  arc: [{ id: 'storm', name: 'Thunderstorm', desc: 'Chains to 5 ducks, +15% range' }, { id: 'surge', name: 'Armor Surge', desc: 'Chains to 2, +50% damage, pierces armor' }],
+  gravity: [{ id: 'eventhorizon', name: 'Event Horizon', desc: '+45% splash and stronger pull' }, { id: 'singularity', name: 'Singularity', desc: '+70% damage, longer slow' }],
 };
 // Two turrets within PAIR_R tiles of each other help out. Each pair counts once per turret. to: who gets better.
 export const PAIR_R = 5.2;
@@ -30,6 +32,9 @@ export const PAIRS = [
   { a: 'clap', b: 'laser', to: 'laser', name: 'Light Show', desc: 'Laser fires 25% faster', rate: 1.25 },
   { a: 'gerald', b: 'flak', to: 'flak', name: 'Lookout', desc: 'Rockets reach 25% farther', range: 1.25 },
   { a: 'laser', b: 'flak', to: 'flak', name: 'Laser Guided', desc: 'Rockets hit 40% harder', dmg: 1.4 },
+  { a: 'paint', b: 'arc', to: 'arc', name: 'Conductive Paint', desc: 'Arc hits 30% harder', dmg: 1.3 },
+  { a: 'gravity', b: 'clap', to: 'clap', name: 'Collapsed Chorus', desc: 'Clap reaches a 40% bigger crowd', splash: 1.4 },
+  { a: 'arc', b: 'gravity', to: 'gravity', name: 'Charged Rift', desc: 'Gravity fires 25% faster', rate: 1.25 },
 ];
 // Special spots beside the road: two or so of each on every board.
 export const SPOTS = {
@@ -49,7 +54,7 @@ export const BOONS = [
   { id: 'help', rar: 2, max: 1, icon: 'squad', name: 'Helping Hands', desc: '3 Hoopers join every wave' },
   { id: 'patch', rar: 2, max: 3, icon: 'flag', name: 'Patch the Flag', desc: 'The flag gets 3 back', when: s => s.lives < s.maxLives - 1, now: s => { s.lives = Math.min(s.maxLives, s.lives + 3); } },
   { id: 'sticky', rar: 2, max: 1, icon: 'plan', name: 'Wet Paint', desc: 'Slowed ducks take 30% more' , tower: 'paint' },
-  ...[['gerald', 'Team Gerald'], ['clap', 'Clap Back'], ['flak', 'Fireworks Show'], ['laser', 'Laser Focus']].map(([t, name]) => ({ id: 't_' + t, rar: 1, max: 2, tower: t, name, desc: 'These deal 45% more' })),
+  ...[['gerald', 'Team Gerald'], ['clap', 'Clap Back'], ['flak', 'Fireworks Show'], ['laser', 'Laser Focus'], ['arc', 'Storm Charge'], ['gravity', 'Heavy Space']].map(([t, name]) => ({ id: 't_' + t, rar: 1, max: 2, tower: t, name, desc: 'These deal 45% more' })),
   { id: 'buff', rar: 2, max: 2, icon: 'champ', name: 'Champion Snacks', desc: 'Champions get +50% health and damage', now: s => { for (const h of s.heroes) { h.max *= 1.5; h.hp *= 1.5; h.dmg *= 1.5; } } },
   { id: 'quick', rar: 2, max: 2, icon: 'clock', name: 'Second Wind', desc: 'Powers are back 30% sooner' },
   { id: 'tag', rar: 3, max: 1, team: 2, icon: 'pals', name: 'Tag Team', desc: 'Each power takes 6s off the others' },

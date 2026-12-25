@@ -92,21 +92,22 @@ function painter(g, ax, ay) {
 }
 
 // ---- building sprites ----
-const HEAD = { hall: 150, laser: 120, throne: 150, lawn: 90, maptable: 100, data: 110, fountain: 96 };
+const SIEGE_SPRITES = new Set(['arc', 'gravity']); // battle-only turrets, deliberately outside the Yard building catalog
+const HEAD = { arc: 120, gravity: 124, hall: 150, laser: 120, throne: 150, lawn: 90, maptable: 100, data: 110, fountain: 96 };
 export function buildingSprite(t, lv = 1) {
   const k = t + ':' + lv + (HOL.snow ? '*' : '');
   if (cache.has(k)) return cache.get(k);
-  const s = t === 'site' ? lv : B[t].size;
+  const s = t === 'site' ? lv : SIEGE_SPRITES.has(t) ? 2 : B[t].size;
   const head = HEAD[t] || (50 + s * 26);
   const W = s * HWI * 2 + 28, H = s * HHI * 2 + head + 14, ax = W / 2, ay = head;
   const body = mk(W * RS, H * RS), g = body.getContext('2d');
   g.scale(RS, RS);
   const p = painter(g, ax, ay);
   // Every level adds something you can see: the ground pad, the corner posts and a banner change as it grows.
-  const dress = t !== 'site' && s > 1 && B[t].max > 6, gem = dress && GEM[Math.min(15, lv)];
+  const dress = t !== 'site' && s > 1 && (SIEGE_SPRITES.has(t) || B[t].max > 6), gem = dress && GEM[Math.min(15, lv)];
   if (dress) levelPad(p, lv, s, gem);
   if (dress) levelPost(p, lv, .14, .14, gem);
-  (DRAW[t] || (B[t].pic ? q => trophy(q, B[t].pic) : DRAW.site))(p, lv, s);
+  (DRAW[t] || (B[t]?.pic ? q => trophy(q, B[t].pic) : DRAW.site))(p, lv, s);
   if (dress) { levelPost(p, lv, s - .12, .12, gem); levelPost(p, lv, s - .12, s - .12, gem); if (lv >= 6) levelBanner(p, lv, .12, s - .12, gem); else levelPost(p, lv, .12, s - .12, gem); }
   // sunlight, a little texture, and snow on the roofs at Duckmas
   lightSprite(body, { snow: HOL.snow && t !== 'lawn' && t !== 'site', res: RS, foot: s * 8 * RS, cap: s > 1 ? 4 : 2.6 });
@@ -353,6 +354,21 @@ const DRAW = {
     const g = p.g, [x, y] = p.P(1.72, 1.6, 12); stick(g, x - 4, y + 13, x, y, 2, '#6a4426'); stick(g, x + 5, y + 12, x, y, 2, '#6a4426');
     for (const [r, c] of [[9, '#f4ece0'], [6.4, '#e8402a'], [3.8, '#f4ece0'], [1.8, '#e8402a']]) ell(g, x, y, r * .8, r, c, r > 8 ? INK : null, 1.2);
   },
+  arc(p, lv) {
+    turretBase(p, lv, '#59647d');
+    p.box(.52, .52, .96, .96, 12, 19, '#38516b', { top: '#9ac7d7' });
+    p.cyl(1, 1, .33, 19, 50, '#576a89', '#a9c6df');
+    for (const h of [23, 30, 38, 46]) p.cyl(1, 1, .52, h, h + 3, '#b27d4f', '#e9bf7d');
+    for (const [x,y] of [[.52,.52],[1.48,.52],[.52,1.48],[1.48,1.48]]) p.cyl(x,y,.12,11,29,'#586079');
+  },
+  gravity(p, lv) {
+    turretBase(p, lv, '#65577c');
+    p.box(.5,.5,1,1,12,18,'#493e60',{ top: '#a79dc4' });
+    p.cyl(1,1,.65,18,23,'#3e335f','#756a9f'); p.cyl(1,1,.31,23,37,'#796ca8','#aa9acb');
+    for (const [x,y] of [[.46,.46],[1.54,.46],[.46,1.54],[1.54,1.54]]) {
+      p.box(x-.13,y-.13,.26,.26,16,36,'#51476d'); p.ball(x,y,39,4,'#ceb9ff');
+    }
+  },
   gerald(p, lv) { turretBase(p, lv, '#8a8478'); },
   clap(p, lv) { turretBase(p, lv, '#7a8090'); },
   paint(p, lv) { turretBase(p, lv, '#8a8478'); p.cyl(1.0, 1.0, .42, 12, 26, '#e86aa8', '#f4a0c8'); p.cyl(1.0, 1.0, .2, 26, 29, '#c84a88'); },
@@ -452,7 +468,7 @@ function turretBase(p, lv, col) {
 }
 
 // ---- live parts ----
-export const HEAD_H = { gerald: 24, clap: 25, paint: 33, flak: 30, laser: 64, hall: 84, throne: 74 };
+export const HEAD_H = { arc: 54, gravity: 52, gerald: 24, clap: 25, paint: 33, flak: 30, laser: 64, hall: 84, throne: 74 };
 function dirOf(a) { const dx = Math.cos(a) - Math.sin(a), dy = (Math.cos(a) + Math.sin(a)) / 2, l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l, l / 1.414]; }
 function circ(g, x, y, r, c, line = INK, lw = 1.5) { g.beginPath(); g.arc(x, y, Math.max(.1, r), 0, 7); if (c) { g.fillStyle = c; g.fill(); } if (line) { g.strokeStyle = line; g.lineWidth = lw; g.stroke(); } }
 function ell(g, x, y, rx, ry, c, line = INK, lw = 1.5, rot = 0) { g.beginPath(); g.ellipse(x, y, Math.max(.1, rx), Math.max(.1, ry), rot, 0, 7); if (c) { g.fillStyle = c; g.fill(); } if (line) { g.strokeStyle = line; g.lineWidth = lw; g.stroke(); } }
@@ -509,6 +525,20 @@ export function drawLive(g, b, sx, sy, z, t) {
   const fire = b.def && b.cd > b.def.rate - .07 && !b.stun && !b.off;
   switch (b.t) {
     case 'gerald': case 'clap': case 'paint': case 'flak': { const [x, y] = L(s / 2, s / 2, HEAD_H[b.t]); turretHead(g, b.t, b.lv, x, y, z, idle, fire); break; }
+    case 'arc': {
+      const [x,y] = L(1, 1, 54), col = fire ? '#ffffff' : '#9ee9ff';
+      g.save(); g.globalAlpha = .25 + .12 * Math.sin(t * 8); circ(g,x,y,16*z,col,null); g.restore();
+      circ(g,x,y,8*z,'#6388b2',INK,1.5*z); circ(g,x-1.5*z,y-2*z,5*z,col,null);
+      for (let i=0; i<3; i++) { const a=t*(fire?13:2)+i*2.094; g.strokeStyle = col; g.lineWidth = 1.6*z; g.beginPath(); g.moveTo(x,y); g.lineTo(x+Math.cos(a)*9*z,y+Math.sin(a)*6*z); g.lineTo(x+Math.cos(a+.4)*14*z,y+Math.sin(a+.4)*11*z); g.stroke(); }
+      break;
+    }
+    case 'gravity': {
+      const [x,y] = L(1, 1, 52 + Math.sin(t * 2 + seed) * 2), radius = fire ? 15 : 11;
+      g.save(); g.translate(x,y); g.rotate(t*.6);
+      ell(g,0,0, radius*z, 5*z, null,'#d3a0ff',2.8*z); g.rotate(1.6); ell(g,0,0,radius*z,5*z,null,'#9d87ff',2.2*z); g.restore();
+      circ(g,x,y,8*z,'#211738','#e0b5ff',1.5*z); circ(g,x-2*z,y-2*z,3*z,'#574394',null);
+      break;
+    }
     case 'hall': {
       { const [x, y] = L(2, 2, HEAD_H.hall); turretHead(g, 'hall', b.lv, x, y, z, idle, fire); }
       const [fx, fy] = L(.7, 1.2, 108);
@@ -917,8 +947,8 @@ export function buildingCard(t, lv = 1, size = 64) {
   if (!cache.has(k)) {
     const sp = buildingSprite(t, lv), c = mk(size * 2, size * 2), g = c.getContext('2d');
     // crop to the drawn area
-    const s = B[t].size, top = Math.max(0, sp.ay - (t === 'hall' || t === 'throne' ? 100 : t === 'laser' ? 76 : t === 'flak' ? 80 : t === 'amp' ? 84 : t === 'data' ? 72 : t === 'fountain' ? 62 : 26 + s * 18)), bh = sp.h - top, sc = Math.min(size * 2 / sp.width, size * 2 / (bh * RS)) * .98;
-    if (t === 'fountain' || t === 'data' || t === 'laser' || t === 'gerald' || t === 'clap' || t === 'paint' || t === 'flak') {
+    const s = SIEGE_SPRITES.has(t) ? 2 : B[t].size, top = Math.max(0, sp.ay - (t === 'hall' || t === 'throne' ? 100 : t === 'laser' ? 76 : t === 'flak' ? 80 : t === 'amp' ? 84 : t === 'data' ? 72 : t === 'fountain' ? 62 : SIEGE_SPRITES.has(t) ? 76 : 26 + s * 18)), bh = sp.h - top, sc = Math.min(size * 2 / sp.width, size * 2 / (bh * RS)) * .98;
+    if (SIEGE_SPRITES.has(t) || t === 'fountain' || t === 'data' || t === 'laser' || t === 'gerald' || t === 'clap' || t === 'paint' || t === 'flak') {
       const tmp = mk(sp.width, sp.height), tg = tmp.getContext('2d'); tg.drawImage(sp, 0, 0); tg.scale(RS, RS);
       drawLive(tg, { t, lv, x: 0, y: 0, s, aim: .6, def: null }, sp.ax, sp.ay, 1, 0);
       g.drawImage(tmp, 0, top * RS, sp.width, bh * RS, (size * 2 - sp.width * sc) / 2, size * 2 - bh * RS * sc, sp.width * sc, bh * RS * sc);
