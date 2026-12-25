@@ -20,6 +20,10 @@ Conquer the first Sprawl and jump through the black hole to unlock a new era of 
 - **Champion ascension:** in Champions, train your Void leader on one of three paths. Ascension ranks unlock at champion levels 1, 8 and 15. Change paths freely.
 - **Echo Expeditions:** after finishing the story, visit Quests → Adventure → Echo for repeatable tactical battles with escalating levels, rotating rules and deterministic retries. Each cleared stage rewards you once.
 
+### Playtest without replacing your save
+
+Use the development preview with `?debug&voiddemo=entry` to jump directly into the expansion, `?debug&voiddemo=late` for 78% conquest, or `?debug&voiddemo=echo` for the completed-story challenge loop. These optional debug games use separate localStorage keys, so your ordinary save is never read or modified. Removing the query returns to the ordinary game.
+
 ### Void expansion regression tests
 
 ```sh

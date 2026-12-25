@@ -9,7 +9,8 @@ import { ascensionHero, ascensionPerk } from './endgame.js';
 import { restoreGardens, terrainMarch, terrainGuard } from './gardens.js';
 import { ROLES, ROLE_NEED, roleEffects, networkResearch, addRoleIncome } from './voidposts.js';
 
-const KEY = 'dr2-save-v1';
+import { demoMode, demoSaveKey, fillDemo } from './voiddemo.js';
+const DEMO = demoMode(), KEY = demoSaveKey(DEMO);
 let nextId = 1;
 const yardClaims = new Map();
 export const YARD_STAGES = [GRID, 32, 36, 40];
@@ -113,8 +114,9 @@ function load() {
       return s;
     }
   } catch (e) { /* bad save: start fresh */ }
-  return fresh();
+  return newSave();
 }
+function newSave() { const s = fresh(); if (DEMO) fillDemo(s, DEMO); nextId = s.nextId; return s; }
 // Scatter rocks, trees and bushes on free ground.
 function addDeco(yard, seed, n) {
   const r = rng(seed), occ = new Uint8Array(GRID * GRID);
@@ -154,7 +156,7 @@ export function putAway(e) {
 }
 
 export function persist() { S.nextId = nextId; S.last = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage full or blocked */ } }
-export function reset() { localStorage.removeItem(KEY); S = fresh(); world = null; gardenChecked = null; persist(); }
+export function reset() { localStorage.removeItem(KEY); S = newSave(); world = null; gardenChecked = null; persist(); }
 export const newId = () => nextId++;
 
 export const hallLv = () => (S.yard.find(e => e.t === 'hall') || { lv: 1 }).lv;
