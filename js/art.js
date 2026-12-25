@@ -100,7 +100,7 @@ export function buildingSprite(t, lv = 1) {
   const k = t + ':' + lv + (HOL.snow ? '*' : '');
   if (cache.has(k)) return cache.get(k);
   const s = t === 'site' ? lv : SIEGE_SPRITES.has(t) ? 2 : B[t].size;
-  const head = HEAD[t] || (50 + s * 26);
+  const head = HEAD[t] || B[t]?.head || (50 + s * 26);
   const W = s * HWI * 2 + 28, H = s * HHI * 2 + head + 14, ax = W / 2, ay = head;
   const body = mk(W * RS, H * RS), g = body.getContext('2d');
   g.scale(RS, RS);
@@ -171,7 +171,7 @@ function trophy(p, pic) {
   p.cyl(.5, .5, .36, 0, 4, '#8a909c'); p.cyl(.5, .5, .3, 4, 8, '#b8bec8');
   const [x, y] = p.P(.5, .5, 8); p.g.drawImage(iconCanvas(pic), x - 24, y - 44, 48, 48);
 }
-const DRAW = {
+export const DRAW = {
   hall(p, lv) {
     const T = tier(lv), wall = ['#cf9157', '#bdb5a6', '#ece5d6'][T], roof = lv > 10 ? ['#1b8c72', '#4347aa', '#208f98', '#ce5141', '#86accb'][lv - 11] || '#86accb' : lv >= 7 ? ['#1f8ab8', '#5a3ac8', '#c83a88', '#d8a020'][lv - 7] || '#d8a020' : lv >= 6 ? '#7a3ab0' : lv >= 5 ? '#c8302a' : ['#c8432c', '#b8382a'][T] || '#c8432c';
     const beam = ['#7a4a26', '#7f786c', '#b09048'][T];
@@ -949,7 +949,7 @@ export function buildingCard(t, lv = 1, size = 64) {
   if (!cache.has(k)) {
     const sp = buildingSprite(t, lv), c = mk(size * 2, size * 2), g = c.getContext('2d');
     // crop to the drawn area
-    const s = SIEGE_SPRITES.has(t) ? 2 : B[t].size, top = Math.max(0, sp.ay - (t === 'hall' || t === 'throne' ? 100 : t === 'laser' ? 76 : t === 'flak' ? 80 : t === 'amp' ? 84 : t === 'data' ? 72 : t === 'fountain' ? 62 : SIEGE_SPRITES.has(t) ? 76 : 26 + s * 18)), bh = sp.h - top, sc = Math.min(size * 2 / sp.width, size * 2 / (bh * RS)) * .98;
+    const s = SIEGE_SPRITES.has(t) ? 2 : B[t].size, top = Math.max(0, sp.ay - (t === 'hall' || t === 'throne' ? 100 : t === 'laser' ? 76 : t === 'flak' ? 80 : t === 'amp' ? 84 : t === 'data' ? 72 : t === 'fountain' ? 62 : SIEGE_SPRITES.has(t) ? 76 : B[t]?.crop || 26 + s * 18)), bh = sp.h - top, sc = Math.min(size * 2 / sp.width, size * 2 / (bh * RS)) * .98;
     if (SIEGE_SPRITES.has(t) || t === 'fountain' || t === 'data' || t === 'laser' || t === 'gerald' || t === 'clap' || t === 'paint' || t === 'flak') {
       const tmp = mk(sp.width, sp.height), tg = tmp.getContext('2d'); tg.drawImage(sp, 0, 0); tg.scale(RS, RS);
       drawLive(tg, { t, lv, x: 0, y: 0, s, aim: .6, def: null }, sp.ax, sp.ay, 1, 0);

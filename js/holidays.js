@@ -67,7 +67,9 @@ export const SUITS = { santa: { name: 'Santa Suit', desc: 'Red coat, white trim 
   royal: { name: 'Royal Rager', desc: 'A purple robe and a little gold crown. Every champion wears it.' },
   pirate: { name: 'Sea Dog outfit', desc: 'Striped shirt, a red sash and a captain\'s hat. Every champion wears it.' },
   astro: { name: 'Space Cadet suit', desc: 'A white space suit with a bubble helmet. Every champion wears it.' },
-  chef: { name: 'Grill Master apron', desc: 'A white apron and a tall chef\'s hat. Every champion wears it.' } };
+  chef: { name: 'Grill Master apron', desc: 'A white apron and a tall chef\'s hat. Every champion wears it.' },
+  gilded: { name: 'Gilded Regalia', desc: 'Cloth of gold, an ermine collar, a ruby brooch and a tall jeweled crown. Every champion wears it.' },
+  starlit: { name: 'Starlit Sovereign', desc: 'Midnight velvet with silver stars, a silver sash and a moonstone circlet. Every champion wears it.' } };
 for (const e of Object.values(EV)) for (const [k, name, words] of e.suits) SUITS[k] = { name, desc: words + ' Every champion wears it.' };
 
 // ---- the calendar ----

@@ -1,6 +1,7 @@
 // Golden Ducks: the daily streak, trophies, and the Golden Duck shop. Golden Ducks are earned in play only.
 import { S, persist, gain, gainReward, capOf, builders, hallLv, collectReady, findRelic, ornLeft } from './save.js';
-import { RES_KEYS, RES, B, ORNS, EV_DECO } from './data.js';
+import { RES_KEYS, RES, B, ORNS, EV_DECO, LUX } from './data.js';
+import './luxart.js';
 import { RELICS } from './relics.js';
 import { openSheet, closeSheet, toast, backgroundNotice, banner, burst, flyTo, $, haptic, fmt, time } from './ui.js';
 import { icon, HALL_FLAG, buildingCard, heroCard, HOL } from './art.js';
@@ -126,7 +127,7 @@ const HUT = [0, 0, 60, 150];
 const FLAGS = { red: ['Classic red', '#e8402a', 0], gold: ['Solid gold', '#f2c03a', 25], purple: ['Royal purple', '#8a4ad0', 15], blue: ['Ocean blue', '#2a8ae8', 15], green: ['Lawn green', '#3ab048', 15],
   pink: ['Bubblegum pink', '#ff6ab4', 20], black: ['Shadow black', '#2a2a30', 20], sunset: ['Sunset orange', '#ff7a2a', 0, 5], night: ['Midnight', '#2a3a8a', 0, 15], rage: ['Rage red and gold', '#c8201a', 0, 40] };
 // Suits sold here, and the ones only Rage Ranks give.
-const SUIT_SHOP = { pirate: 40, astro: 40, chef: 30 }, SUIT_RANK = { captain: 10, knight: 20, royal: 30 };
+const SUIT_SHOP = { pirate: 40, astro: 40, chef: 30 }, LUX_SUITS = { gilded: 180, starlit: 220 }, SUIT_RANK = { captain: 10, knight: 20, royal: 30 };
 export const RELIC_ROLL = 30;
 let placeFn = null;
 export const setPlaceFn = f => { placeFn = f; };
@@ -136,8 +137,18 @@ function suitPic(k) { const was = HOL.suit; HOL.suit = k; const p = heroCard('da
 export function applyCosmetics() { HALL_FLAG.c = (FLAGS[(S.cos || {}).flag] || FLAGS.red)[1]; }
 const trainLeft = () => S.queue.length ? Math.max(0, (S.queue[S.queue.length - 1].end - Date.now()) / 1000) : 0;
 const trainCost = () => Math.max(1, Math.ceil(trainLeft() / 180));
+// The Treasury: one of each, priced as a goal worth saving for (a steady week of play earns about 100 to 150).
+const onYard = t => S.yard.filter(e => e.t === t).length;
+function treasury() {
+  const items = [];
+  for (const t of LUX) { const n = ornLeft(t), own = n + onYard(t) > 0; items.push({ id: 'orn:' + t, pic: buildingCard(t, 1, 40), name: B[t].name, desc: B[t].desc + (n ? ' Yours. Tap Place to put it in your Yard.' : own ? ' Yours, and standing in your Yard.' : ''), cost: B[t].orn, place: n > 0, off: own ? 'Yours' : '', lux: true }); }
+  for (const [k, c] of Object.entries(LUX_SUITS)) if (!(S.cos.suits || []).includes(k)) items.push({ id: 'buysuit:' + k, pic: suitPic(k), name: SUITS[k].name, desc: SUITS[k].desc, cost: c, lux: true });
+  if (items.length) items[0].head = 'The Treasury';
+  return items;
+}
 function shopItems() {
-  const nb = builders(), cap = capOf(), items = [];
+  const nb = builders(), cap = capOf(), items = treasury();
+  const first = items.length;
   items.push(nb < 4
     ? { id: 'hut', name: `Builder Hut #${nb + 1}`, desc: 'One more builder, for good. Build or upgrade one more thing at a time.', cost: HUT[nb] }
     : { id: 'hut', name: 'Builder Huts', desc: 'You have all 4 builders. Nice.', cost: 0, off: 'Max' });
@@ -156,13 +167,14 @@ function shopItems() {
   for (const k of S.cos.suits || []) items.push({ id: 'suit:' + k, pic: suitPic(k), name: SUITS[k].name, desc: S.cos.suit === k ? 'Every champion is wearing it.' : SUITS[k].desc, cost: 0, own: true });
   for (const [k, c] of Object.entries(SUIT_SHOP)) if (!(S.cos.suits || []).includes(k)) items.push({ id: 'buysuit:' + k, pic: suitPic(k), name: SUITS[k].name, desc: SUITS[k].desc, cost: c });
   for (const [k, r] of Object.entries(SUIT_RANK)) if (!(S.cos.suits || []).includes(k)) items.push({ id: 'ranksuit:' + k, pic: suitPic(k), name: SUITS[k].name, desc: `${SUITS[k].desc} Unlocks at Rage Rank ${r}.`, cost: 0, off: 'Rank ' + r });
+  if (first) items[first].head = 'Everyday';
   return items;
 }
 function shopBody() {
   return `<p class="sub c">You have <b>${S.gold}</b> ${icon('gold')}. Earn more from the daily streak, missions, story, raids and clearing rocks.</p><div class="list">` + shopItems().map(it => {
     const poor = it.cost > S.gold; let btn = it.off ? `<small>${it.off}</small>` : it.own ? `<button class="mini" data-a="p:dk:buy:${it.id}">${wearing(it.id) ? 'Take off' : it.id.startsWith('suit:') ? 'Wear' : 'Use'}</button>` : `<button class="mini gold ${poor ? 'off' : ''}" data-a="p:dk:buy:${it.id}">${it.cost} ${icon('gold')}</button>`;
     if (it.place) btn = `<button class="mini" data-a="p:dk:place:${it.id.slice(4)}">Place</button>` + btn;
-    return `<div class="ucard"><span class="sico" ${it.col ? `style="--fc:${it.col}"` : ''}>${it.col ? '<i class="fl"></i>' : it.pic ? `<img src="${it.pic}" width="36" height="36" alt="">` : icon(it.ico || 'hammer', 30)}</span><div><b>${it.name}</b><br><small>${it.desc}</small></div><div class="r">${btn}</div></div>`;
+    return (it.head ? `<h4 class="c shead">${it.head}</h4>${it.head === 'The Treasury' ? '<p class="sub c">One of each. Big goals for big savers.</p>' : ''}` : '') + `<div class="ucard${it.lux ? ' lux' : ''}"><span class="sico" ${it.col ? `style="--fc:${it.col}"` : ''}>${it.col ? '<i class="fl"></i>' : it.pic ? `<img src="${it.pic}" width="36" height="36" alt="">` : icon(it.ico || 'hammer', 30)}</span><div><b>${it.name}</b><br><small>${it.desc}</small></div><div class="r">${btn}</div></div>`;
   }).join('') + '</div>';
 }
 function buy(id, btn) {

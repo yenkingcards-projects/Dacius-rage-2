@@ -98,10 +98,17 @@ export const B = {
   d_apple: { name: "Giant Apple", kind: 'deco', orn: 40, size: 1, max: 1, hp: () => 1, noBuild: 1, desc: "For the teacher. A very big teacher. From Recess Rumble.", pic: 'rc_apple', ev: 'recess' },
   d_pumpkin: { name: "Jack-o'-Lantern", kind: 'deco', orn: 40, size: 1, max: 1, hp: () => 1, noBuild: 1, desc: "It smiles at the ducks. They do not smile back. From Spooky Season.", pic: 'hn_pumpkin', ev: 'haunt' },
   d_horn: { name: "Harvest Horn", kind: 'deco', orn: 40, size: 1, max: 1, hp: () => 1, noBuild: 1, desc: "A horn of plenty, always full. From The Great Gobble.", pic: 'gb_cornucopia', ev: 'gobble' },
+  // The Treasury: ornate, one-of-a-kind decorations for big Golden Duck savers. lux: the order they show in the shop.
+  lx_hoard: { name: 'Royal Treasure Hoard', kind: 'deco', orn: 120, lux: 1, size: 1, max: 1, hp: () => 1, noBuild: 1, head: 70, desc: 'An open chest spilling gold coins and gems, with a little crown on the pile.' },
+  lx_clock: { name: 'Grand Clock Tower', kind: 'deco', orn: 150, lux: 2, size: 1, max: 1, hp: () => 1, noBuild: 1, head: 124, crop: 104, desc: 'Marble and gold, a clock on two faces and a blue bell roof with a ruby on top.' },
+  lx_gazebo: { name: 'Crystal Gazebo', kind: 'deco', orn: 200, lux: 3, size: 2, max: 1, hp: () => 1, noBuild: 1, head: 110, crop: 76, desc: 'Six white columns under a glass dome with gold ribs, and a velvet bench inside.' },
+  lx_fountain: { name: 'Gilded Duck Fountain', kind: 'deco', orn: 260, lux: 4, size: 2, max: 1, hp: () => 1, noBuild: 1, head: 110, crop: 76, desc: 'Three marble basins with gold rims. A crowned gold duck on top spouts water.' },
+  lx_colossus: { name: 'Golden Duck Colossus', kind: 'deco', orn: 400, lux: 5, size: 2, max: 1, hp: () => 1, noBuild: 1, head: 124, crop: 92, desc: 'A giant gold duck in a red cape and jeweled crown, sceptre raised, on a marble plinth. The biggest flex in the Yard.' },
 };
 export const DECO = ['rock', 'tree', 'bush', 'stump'];
 export const ORNS = ['flowers', 'lamp', 'arch', 'statue'];
 export const EV_DECO = Object.keys(B).filter(t => B[t].ev);
+export const LUX = Object.keys(B).filter(t => B[t].lux).sort((a, b) => B[a].lux - B[b].lux);
 export const BUILD_ORDER = ['lumber', 'scrap', 'bbq', 'shed', 'lawn', 'bunk', 'garage', 'maptable', 'gerald', 'clap', 'laser', 'paint', 'flak', 'fence', 'fountain', 'amp', 'data', 'lodge'];
 export const SHOP_TABS = { res: { name: 'Resources', list: ['lumber', 'scrap', 'bbq', 'shed'] }, army: { name: 'Army', list: ['lawn', 'bunk', 'garage', 'maptable', 'lodge'] }, def: { name: 'Defense', list: ['gerald', 'clap', 'laser', 'paint', 'flak', 'fence'] }, boost: { name: 'Boosts', list: ['fountain', 'amp', 'data'] } };
 
