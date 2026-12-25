@@ -170,9 +170,12 @@ export function hud(cap, used, room, busy, hallLv, land, rk = [1, 0]) {
   }
   const COL = { planks: '#c8783a', bolts: '#7a92b0', snacks: '#e0a020' };
   for (const k of RES_KEYS) {
-    const p = $('#res-' + k), f = Math.min(1, S.res[k] / cap);
+    const p = $('#res-' + k), f = Math.min(1, S.res[k] / cap), over = S.res[k] > cap;
     p.querySelector('span').textContent = fmt(S.res[k]);
-    p.querySelector('em').textContent = 'max ' + fmt(cap);
+    p.querySelector('em').textContent = over ? 'OVER' : 'max ' + fmt(cap);
+    p.title = over ? `${Math.floor(S.res[k]).toLocaleString()} / ${cap.toLocaleString()} storage; ${Math.ceil(S.res[k] - cap).toLocaleString()} over capacity. Spend the surplus before normal storage can refill.` : '';
+    p.setAttribute('aria-label', k + ': ' + Math.floor(S.res[k]) + ' of ' + cap + (over ? ', over capacity' : ''));
+    p.classList.toggle('overflow', over);
     const i = p.querySelector('i'); i.style.width = f * 100 + '%'; i.style.background = COL[k];
     p.classList.toggle('full', f >= .999);
   }

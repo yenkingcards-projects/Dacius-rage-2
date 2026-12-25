@@ -2,7 +2,7 @@
 // and the Void holds Overgoose Nox and his three lair bosses. Story beats land at 25, 50 and 75% of the Void. Each chapter opens with a short
 // scene, sets one goal, and pays out when you finish it. Scenes play in a comic-panel overlay
 // with a typewriter effect; tap to speed up, tap again for the next line.
-import { S, persist, lvOf, gain, unitLv, findRelic } from './save.js';
+import { S, persist, lvOf, gainReward, unitLv, findRelic } from './save.js';
 import { UNIT_ORDER, WORLD_R } from './data.js';
 import { makeWorld } from './world.js';
 import { heroCard, queenCard, duckCard, icon, iconCanvas } from './art.js';
@@ -152,18 +152,23 @@ export function storyMenu() {
   const rw = (c.reward.gold ? `${icon('gold')} ${c.reward.gold} ` : '') + (c.reward.relic ? `${icon('relic')} a relic ` : '');
   const { gold, relic, ...res } = c.reward;
   openSheet(`Chapter ${s.ch + 1}: ${c.title}`, `${storyTabs('story')}<div class="ucard"><div><b>${c.goal}</b><div class="meter"><i style="width:${Math.min(100, a / b * 100)}%"></i></div><small>${c.pc ? `${a}% of ${b}%` : `${a} / ${b}`}</small></div></div>
-    <p class="sub">Reward: ${rw}${Object.keys(res).length ? costHtml(res, { planks: 1e9, bolts: 1e9, snacks: 1e9 }) : ''}</p>${old ? `<div class="list">${old}</div>` : ''}`,
+    <p class="sub">Reward: ${rw}${Object.keys(res).length ? costHtml(res, { planks: 1e9, bolts: 1e9, snacks: 1e9 }) + '<br>Reward resources can go over storage capacity.' : ''}</p>${old ? `<div class="list">${old}</div>` : ''}`,
     [{ label: 'Watch scene', fn: () => { closeSheet(); play(c.scene, storyMenu); } }, ...(ok ? [{ label: 'Claim reward', cls: 'gold', fn: () => claim() }] : [])], { wide: true, hub: 'quest:story', pick });
 }
 export function replay(i) { const c = CHAPTERS[i]; closeSheet(); play([...c.scene, ...(c.after || [])]); }
 
-function claim() {
-  const s = st(), c = chapter(); if (!c || !c.done()) return;
+export function claimChapterReward() {
+  const s = st(), c = chapter(); if (!c || !c.done()) return null;
   const { gold, relic, ...res } = c.reward;
   if (gold) S.gold += gold;
   if (relic) findRelic(relic);
-  gain(res);
-  s.ch++; persist(); closeSheet(); sfx('cheer'); setTimeout(loreNews, 600);
+  gainReward(res);
+  s.ch++; persist(); return c;
+}
+
+function claim() {
+  const c = claimChapterReward(); if (!c) return;
+  closeSheet(); sfx('cheer'); setTimeout(loreNews, 600);
   banner(`${icon('rduck', 40)} Chapter done!`);
   // a chapter can close with a short scene of its own before the next one starts
   setTimeout(() => { const next = () => (chapter() ? storyMenu() : play(ENDING)); c.after ? play(c.after, next) : next(); }, 900);

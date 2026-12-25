@@ -277,9 +277,21 @@ export function emptyBag(id) {
 
 export function afford(c) { for (const k in c) if ((S.res[k] || 0) < c[k]) return false; return true; }
 export function pay(c) { for (const k in c) S.res[k] -= c[k]; }
+// Ordinary resource collection is storage-limited, but must never erase an existing reward surplus.
 export function gain(c) {
   const cap = capOf(), got = {};
   for (const k of RES_KEYS) if (c[k]) { const before = S.res[k]; S.res[k] = Math.max(before, Math.min(cap, before + c[k])); got[k] = Math.round(S.res[k] - before); }
+  return got;
+}
+
+// Earned mission, rank and event prizes are yours in full, even if the stores are already full.
+// Keep the excess in the same spendable balances, with no expiration and no separate save format.
+export function gainReward(c) {
+  const got = {};
+  for (const k of RES_KEYS) if (Number.isFinite(c[k]) && c[k] > 0) {
+    const n = Math.round(c[k]);
+    S.res[k] += n; got[k] = n;
+  }
   return got;
 }
 
@@ -553,7 +565,7 @@ export function tick(now = Date.now()) {
   }
   const dt = Math.min(8 * 3600, Math.max(0, now - (S.lastIncome || now)) / 1000);
   S.lastIncome = now;
-  for (const k of RES_KEYS) if (b.income[k]) S.res[k] = Math.min(cap, S.res[k] + b.income[k] * dt);
+  for (const k of RES_KEYS) if (b.income[k]) S.res[k] = Math.max(S.res[k], Math.min(cap, S.res[k] + b.income[k] * dt));
   while (S.queue.length && now >= S.queue[0].end) { const q = S.queue.shift(); S.crew[q.u] = (S.crew[q.u] || 0) + 1; }
   if (S.research && now >= S.research.end) { S.levels[S.research.u] = S.research.to; notes.push(U[S.research.u].name + ' reached level ' + S.research.to + '!'); S.research = null; }
   if (S.champ && now >= S.champ.end) { S.heroes.push(S.champ.id); notes.push(HEROES[S.champ.id].name + ' joined your champions!'); S.champ = null; }

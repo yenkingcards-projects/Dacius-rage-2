@@ -1,5 +1,5 @@
 // Golden Ducks: the daily streak, trophies, and the Golden Duck shop. Golden Ducks are earned in play only.
-import { S, persist, gain, capOf, builders, hallLv, collectReady, findRelic, ornLeft } from './save.js';
+import { S, persist, gain, gainReward, capOf, builders, hallLv, collectReady, findRelic, ornLeft } from './save.js';
 import { RES_KEYS, RES, B, ORNS, EV_DECO } from './data.js';
 import { RELICS } from './relics.js';
 import { openSheet, closeSheet, toast, banner, burst, flyTo, $, haptic, fmt, time } from './ui.js';
@@ -39,7 +39,7 @@ function claimDaily(btn) {
   if (big) d.shield = 1;
   S.gold += r;
   let extra = '';
-  if (big) { const c = Math.round(capOf() * .25), got = gain({ planks: c, bolts: c, snacks: c }); const parts = RES_KEYS.filter(k => got[k] > 0).map(k => fmt(got[k]) + ' ' + RES[k].name); extra = parts.length ? ' plus a crate of ' + parts.join(', ') : ' (your storage was too full for the bonus crate)'; }
+  if (big) { const c = Math.round(capOf() * .25), got = gainReward({ planks: c, bolts: c, snacks: c }); const parts = RES_KEYS.filter(k => got[k] > 0).map(k => fmt(got[k]) + ' ' + RES[k].name); extra = ' plus a crate of ' + parts.join(', '); }
   persist(); reward(btn, r);
   banner(`${icon('gold', 40)} +${r} Golden Ducks!`);
   if (big) setTimeout(() => toast('Big day! You got' + extra + '.'), 600);
@@ -103,7 +103,7 @@ export function missionsMenu() {
   }).sort((a, b) => b.sort - a.sort);
   const ch = chapter(), ready = rows.filter(r => r.ok).length, story = storyClaim();
   if (ch) rows.splice(story ? 0 : ready, 0, { html: `<div class="ucard ${story ? 'claim' : ''}"><div><b>Story: ${ch.title}</b><br><small>${ch.goal}</small></div><div class="r"><button class="mini ${story ? 'gold' : ''}" data-a="p:dk:story:go">${story ? 'Claim' : 'Open'}</button></div></div>` });
-  openSheet('Missions', `${missionsDue() ? '' : '<p class="sub">Nothing to claim yet. Finished missions show up at the top.</p>'}<div class="list">${rows.map(r => r.html).join('')}</div>`,
+  openSheet('Missions', `<p class="sub">Mission resources are awarded in full, even over storage capacity.</p>${missionsDue() ? '' : '<p class="sub">Nothing to claim yet. Finished missions show up at the top.</p>'}<div class="list">${rows.map(r => r.html).join('')}</div>`,
     ready > 1 ? [{ label: `Claim all ${ready}`, cls: 'gold', fn: () => claimAll() }] : [], { wide: true, hub: 'quest:missions' });
 }
 function claimAll() {

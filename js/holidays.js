@@ -9,7 +9,7 @@
 // Cash and relics and suits are yours for good. The pass starts over each year.
 // The rest of an event is tagged with its id: boons (holidayboons.js), relics (relics.js `holiday`), suits (holidayart.js).
 // Duckmas is written out below. The other eleven months are data in events.js and are turned into the same shape here.
-import { S, persist, capOf, addRelic, hallLv } from './save.js';
+import { S, persist, capOf, gainReward, addRelic, hallLv } from './save.js';
 import { RELIC_MAX } from './relics.js';
 import { EV } from './events.js';
 
@@ -116,7 +116,7 @@ export function give(id, r) {
   if (r.relic) r = { ...r, found: addRelic(r.relic) };
   if (r.cash) progress(id).cash += r.cash;
   if (r.gold) S.gold += r.gold;
-  if (r.crate) { const n = crateSize(r); for (const k in S.res) S.res[k] += n; r = { ...r, n }; } // a present may pile up past your storage
+  if (r.crate) { const n = crateSize(r); gainReward({ planks: n, bolts: n, snacks: n }); r = { ...r, n }; } // a present may pile up past your storage
   return r;
 }
 export const TIER_RXP = 15; // every reward you claim is also worth Rage Rank points

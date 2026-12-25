@@ -1,7 +1,7 @@
 // Rage Rank, daily jobs and map rings: the long grind that every mode feeds.
 // Rank points come from what you have already done (raids, land, lairs, hunts, upgrades...) plus S.rxp,
 // which jobs and finished rings add. Older saves start at whatever rank their stats are worth.
-import { S, persist, gain, capOf, findRelic, hallLv, getWorld, addTickHook } from './save.js';
+import { S, persist, gainReward, capOf, findRelic, hallLv, getWorld, addTickHook } from './save.js';
 import { WORLD_R, RES_KEYS, RES } from './data.js';
 import { RELICS } from './relics.js';
 import { makeWorld, hexDist } from './world.js';
@@ -43,7 +43,7 @@ function giveGift([kind, id]) {
 function payOut(r) {
   const out = [];
   if (r.gold) { S.gold += r.gold; out.push(`${r.gold} Golden Ducks`); }
-  if (r.crate) { const c = Math.round(capOf() * r.crate), got = gain({ planks: c, bolts: c, snacks: c }); const n = RES_KEYS.reduce((a, k) => a + (got[k] || 0), 0); if (n) out.push(`a crate (${RES_KEYS.filter(k => got[k] > 0).map(k => fmt(got[k]) + ' ' + RES[k].name).join(', ')})`); }
+  if (r.crate) { const c = Math.round(capOf() * r.crate), got = gainReward({ planks: c, bolts: c, snacks: c }); const n = RES_KEYS.reduce((a, k) => a + (got[k] || 0), 0); if (n) out.push(`a crate (${RES_KEYS.filter(k => got[k] > 0).map(k => fmt(got[k]) + ' ' + RES[k].name).join(', ')})`); }
   if (r.relic != null) { const f = findRelic(r.relic); out.push(f.gold ? `${f.gold} Golden Ducks from a relic you maxed` : `${RELICS[f.id].name} relic${f.fresh ? ' (new!)' : ' level ' + f.lv}`); }
   if (r.rxp) { S.rxp = (S.rxp || 0) + r.rxp; out.push(`${r.rxp} rank points`); }
   if (r.prod) { S.perm = S.perm || {}; S.perm.prod = (S.perm.prod || 0) + r.prod; }
@@ -145,7 +145,7 @@ export function jobsHtml() {
       <div class="r">${ok ? `<button class="mini gold" data-a="p:dk:job:${id}">Claim</button>` : got ? icon('rduck', 24) : `<small>${JOB_PAY.gold} ${icon('gold')}</small>`}</div></div>`;
   }).join('');
   const wok = !J.wgot && J.wn >= WEEK_NEED;
-  return `<h4 class="c">Today's jobs</h4><p class="sub c">Each pays ${JOB_PAY.gold} ${icon('gold')}, ${JOB_PAY.rxp} rank points and a small crate. New jobs every day.${(h => h ? ` During ${HOLIDAYS[h].name}, each also pays ${HOLIDAYS[h].xp.name} and ${HOLIDAYS[h].cash.name}.` : '')(activeHoliday())}</p><div class="list">${rows}
+  return `<h4 class="c">Today's jobs</h4><p class="sub c">Each pays ${JOB_PAY.gold} ${icon('gold')}, ${JOB_PAY.rxp} rank points and a small crate. New jobs every day. Reward crates can exceed storage capacity.${(h => h ? ` During ${HOLIDAYS[h].name}, each also pays ${HOLIDAYS[h].xp.name} and ${HOLIDAYS[h].cash.name}.` : '')(activeHoliday())}</p><div class="list">${rows}
     <div class="ucard ${wok ? 'claim' : ''} ${J.wgot ? 'maxed' : ''}">${icon('chest', 36)}<div><b>Weekly chest</b><br><small>${J.wgot ? 'Opened. A new one starts on Monday.' : `Finish ${WEEK_NEED} jobs this week: ${Math.min(J.wn, WEEK_NEED)} / ${WEEK_NEED}`}</small>${J.wgot ? '' : `<div class="meter"><i style="width:${Math.min(100, J.wn / WEEK_NEED * 100)}%"></i></div>`}</div>
     <div class="r">${wok ? '<button class="mini gold" data-a="p:dk:week">Open</button>' : J.wgot ? icon('rduck', 24) : `<small>${WEEK_PAY.gold} ${icon('gold')} + relic</small>`}</div></div></div>`;
 }
