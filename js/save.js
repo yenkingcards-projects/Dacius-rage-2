@@ -66,6 +66,8 @@ function fresh() {
 }
 
 export let S = load();
+// Developer playtest only: ?debug&voiddemo=late&gold=2500 tops up the isolated demo save's Golden Ducks.
+if (DEMO) { const want = +new URLSearchParams(globalThis.location?.search || '').get('gold'); if (want > S.gold) S.gold = Math.min(want, 99999); }
 // The living map hooks its clock in here (set by npc.js) so it runs with the Yard's clock.
 let npcTick = null;
 export const setNpcTick = f => { npcTick = f; };
