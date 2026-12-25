@@ -4,7 +4,8 @@
 // The Sprawl map uses the same camera but flat (V.iso = false).
 import { GRID, B } from './data.js';
 import { buildingSprite, drawLive, drawFence, rubble, scaffold, HWI, HHI, HOL } from './art.js';
-import { once, rgb, mix, rgba, rnd, grain, treePic, farLand, castOf, puff, cloudShade } from './light.js';
+import { once, rgb, mix, rgba, rnd, grain, treePic, farLand, castOf, seamOf, smudge, puff, cloudShade, lampOpen, caustics, glow, calm, noise } from './light.js';
+import Glass, { start as glassStart, show as glassShow, pace } from './glass.js';
 
 export const T = 32;               // world px per tile (game logic units)
 export const HW = HWI, HH = HHI;   // half tile width / height on screen at zoom 1
@@ -135,11 +136,61 @@ export function focusOn(list) {
   clampCam();
 }
 
+// ---- the lit sheet over the canvas (glass.js) ----
+export function startGlass(sheet) { const n = noise(256, 9).getContext('2d').getImageData(0, 0, 256, 256).data, o = new Float32Array(65536); for (let i = 0; i < 65536; i++) o[i] = n[i * 4] / 255; glassStart(sheet, o); }
+export const openLight = () => lampOpen(V.cv, V.W, V.H, V.dpr); // before a frame is drawn
+export function present(now) { // after it
+  Glass.org = toScreen(0, 0).map(v => v * V.dpr); Glass.unit = V.cam.z * V.dpr; glassShow(V.cv, V.t); if (now) pace(now);
+}
+
 // Shake the camera (decays in the main loop).
 export function shake(n) { V.shake = Math.min(14, Math.max(V.shake, n)); }
 export function stepShake(dt) {
   if (V.shake > .1) { V.sx = (Math.random() - .5) * V.shake * 2; V.sy = (Math.random() - .5) * V.shake * 2; V.shake *= Math.pow(.02, dt); }
   else { V.shake = 0; V.sx = V.sy = 0; }
+}
+
+// ---- the pond outside the Yard's front fence. Its banks are painted into the ground; the water itself is drawn live:
+// the trees and the lantern behind it stand on their heads in it, light ripples over its bed, and a little of it moves.
+const POND = { i: 18.2, j: GRID + 2.9, a: 5.6, b: 1.75 }; // middle and half sizes, in tiles
+const pondR = q => 1 + .07 * Math.sin(q * 3 + 1) + .05 * Math.sin(q * 5 + 2);
+function pondPath(g, P, grow = 0) { g.beginPath(); for (let k = 0; k <= 60; k++) { const q = k / 60 * Math.PI * 2, m = pondR(q), [x, y] = P(POND.i + Math.cos(q) * (POND.a * m + grow), POND.j + Math.sin(q) * (POND.b * m + grow)); k ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); }
+const inPond = (i, j, grow) => { const x = i - POND.i, y = j - POND.j, q = Math.atan2(y / POND.b, x / POND.a), m = pondR(q); return (x / (POND.a * m + grow)) ** 2 + (y / (POND.b * m + grow)) ** 2 < 1; };
+const BANK = [['pine', 11.6, GRID + .9, 1, 1], ['leaf', 12.9, GRID + .5, .8, 0], ['pine', 14.3, GRID + .42, .72, 2], ['leaf', 21.4, GRID + .5, .66, 1], ['pine', 22.6, GRID + .75, .86, 3]]; // kind, tile, size, look
+const LAMP = [17.6, GRID + .62];
+function lanternPic(snow) { return once('lantern' + snow, 48, 96, g => { g.scale(2, 2); g.translate(12, 46); const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); g.fillStyle = 'rgba(255,240,200,.35)'; g.fillRect(x, y, w * .3, h); g.fillStyle = 'rgba(10,8,40,.3)'; g.fillRect(x + w * .7, y, w * .3, h); };
+  box(-6, -4, 12, 4, '#6a6478'); box(-2.5, -22, 5, 18, '#7c768a'); box(-7, -25, 14, 3, '#6a6478'); g.fillStyle = '#ffd27a'; g.fillRect(-5, -34, 10, 9); g.fillStyle = '#fff6d0'; g.fillRect(-3, -33, 5, 7); g.fillStyle = '#4a4458'; g.fillRect(-5.6, -34, 1.6, 9); g.fillRect(4, -34, 1.6, 9); g.fillRect(-.6, -34, 1.2, 9);
+  g.fillStyle = snow ? '#9dbbe0' : '#5a5468'; g.beginPath(); g.moveTo(-10, -33); g.lineTo(0, -42); g.lineTo(10, -33); g.fill(); g.fillStyle = snow ? '#ffffff' : '#8a8498'; g.beginPath(); g.moveTo(-10, -34.6); g.lineTo(0, -43.4); g.lineTo(snow ? 9 : 1, -35); g.fill(); }); }
+let PB = (() => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const g = { beginPath() {}, closePath() {}, moveTo(x, y) { this.lineTo(x, y); }, lineTo(x, y) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } }; pondPath(g, (i, j) => [(i - j) * HWI, (i + j) * HHI]); return [Math.floor(x0) - 4, Math.floor(y0) - 4, Math.ceil(x1 - x0) + 8, Math.ceil(y1 - y0) + 8]; })(); // its box in world px
+let pondBoard = GRID;
+function positionPond(N) {
+  if (N === pondBoard) return;
+  const d = N - pondBoard;
+  POND.j += d; for (const bank of BANK) bank[2] += d; LAMP[1] += d;
+  PB = [PB[0] - d * HWI, PB[1] + d * HHI, PB[2], PB[3]];
+  pondBoard = N;
+}
+function pondMask(snow) { return once('pondmask' + snow, PB[2], PB[3], g => { g.translate(-PB[0], -PB[1]); pondPath(g, (i, j) => [isoX(i, j), isoY(i, j)], snow ? -.42 : -.12); g.shadowColor = '#000'; g.shadowBlur = 6; g.fillStyle = '#000'; g.fill(); }); }
+function pondMirror(snow, lair) { return once(`pondmir${snow}${lair}`, PB[2], PB[3], g => { // everything on the far bank, turned over at its own foot
+  g.translate(-PB[0], -PB[1]); for (const [kind, i, j, s, v] of BANK) { const x = isoX(i, j), y = isoY(i, j); g.save(); g.translate(x, y); g.scale(1, -1); g.drawImage(treePic(kind, v, snow, lair), -32 * s, -74 * s - 6, 64 * s, 80 * s); g.restore(); }
+  { const x = isoX(...LAMP), y = isoY(...LAMP); g.save(); g.translate(x, y); g.scale(1, -1); g.drawImage(lanternPic(snow), -12, -48, 24, 48); g.restore(); }
+  g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(20,70,120,.34)'; g.fillRect(PB[0], PB[1], PB[2], PB[3]); }); }
+let wet = null;
+// The stone lantern on the bank: its glow, the light it leaves on the snow, and the same light lying in the water.
+export function pondLight(k = .7) { const g = V.g, z = V.cam.z, t = calm ? 0 : V.t, [x, y] = tileScreen(...LAMP), f = k * (1 + .06 * Math.sin(t * 7) + .04 * Math.sin(t * 11.3)); if (x < -90 || x > V.W + 90 || y < -90 || y > V.H + 90) return;
+  glow(g, x, y - 29 * z, 13 * z, '#fff0b8', .8 * f); glow(g, x, y - 29 * z, 46 * z, '#ffb84a', .6 * f); g.save(); g.translate(x, y); g.scale(1, .5); glow(g, 0, 0, 84 * z, '#ff9a3a', .36 * f); g.restore();
+  for (let i = 0; i < 6; i++) { const a = .6 + .4 * Math.sin(t * 2.3 + i * 1.7); g.save(); g.translate(x + Math.sin(t * 1.9 + i) * 2 * z, y + (24 + i * 7.5) * z); g.scale(1, .3); glow(g, 0, 0, (13 - i * .8) * z, i % 2 ? '#ffc860' : '#ffa040', a * f * .95); g.restore(); } }
+function drawPond(g, theme) {
+  const z = V.cam.z, X = (PB[0] - V.cam.x) * z + V.W / 2 + V.sx, Y = (PB[1] - V.cam.y) * z + V.H / 2 + V.sy; if (X > V.W || Y > V.H || X + PB[2] * z < 0 || Y + PB[3] * z < 0) return;
+  const snow = !!HOL.snow, lair = theme === 'lair' && snow, t = calm ? 0 : V.t, [w, h] = [PB[2], PB[3]], plain = Glass.gear > 2; if (!wet) { wet = document.createElement('canvas'); wet.width = w; wet.height = h; }
+  const q = wet.getContext('2d'); q.globalCompositeOperation = 'source-over'; q.globalAlpha = 1; q.clearRect(0, 0, w, h);
+  const m = pondMirror(snow, lair); q.globalAlpha = .82; if (plain) q.drawImage(m, 0, 0); else for (let y = 0; y < h; y += 5) q.drawImage(m, 0, y, w, 5, Math.sin(y * .21 + t * 1.7) * 1.5 + Math.sin(y * .07 - t * 1.1) * 1.2, y, w, 5); // the mirror sways line by line
+  if (!plain) { for (let i = 0; i < 2; i++) puff(q, ((t * 5 + i * 190) % (w + 160)) - 80, h * (.55 + i * .2), 70, '#e8f4ff', .16); // clouds in it
+    caustics(q, -((t * 4) % 110), -((t * 1.5) % 55), w + 110, h + 55, t, .34, 110); }
+  q.globalAlpha = 1; q.globalCompositeOperation = 'destination-in'; q.drawImage(pondMask(snow), 0, 0); q.globalCompositeOperation = 'source-over';
+  g.drawImage(wet, X, Y, w * z, h * z);
+pondLight();
+  if (!plain) for (let i = 0; i < 7; i++) { const a = Math.sin(t * (1.1 + i * .23) + i * 2.1), k = i * 2.399, x = isoX(POND.i + Math.cos(k) * POND.a * .7, POND.j + Math.sin(k) * POND.b * .6), y = isoY(POND.i + Math.cos(k) * POND.a * .7, POND.j + Math.sin(k) * POND.b * .6); if (a > .3) glow(g, (x - V.cam.x) * z + V.W / 2 + V.sx, (y - V.cam.y) * z + V.H / 2 + V.sy, 7 * z, '#ffffff', (a - .3) * 1.1); }
 }
 
 // ---- Ground: a lawn on a hilltop, in a ring of forest, with a rocky drop at the front. Drawn once into a canvas. ----
@@ -210,13 +261,28 @@ function makeGround(theme, haze, N) {
     const dOut = Math.max(-ti - 1, -tj - 1, ti - N, tj - N); // tiles outside the yard
     const near = (ti >= N || tj >= N) ? 3 : 2;
     if (dOut < near || HOL.on && ti >= N && ti < N + 7 && tj > 11 && tj < N) continue; // room for the holiday cart
+    if (inPond(ti + .5, tj + .5, 1.5)) continue;
     if (h % 100 < 40 + dOut * 7) trees.push([i + .5 + ((h >> 8) % 10 - 5) / 20, j + .5 + ((h >> 12) % 10 - 5) / 20, h]);
   }
+  for (const [kind, i, j, s, v] of BANK) trees.push([i + M, j + M, 0, kind, s, v]);
+  trees.push([LAMP[0] + M, LAMP[1] + M, 0, 'lantern', .45, 0]);
   trees.sort((p, q) => (p[0] + p[1]) - (q[0] + q[1]));
   const sh = once('treeshade', 64, 32, q => { const f = q.createRadialGradient(32, 32, 0, 32, 32, 32); f.addColorStop(0, 'rgba(8,16,50,.55)'); f.addColorStop(.6, 'rgba(8,16,50,.3)'); f.addColorStop(1, 'rgba(8,16,50,0)'); q.scale(1, .5); q.fillStyle = f; q.fillRect(0, 0, 64, 64); });
-  for (const [i, j, h] of trees) { const [x, y] = P(i, j), s = .8 + (h % 7) / 14; g.save(); g.translate(x, y); g.transform(1, .16, 0, 1, 0, 0); g.drawImage(sh, -22 * s, -13 * s, 92 * s, 28 * s); g.restore(); }
+  { // the pond's bed and banks: a dark lip, shallows, deep water, sky on the surface, ice at the edges in the cold
+    const Q = (i, j) => P(i + M, j + M), [cx, cy] = Q(POND.i, POND.j), warm = evg ? evg[2] : null;
+    for (const [d, c] of [[.62, snow ? 'rgba(90,120,180,.35)' : 'rgba(20,40,12,.3)'], [.42, snow ? '#ffffff' : mix(out[0], '#e8d49a', .55)], [.2, snow ? '#b8d0ec' : '#8a6a42']]) { pondPath(g, Q, d); g.fillStyle = c; g.fill(); }
+    pondPath(g, Q); g.save(); g.clip(); let k = g.createLinearGradient(cx - 150, cy - 60, cx + 150, cy + 70); const deepC = lair ? '#1c3a6a' : snow ? '#2a6296' : warm ? mix('#1f6a94', warm, .25) : '#1f7096'; k.addColorStop(0, mix(deepC, '#ffe6b8', snow ? .34 : .4)); k.addColorStop(.4, mix(deepC, '#7fd8e8', .22)); k.addColorStop(1, mix(deepC, '#0a1440', .42)); g.fillStyle = k; g.fillRect(cx - 260, cy - 140, 520, 280);
+    for (let i = 0; i < 26; i++) { const a = R() * 6.28, d = Math.sqrt(R()), [x, y] = Q(POND.i + Math.cos(a) * d * POND.a, POND.j + Math.sin(a) * d * POND.b); g.fillStyle = i % 2 ? 'rgba(10,30,70,.2)' : 'rgba(190,230,220,.16)'; g.beginPath(); g.ellipse(x, y, 4 + R() * 8, 2 + R() * 3, 0, 0, 7); g.fill(); }
+    pondPath(g, (i, j) => { const [x, y] = Q(i, j); return [x + 5, y + 8]; }, 0); g.lineWidth = 16; g.strokeStyle = 'rgba(8,16,60,.0)'; g.stroke();
+    for (let i = 0; i < 6; i++) { pondPath(g, Q); g.lineWidth = (snow ? 34 : 22) - i * 5; g.strokeStyle = snow ? `rgba(226,242,255,${.1 + i * .035})` : `rgba(170,236,226,${.05 + i * .02})`; g.stroke(); } // shallows, or a skirt of ice
+    if (snow) for (let i = 0; i < 26; i++) { const a = R() * 6.28, r = .8 + R() * .14, [x, y] = Q(POND.i + Math.cos(a) * POND.a * r, POND.j + Math.sin(a) * POND.b * r); g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + R() * 16 - 8, y + R() * 8 - 4); g.lineTo(x + R() * 26 - 13, y + R() * 12 - 6); g.stroke(); }
+    g.restore();
+    for (let i = 0; i < 34; i++) { const a = 3.4 + R() * 5.6, [x, y] = Q(POND.i + Math.cos(a) * (POND.a + .2), POND.j + Math.sin(a) * (POND.b + .16)); if (i % 3 === 0) { const r = 3 + R() * 5; g.fillStyle = 'rgba(8,16,50,.35)'; g.beginPath(); g.ellipse(x + 2, y + 2, r * 1.2, r * .6, 0, 0, 7); g.fill(); g.fillStyle = '#77738a'; g.beginPath(); g.ellipse(x, y - r * .2, r, r * .7, 0, 0, 7); g.fill(); g.fillStyle = snow ? '#fff' : '#c4beb2'; g.beginPath(); g.ellipse(x - r * .15, y - r * .5, r * .75, r * .4, 0, 0, 7); g.fill(); } else for (let b = 0; b < 4; b++) { g.strokeStyle = snow ? ['#a08a5a', '#c8b078'][b & 1] : ['#4f8a32', '#8abf4a'][b & 1]; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x + b * 2 - 3, y); g.quadraticCurveTo(x + b * 2 - 3, y - 7, x + b * 4 - 6, y - 10 - R() * 6); g.stroke(); } }
+  }
+  for (const [i, j, h, , S] of trees) { const [x, y] = P(i, j), s = S || .8 + (h % 7) / 14; g.save(); g.translate(x, y); g.transform(1, .16, 0, 1, 0, 0); g.drawImage(sh, -22 * s, -13 * s, 92 * s, 28 * s); g.restore(); }
   g.restore();
-  for (const [i, j, h] of trees) {
+  for (const [i, j, h, own, S, v] of trees) {
+    if (own) { const [x, y] = P(i, j); if (own === 'lantern') g.drawImage(lanternPic(snow), x - 12, y - 46, 24, 48); else g.drawImage(treePic(own, v, snow, lair), x - 32 * S, y - 74 * S, 64 * S, 80 * S); continue; }
     const [x, y] = P(i, j), s = .8 + (h % 7) / 14, pine = snow ? h % 4 !== 0 : theme === 'duck' ? h % 3 === 0 : h % 4 === 0, f = h & 64 ? 1 : .92;
     g.drawImage(treePic(pine ? 'pine' : 'leaf', (h >> 3) % 4, snow, lair), x - 32 * s, y - 74 * s * f, 64 * s, 80 * s * f);
   }
@@ -239,7 +305,7 @@ export function edgeTint(c) {
 export function drawGround(theme = 'home') {
   const g = V.g, evg = theme === 'lair' && !HOL.snow ? HOL.lg : theme === 'home' && HOL.on ? HOL.yg : null;
   const bg = evg ? evg[2] : theme === 'lair' ? '#34496a' : HOL.snow ? '#9db2c6' : '#2c5020', haze = evg ? bg : theme === 'lair' ? '#3d5a88' : HOL.snow ? '#8fb2dc' : '#7fae9a';
-  const N = V.boardSize || GRID, key = theme + ':' + N + (HOL.on ? '*' + HOL.ev : ''); if (!ground || groundKey !== key) { ground = grounds.get(key); if (!ground) { ground = makeGround(theme, haze, N); if (grounds.size > 2) grounds.clear(); grounds.set(key, ground); } groundKey = key; }
+  const N = V.boardSize || GRID; positionPond(N); const key = theme + ':' + N + (HOL.on ? '*' + HOL.ev : ''); if (!ground || groundKey !== key) { ground = grounds.get(key); if (!ground) { ground = makeGround(theme, haze, N); if (grounds.size > 2) grounds.clear(); grounds.set(key, ground); } groundKey = key; }
   g.fillStyle = haze; g.fillRect(0, 0, V.W, V.H); edgeTint(haze);
   const cz = V.cam.z, [x, y] = tileScreen(-M, -M), z = cz / GS;
   g.imageSmoothingEnabled = true;
@@ -247,7 +313,7 @@ export function drawGround(theme = 'home') {
   const far = farLand(haze, HOL.snow, key), fw = 4300 * cz, fh = 3300 * cz, fx = V.W / 2 - V.cam.x * cz * .82 + V.sx - fw / 2, fy = V.H / 2 - (V.cam.y - N * HH) * cz * .82 + V.sy - fh * .47;
   g.drawImage(far, fx, fy, fw, fh);
   const w = ground.width * z, h = ground.height * z, gx = x - ground.ox * z, gy = y - ground.oy * z;
-  g.drawImage(ground, gx, gy, w, h);
+  g.drawImage(ground, gx, gy, w, h); drawPond(g, theme);
   cloudShade(g, gx, gy, w, h, V.t, cz);
   // mist rolling along the foot of the cliff
   const n = (N + M * 2) * HW * cz, mist = mix(haze, '#ffffff', HOL.snow ? .55 : .3);
@@ -275,7 +341,8 @@ export function footprint(x, y, s, fill, stroke) {
 // list: { t, lv, x, y, s, hp, max, dead, aim, flash, cd, up, fresh, sel, ghost, ok, def, stun, off }
 // units: anything with { x, y } in tiles; drawUnit(u) draws one.
 // opts.extra(b, sx, sy, z) runs after everything, for labels and bars on top.
-const FLAT = new Set(['lawn', 'bush', 'stump']);
+const FLAT = new Set(['lawn', 'bush', 'stump', 'rock', 'tree']);
+const SMUDGE = { rock: 1.15, tree: 1 };
 const FENCE = new Uint8Array(32 * 32), POOL = [], ITEMS = [], byD = (p, q) => p.d - q.d;
 export function drawScene(list, units = [], drawUnit = null, opts = {}) {
   const g = V.g, z = V.cam.z;
@@ -288,7 +355,8 @@ export function drawScene(list, units = [], drawUnit = null, opts = {}) {
     if (b.dead) rubble(g, b, sx, sy, z);
     else if (b.sel || b.ghost) footprint(b.x, b.y, b.s, b.ghost ? (b.ok ? 'rgba(120,255,120,.35)' : 'rgba(255,80,80,.45)') : `rgba(255,250,200,${(.28 + .14 * Math.sin(V.t * 6)).toFixed(2)})`, b.ghost ? (b.ok ? '#9aff9a' : '#ff7a6a') : '#fff6c0');
   }
-  // every building throws its own shape on the ground, away from the sun
+  // the dark seam where walls meet the ground, then every building throws its own shape on the ground, away from the sun
+  for (const b of list) if (!b.dead && !b.ghost && b.t !== 'fence' && !FLAT.has(b.t) && b.sx > -300 && b.sy > -200 && b.sx < V.W + 300 && b.sy < V.H + 100) { const c = seamOf(b.s), w = c.width * 2 * z, h = c.height * 2 * z; g.drawImage(c, b.sx - w / 2, b.sy + b.s * HH * z - h / 2, w, h); }
   g.globalAlpha = .62;
   for (const b of list) {
     if (b.dead || b.ghost || b.t === 'fence' || FLAT.has(b.t) || b.sx < -500 || b.sy < -300 || b.sx > V.W + 400 || b.sy > V.H + 260) continue;
@@ -296,6 +364,7 @@ export function drawScene(list, units = [], drawUnit = null, opts = {}) {
     g.drawImage(c, b.sx - c.dx * z, b.sy - c.dy * z, c.width * q, c.height * q);
   }
   g.globalAlpha = 1;
+  for (const b of list) if (SMUDGE[b.t] && !b.dead && !b.ghost && b.sx > -300 && b.sy > -200 && b.sx < V.W + 300 && b.sy < V.H + 100) { const w = b.s * 64 * SMUDGE[b.t] * z; g.drawImage(smudge(), b.sx - w * .36, b.sy + b.s * HH * z - w * .2, w, w / 2); }
   // depth sort: reuse one pool of item records every frame
   let n = 0;
   const slot = () => { let it = POOL[n]; if (!it) it = POOL[n] = { d: 0, b: null, u: null }; n++; return it; };

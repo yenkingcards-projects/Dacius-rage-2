@@ -2,7 +2,7 @@
 import { B, UNIT_ORDER, HERO_ORDER } from './data.js';
 import { buildingSprite, unitCard, heroCard, icon } from './art.js';
 import { S, persist, tick, reset, roomOf, crewUsed, capOf, hallLv, busy, bonus } from './save.js';
-import { V, initView, stepShake } from './view.js';
+import { V, initView, stepShake, startGlass, openLight, present } from './view.js';
 import { initSheet, onPick, openSheet, closeSheet, toast, hud, $, sheetOpen, banner } from './ui.js';
 import { yard, onBar, onPlace, onSel, yardPick, corner, selbar } from './yard.js';
 import { sprawl, mapBar } from './map.js';
@@ -49,7 +49,7 @@ function menu() {
 }
 
 function boot() {
-  initView($('#cv'));
+  initView($('#cv')); try { startGlass($('#glass')); } catch (e) { oops(e, 'glass'); }
   setSound(S.sound);
   initSheet(() => { unlock(); sfx('tap'); });
   onPick(v => (cur.pick || yardPick)(v));
@@ -79,9 +79,10 @@ function boot() {
     const dt = Math.min(.1, (now - last) / 1000); last = now; V.t += dt;
     safe(() => stepShake(dt), 'shake');
     if (cur.update) safe(() => cur.update(dt), curName + ' update');
-    const g = V.g; g.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
+    const g = V.g; g.setTransform(V.dpr, 0, 0, V.dpr, 0, 0); safe(openLight, 'light');
     safe(() => { cur.draw(); if (HOL.snow || cur.snow) snowfall(g, V.W, V.H, V.t); else if (HOL.on) fall(g, V.W, V.H, V.t, HOL.fall); }, curName + ' draw');
     if (DEBUG) { fpsN++; if ((fpsT += dt) >= .5) { fps = Math.round(fpsN / fpsT); fpsN = 0; fpsT = 0; } g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(V.W - 70, 4, 66, 20); g.fillStyle = fps >= 55 ? '#7aff8a' : fps >= 40 ? '#ffd04a' : '#ff6a4a'; g.font = 'bold 12px system-ui'; g.fillText(fps + ' fps', V.W - 62, 18); }
+    safe(() => present(now), 'glass');
     if ((fast += dt) > .1) { fast = 0; safe(() => tutFrame(curName), 'tutorial'); }
     if ((slow += dt) > .5) safe(() => {
       slow = 0; unstick(); syncHoliday();

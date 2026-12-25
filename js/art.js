@@ -114,7 +114,7 @@ export function buildingSprite(t, lv = 1) {
   const out = mk(W * RS, H * RS), o = out.getContext('2d');
   o.scale(RS, RS);
   const q = painter(o, ax, ay), m = t === 'lawn' ? .1 : .18;
-  if (!['lawn', 'fence', 'bush', 'stump'].includes(t)) {
+  if (!['lawn', 'fence', 'bush', 'stump', 'rock', 'tree'].includes(t)) {
     o.fillStyle = 'rgba(10,30,5,.22)';
     q.poly([q.P(m, m), q.P(s - m + .45, m + .1), q.P(s - m + .45, s - m + .25), q.P(m + .1, s - m + .25)], 'rgba(10,30,5,.22)', null);
   }
@@ -679,7 +679,7 @@ export function unitSprite(u, heroId, frame, big) {
   if (u.side === 'duck') duck(g, u, k, false, t, step);
   else if (u.hero) hero(g, HEROES[heroId], k, false, step, t);
   else crew(g, u, k, false, t, step);
-  lightSprite(c, { res: USC * .8, tex: 0, warm: .22, cool: .26 });
+  lightSprite(c, { res: USC * .8, tex: 0, warm: .22, cool: .26, rim: .55, flesh: .17 });
   uCache.set(key, c);
   return c;
 }
