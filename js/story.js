@@ -156,7 +156,7 @@ function riftArchive() {
 function replayRift(kind) {
   if (!riftReplayKinds(S).includes(kind)) return;
   closeSheet();
-  playRift(kind, { lead: S.voidChamp || S.heroes[0] || 'dacius', size: voidSize(), prod: Math.round(RIFT_PROD * 100) }, storyMenu);
+  playRift(kind, { lead: S.voidChamp || S.heroes[0] || 'dacius', size: voidSize(), prod: Math.round(RIFT_PROD * 100) }, () => setTimeout(storyMenu, 360));
 }
 
 export function storyMenu() {
