@@ -4,7 +4,8 @@
 import { FOLK } from './lore.js';
 import { GRID, B, U, UNIT_ORDER } from './data.js';
 import { S, gain, hallLv } from './save.js';
-import { V, tileScreen, label } from './view.js';
+import { V, pondLight, tileScreen, label } from './view.js';
+import { glow } from './light.js';
 import { floatText } from './ui.js';
 import { icon, iconCanvas } from './art.js';
 import { sfx } from './audio.js';
@@ -95,9 +96,9 @@ export function drawVillager(g, f, x, y, z) {
 export function drawNight(g, list, z) {
   const n = night();
   if (n > .02) {
-    g.fillStyle = `rgba(16,22,70,${.46 * n})`; g.fillRect(0, 0, V.W, V.H); g.globalCompositeOperation = 'lighter';
-    for (const b of list) { const d = B[b.t]; if (d.kind === 'deco' || d.kind === 'wall' || b.fresh) continue; const [x, y] = tileScreen(b.x + b.s / 2, b.y + b.s / 2, 14), r = (24 + b.s * 20) * z; if (x < -r || y < -r || x > V.W + r || y > V.H + r) continue; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(255,170,70,${.42 * n})`); gr.addColorStop(1, 'rgba(255,150,50,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
-    g.globalCompositeOperation = 'source-over';
+    g.fillStyle = `rgba(16,22,70,${.46 * n})`; g.fillRect(0, 0, V.W, V.H); 
+    for (const b of list) { const d = B[b.t]; if (d.kind === 'deco' || d.kind === 'wall' || b.fresh) continue; const [x, y] = tileScreen(b.x + b.s / 2, b.y + b.s / 2, 14), r = (24 + b.s * 20) * z; if (x < -r || y < -r || x > V.W + r || y > V.H + r) continue; glow(g, x, y, r * 1.15, '#ff9a46', (['gerald', 'clap', 'laser', 'paint', 'flak'].includes(b.t) ? .2 : .46) * n); }
+    pondLight(n);
   }
   for (const f of folk) if (f.sayT > 0 && f.say) {
     const [x0, y0] = tileScreen(f.x, f.y, 44), fs = 12; g.font = `700 ${fs}px system-ui, sans-serif`; const words = f.say.split(' '), lines = ['']; for (const w of words) { const t = lines[lines.length - 1] + (lines[lines.length - 1] ? ' ' : '') + w; if (g.measureText(t).width > 170) lines.push(w); else lines[lines.length - 1] = t; }

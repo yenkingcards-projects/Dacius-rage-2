@@ -10,7 +10,8 @@ import { V, toScreen, edgeTint } from './view.js';
 import { openSheet, closeSheet, costHtml, toast, $, time, patchKids } from './ui.js';
 import { icon, iconCanvas, unitCard, heroCard, HOL } from './art.js';
 import { drawHex, drawFog, drawDeep, drawMark } from './mapart.js';
-import { puff, air, glow } from './light.js';
+import { puff, air, glow, caustics, calm } from './light.js';
+import Glass from './glass.js';
 import { sfx } from './audio.js';
 import { playRift, riftPlaying } from './rift.js';
 import { RELICS } from './relics.js';
@@ -160,7 +161,7 @@ function draw() {
     if (x < -s * 2 || y < -s * 2 || x > V.W + s * 2 || y > V.H + s * 2) continue;
     const k = key(t.q, t.r); if (!SEEN.has(k)) continue;
     const mine = !!owned[k], raid = !mine && canRaid(W, owned, t.q, t.r), rv = n.rival[k];
-    if (t.land === 'lake') { g.lineWidth = 1.6 * z; for (let i = 0; i < 3; i++) { const q = (V.t * .25 + i / 3 + t.q * .17) % 1; g.strokeStyle = `rgba(225,250,255,${.55 * Math.sin(q * Math.PI)})`; g.beginPath(); g.ellipse(x, y, s * (.12 + q * .5), s * (.06 + q * .26), 0, 0, 7); g.stroke(); } for (let i = 0; i < 3; i++) glow(g, x + Math.sin(i * 2.4 + t.r) * s * .45, y + Math.cos(i * 3.1 + t.q) * s * .3, s * .14, '#ffffff', Math.max(0, Math.sin(V.t * 1.6 + i * 2 + t.q)) * .8); continue; }
+    if (t.land === 'lake') { lakeLight(g, W, SEEN, t, x, y, s, snow); g.lineWidth = 1.6 * z; for (let i = 0; i < 3; i++) { const q = (V.t * .25 + i / 3 + t.q * .17) % 1; g.strokeStyle = `rgba(225,250,255,${.55 * Math.sin(q * Math.PI)})`; g.beginPath(); g.ellipse(x, y, s * (.12 + q * .5), s * (.06 + q * .26), 0, 0, 7); g.stroke(); } for (let i = 0; i < 3; i++) glow(g, x + Math.sin(i * 2.4 + t.r) * s * .45, y + Math.cos(i * 3.1 + t.q) * s * .3, s * .14, '#ffffff', Math.max(0, Math.sin(V.t * 1.6 + i * 2 + t.q)) * .8); continue; }
     if (raid) { hexPath(g, x, y, s * .82); g.setLineDash([s * .22, s * .14]); g.lineDashOffset = -V.t * 12; g.lineWidth = Math.max(4, s * .15); g.strokeStyle = `rgba(255,170,40,${.22 + .1 * Math.sin(V.t * 4)})`; g.stroke(); g.lineWidth = Math.max(2, s * .075); g.strokeStyle = `rgba(255,216,96,${.8 + .2 * Math.sin(V.t * 4)})`; g.stroke(); g.setLineDash([]); }
     if (sendFrom && mine && k !== sendFrom) { hexPath(g, x, y, s * .84); g.lineWidth = Math.max(3, s * .1); g.strokeStyle = `rgba(255,255,255,${.6 + .4 * Math.sin(V.t * 5)})`; g.stroke(); }
     if (sel === k) { hexPath(g, x, y, s * .9); g.lineWidth = 9; g.strokeStyle = 'rgba(255,255,255,.3)'; g.stroke(); g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke(); }
@@ -199,6 +200,17 @@ function draw() {
   for (let i = 0; i < 4; i++) { const cx = ((V.t * (6 + i * 2) + i * 311) % (V.W + 400)) - 200, cy = (i * 197 + 60) % Math.max(1, V.H); for (let j = 0; j < 3; j++) puff(g, cx + j * 44 + 26, cy + (j % 2) * 14 + 70, 62 + j * 8, '#101a40', .16); for (let j = 0; j < 4; j++) puff(g, cx + j * 40, cy + (j % 2) * 14, 54 + j * 6, dark ? '#a080d8' : '#e4eefb', .2); }
   air(g, V.W, V.H, V.t, { snow, sun: dark ? .2 : .8, corner: .5 });
   g.textAlign = 'start'; g.textBaseline = 'alphabetic';
+}
+
+// A lake mirrors what stands on the two hexes behind it, with sky and moving light on the water.
+function lakeLight(g, W, SEEN, t, x, y, s, snow) {
+  if (s < 12) return; const T = calm ? 0 : V.t; g.save(); hexPath(g, x, y, s * .86); g.clip();
+  if (Glass.gear < 3) for (const [dq, dr] of [[0, -1]]) {
+    const k = key(t.q + dq, t.r + dr), b = W.get(k); if (!b || b.land === 'lake' || !SEEN.has(k)) continue; const [bx, by] = toScreen(...center(b.q, b.r)), sh = (y - by) * .5;
+    g.save(); g.globalAlpha = .44; g.translate(bx + Math.sin(T * 1.3 + t.q) * s * .02, by + sh); g.scale(1, -.9); drawMark(g, b, 0, -sh * .9, s, !!S.world.owned[k], b.res && RES[b.res] ? RES[b.res].color : '#ffd04a', snow, T); g.restore();
+  }
+  for (let i = 0; i < 2; i++) puff(g, x + ((T * 3 + i * s * 1.3 + t.r * 40) % (s * 3)) - s * 1.5, y + (i - .3) * s * .5, s * .5, '#d8ecff', .22);
+  if (Glass.gear < 3) caustics(g, x - s, y - s, s * 2, s * 2, T + t.q * .7, .28, s * .95, .6); g.restore();
 }
 
 // The black hole: a dark middle in a purple swirl that turns.
