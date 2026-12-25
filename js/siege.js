@@ -1,13 +1,14 @@
 // Hold the Line: the tower defense screen. Defend land you hold, either against a war party that is
 // marching on it or for practice: every win raises the outpost a level (more income, more room, harder next time).
-import { B, RES_KEYS, HEROES, HERO_ORDER, DUCKS, DUCK_ORDER, SKIP_NEED, POST_PAY, FORT, skipCost } from './data.js';
+import { GRID, B, RES_KEYS, HEROES, HERO_ORDER, DUCKS, DUCK_ORDER, SKIP_NEED, POST_PAY, FORT, skipCost } from './data.js';
 import { S, persist, hallLv, lvOf, gain, getWorld, hasHero, heroLv, postLv, armyPower, siegeGear, heroX, findRelic, addRelic, nextSpeed, canSkip, skipPost, skipWins, afford, fortsAt, fortSlots, fortBack, buildFort, upFort, dropFort } from './save.js';
 import { Siege, DT, TOWERS, TOWER_ORDER, MAXT, TEAM, HONK_R, HONK_T, isBossLevel, LAIR, lairOrder, versus, classOf } from './siegesim.js';
 import { BOONS, PATHS, POSTS, SPOTS } from './boons.js';
 import { champXp } from './champs.js';
+import { rnd, grain, glow, air } from './light.js';
 import { V, T, drawGround, drawScene, fitYard, tileScreen, tileFill, footprint, shake, label, HW, HH } from './view.js';
 import { openSheet, closeSheet, toast, banner, showHud, floatText, flyTo, fmt, costHtml, $ } from './ui.js';
-import { icon, iconCanvas, drawUnit, heroCard, unitCard, duckCard, buildingCard } from './art.js';
+import { icon, iconCanvas, drawUnit, heroCard, unitCard, duckCard, buildingCard, HOL } from './art.js';
 import { sfx } from './audio.js';
 import { fx } from './raid.js';
 import { groupById, beat, RIVALS } from './npc.js';
@@ -254,10 +255,32 @@ function results() {
 }
 
 const list = [];
+// The road is painted once per fight: a packed track with raised banks, ruts, pebbles and shade along its far side.
+const GLOW = { gerald: '#ffd070', clap: '#8ab8ff', laser: '#6aff9a', paint: '#ff8ac8', flak: '#ff9a5a' };
+let roadPic = null, roadFor = null;
+function paintRoad() {
+  const K = 1.5, w = GRID * HW * 2 + 40, h = GRID * HH * 2 + 40, c = document.createElement('canvas'); c.width = w * K; c.height = h * K; const g = c.getContext('2d'); g.scale(K, K); g.translate(w / 2, 20);
+  const ice = ctx.lair === 'christmas', snow = HOL.snow, P = (x, y) => [(x - y) * HW, (x + y) * HH], R = rnd(ctx.seed || 5), has = new Set(sg.road.tiles.map(([x, y]) => x + y * 99));
+  const fill = (d, grow, col) => { g.beginPath(); for (const [x, y] of sg.road.tiles) { const e = grow, p = [P(x - e, y - e), P(x + 1 + e, y - e), P(x + 1 + e, y + 1 + e), P(x - e, y + 1 + e)]; p.forEach(([u, v], i) => i ? g.lineTo(u, v + d) : g.moveTo(u, v + d)); g.closePath(); } g.fillStyle = col; g.fill(); };
+  fill(3, .16, snow ? 'rgba(70,100,165,.45)' : 'rgba(24,40,16,.4)'); fill(-1, .14, ice ? '#e8f4ff' : snow ? '#ffffff' : '#a8c46a'); fill(0, .02, ice ? '#7f9fc4' : '#7a5638'); fill(4, -.0, ice ? '#a9c6e4' : '#b98e5c');
+  g.globalCompositeOperation = 'source-atop';
+  for (const [x, y] of sg.road.tiles) {
+    for (let i = 0; i < 9; i++) { const [a, b] = P(x + R(), y + R()), l = R() < .5; g.fillStyle = l ? 'rgba(255,240,205,.3)' : ice ? 'rgba(50,80,140,.2)' : 'rgba(70,40,16,.26)'; g.beginPath(); g.ellipse(a, b, 3 + R() * 9, 1.4 + R() * 3, 0, 0, 7); g.fill(); }
+    if (R() < .6) { const [a, b] = P(x + .2 + R() * .6, y + .2 + R() * .6); g.fillStyle = 'rgba(30,20,30,.4)'; g.beginPath(); g.ellipse(a + 1.4, b + 1.4, 4, 2.2, 0, 0, 7); g.fill(); g.fillStyle = ice ? '#dcecfa' : '#a39a8c'; g.beginPath(); g.ellipse(a, b, 3.6, 2.2, 0, 0, 7); g.fill(); g.fillStyle = '#fff8'; g.beginPath(); g.ellipse(a - .8, b - .7, 1.6, .8, 0, 0, 7); g.fill(); }
+  }
+  // two wheel ruts along the middle, then sun from the upper left
+  const pts = sg.road.pts; for (const [o, col] of [[-.42, 'rgba(70,40,20,.3)'], [.42, 'rgba(70,40,20,.3)'], [-.36, 'rgba(255,240,210,.22)'], [.48, 'rgba(255,240,210,.22)']]) { g.strokeStyle = ice ? col.replace('70,40,20', '50,80,140') : col; g.lineWidth = 3.4; g.lineJoin = 'round'; g.beginPath(); pts.forEach(([x, y], i) => { const [a, b] = P(x, y + o); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke(); }
+  const k = g.createLinearGradient(-w * .3, 0, w * .3, h); k.addColorStop(0, 'rgba(255,230,170,.28)'); k.addColorStop(1, 'rgba(30,30,110,.26)'); g.fillStyle = k; g.fillRect(-w / 2, -20, w, h);
+  grain(g, c.width, c.height, .35, 1.2, .6, 3, 'soft-light'); c.k = K; c.ax = w / 2; c.ay = 20; return c;
+}
+function drawRoad(g, z) {
+  if (roadFor !== sg.road) { roadFor = sg.road; roadPic = paintRoad(); }
+  const [x, y] = tileScreen(0, 0), q = z / roadPic.k; g.drawImage(roadPic, x - roadPic.ax * z, y - roadPic.ay * z, roadPic.width * q, roadPic.height * q);
+}
 function draw() {
   drawGround(ctx && ctx.lair ? 'lair' : 'duck'); if (!sg) return;
   const g = V.g, z = V.cam.z;
-  tileFill(sg.road.tiles, ctx.lair === 'christmas' ? '#c4d8ec' : '#c9a06a'); 
+  drawRoad(g, z);
   // arrows on the road until the first wave, so you can see which way they come
   const { pts } = sg.road;
   g.strokeStyle = 'rgba(255,240,200,.45)'; g.lineWidth = 4 * z; g.setLineDash([12 * z, 14 * z]); g.lineDashOffset = -V.t * 26 * z; g.beginPath(); pts.forEach(([x, y], i) => { const [a, b] = tileScreen(x, y); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke(); g.setLineDash([]);
@@ -284,6 +307,9 @@ function draw() {
   g.fillStyle = '#20140c'; g.fillRect(ex - 3 * z, fy, 6 * z, 64 * z); g.fillStyle = '#e8f4ff'; g.fillRect(ex - 1.5 * z, fy, 3 * z, 62 * z);
   g.beginPath(); g.moveTo(ex + 2 * z, fy); for (let i = 0; i <= 4; i++) g.lineTo(ex + (2 + i * 10) * z, fy + Math.sin(V.t * 5 - i) * 3 * z); for (let i = 4; i >= 0; i--) g.lineTo(ex + (2 + i * 10) * z, fy + 24 * z + Math.sin(V.t * 5 - i) * 3 * z); g.closePath(); g.fillStyle = '#2f7ff0'; g.fill(); g.lineWidth = 3 * z; g.strokeStyle = '#20140c'; g.stroke();
   g.drawImage(iconCanvas('rduck'), ex + 10 * z, fy + 1 * z, 22 * z, 22 * z);
+  // turrets hum with a little light of their own colour
+  for (const p of sg.pads) if (p.b) { const [x, y] = tileScreen(p.x + 1, p.y + 1, 24); glow(g, x, y, 34 * z, GLOW[p.b.t] || '#ffd890', .26 + .08 * Math.sin(V.t * 2.4 + p.i)); }
+  air(g, V.W, V.H, V.t, { snow: HOL.snow, sun: ctx.lair ? .25 : 1, corner: ctx.lair ? .6 : .4 });
   for (const f of sg.fx) fx(g, f, z);
   if (sg.buff > 0) { g.globalAlpha = .1 + .05 * Math.sin(V.t * 10); g.fillStyle = '#ff5a2a'; g.fillRect(0, 0, V.W, V.H); g.globalAlpha = 1; }
 }

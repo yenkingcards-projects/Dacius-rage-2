@@ -2,6 +2,7 @@
 // with a thick dark outline, drawn once per (type, level) into a canvas at 2x and cached.
 // Moving parts (turret heads, saws, smoke, flags) are drawn live every frame.
 import { B, HEROES, DUCKS } from './data.js';
+import { lightSprite } from './light.js';
 // The Rage Hall's flag colour (a Golden Duck shop cosmetic).
 export const HALL_FLAG = { c: '#e8402a' };
 // Holiday looks, filled in by holidayart.js. suit: what champions wear (null = their own clothes). on: an event is running.
@@ -93,7 +94,7 @@ function painter(g, ax, ay) {
 // ---- building sprites ----
 const HEAD = { hall: 150, laser: 120, throne: 150, lawn: 90, maptable: 100, data: 110, fountain: 96 };
 export function buildingSprite(t, lv = 1) {
-  const k = t + ':' + lv;
+  const k = t + ':' + lv + (HOL.snow ? '*' : '');
   if (cache.has(k)) return cache.get(k);
   const s = t === 'site' ? lv : B[t].size;
   const head = HEAD[t] || (50 + s * 26);
@@ -107,6 +108,8 @@ export function buildingSprite(t, lv = 1) {
   if (dress) levelPost(p, lv, .14, .14, gem);
   (DRAW[t] || (B[t].pic ? q => trophy(q, B[t].pic) : DRAW.site))(p, lv, s);
   if (dress) { levelPost(p, lv, s - .12, .12, gem); levelPost(p, lv, s - .12, s - .12, gem); if (lv >= 6) levelBanner(p, lv, .12, s - .12, gem); else levelPost(p, lv, .12, s - .12, gem); }
+  // sunlight, a little texture, and snow on the roofs at Duckmas
+  lightSprite(body, { snow: HOL.snow && t !== 'lawn' && t !== 'site', res: RS, foot: s * 8 * RS, cap: s > 1 ? 4 : 2.6 });
   // shadow + thick outline + body
   const out = mk(W * RS, H * RS), o = out.getContext('2d');
   o.scale(RS, RS);
@@ -606,7 +609,9 @@ export function star(g, x, y, r, c) {
 export function drawFence(g, b, set, z) {
   const T = tier(b.lv), [sx, sy] = [b.sx, b.sy];
   const L = (u, v, h = 0) => [sx + (u - v) * HWI * z, sy + ((u + v) * HHI - h) * z];
-  const col = ['#b07a44', '#9c968c', '#5a626e'][T], top = T === 1 && b.lv >= 4 ? '#e0b860' : ['#d09a5a', '#bcb6ac', '#f0c040'][T], H = 13 + Math.min(10, b.lv);
+  const col = ['#b07a44', '#9c968c', '#5a626e'][T], top = T === 1 && b.lv >= 4 ? '#e0b860' : ['#d09a5a', '#bcb6ac', '#f0c040'][T], H = 13 + Math.min(10, b.lv), W = HOL.snow ? 2.6 : 0;
+  const cap = pts => { if (!W) return; quad(pts.map(([x, y]) => [x, y - W * z]), '#ffffff'); }; // snow along the top
+  { const [x, y] = L(.5, .5), [a, c] = L(1.1, .3); g.fillStyle = 'rgba(8,12,44,.2)'; g.beginPath(); g.moveTo(x - 8 * z, y); g.lineTo(a, c - 2 * z); g.lineTo(a + 6 * z, c + 8 * z); g.lineTo(x + 6 * z, y + 6 * z); g.fill(); }
   const quad = (pts, c) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fillStyle = c; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.2 * z; g.stroke(); };
   const seg = (u1, v1, u2, v2) => {
     const w = T ? .16 : .06, h0 = T ? 0 : 5, h1 = T ? H - 3 : 8;
@@ -621,15 +626,20 @@ export function drawFence(g, b, set, z) {
   const w = T ? .24 : .14, u0 = .5 - w, v0 = .5 - w, u1 = .5 + w, v1 = .5 + w;
   quad([L(u0, v1, 0), L(u1, v1, 0), L(u1, v1, H), L(u0, v1, H)], col);
   quad([L(u1, v0, 0), L(u1, v1, 0), L(u1, v1, H), L(u1, v0, H)], shade(col, -.3));
-  quad([L(u0, v0, H), L(u1, v0, H), L(u1, v1, H), L(u0, v1, H)], top);
+  { const pt = [L(u0, v0, H), L(u1, v0, H), L(u1, v1, H), L(u0, v1, H)]; quad(pt, top); cap(pt); }
   if (T === 2) { const [x, y] = L(.5, .5, H + 3); circ(g, x, y, (GEM[b.lv] ? 3.4 : 2.6) * z, GEM[b.lv] || '#f0c040', INK, z); }
 }
 
+let burnt = null;
+function scorch() {
+  if (burnt) return burnt; burnt = mk(192, 96); const g = burnt.getContext('2d'); g.scale(1, .5); let r = 5; const R = () => (r = r * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < 46; i++) { const a = R() * 7, d = Math.sqrt(R()) * 60, x = 96 + Math.cos(a) * d, y = 96 + Math.sin(a) * d, w = 14 + R() * 24, k = g.createRadialGradient(x, y, 0, x, y, w); k.addColorStop(0, 'rgba(34,22,24,.34)'); k.addColorStop(1, 'rgba(34,22,24,0)'); g.fillStyle = k; g.fillRect(x - w, y - w, w * 2, w * 2); }
+  return burnt;
+}
 export function rubble(g, b, sx, sy, z) {
   const s = b.s, L = (u, v, h = 0) => [sx + (u - v) * HWI * z, sy + ((u + v) * HHI - h) * z];
-  g.fillStyle = 'rgba(40,30,20,.45)'; g.beginPath();
-  for (const [u, v] of [[.1, .1], [s - .1, .1], [s - .1, s - .1], [.1, s - .1]]) g.lineTo(...L(u, v));
-  g.closePath(); g.fill();
+  // a soft scorch mark, darkest in the middle
+  { const [cx, cy] = L(s / 2, s / 2), c = scorch(), w = s * HWI * 2.3 * z, a = g.globalAlpha; g.globalAlpha = a * (b.t === 'fence' ? .5 : .95); g.drawImage(c, cx - w / 2, cy - w / 4, w, w / 2); g.globalAlpha = a; }
   if (b.kind === 'wall' || b.t === 'fence') return;
   let r = b.x * 13 + b.y * 7;
   const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
@@ -656,7 +666,7 @@ export function scaffold(g, b, sx, sy, z, t) {
 const USC = 2, uCache = new Map();
 const BIG = { bruiser: 1.35, gearbot: .95, tank: 1.45, kite: 1.1 };
 function unitBig(u) { return u.hero ? 1.4 : u.side === 'duck' ? (DUCKS[u.type].big ? 1.35 : 1) : (BIG[u.type] || 1); }
-function unitSprite(u, heroId, frame, big) {
+export function unitSprite(u, heroId, frame, big) {
   const key = (u.hero ? 'h' + heroId + (HOL.suit || '') : u.side[0] + u.type + (u.side === 'duck' ? (u.xb || '') + (u.toy ? 't' : u.snow ? 's' : '') + (HOL.on ? '!' + HOL.tag : '') : '')) + (u.pal ? 'p' : '') + frame;
   let c = uCache.get(key);
   if (c) return c;
@@ -667,6 +677,7 @@ function unitSprite(u, heroId, frame, big) {
   if (u.side === 'duck') duck(g, u, k, false, t, step);
   else if (u.hero) hero(g, HEROES[heroId], k, false, step, t);
   else crew(g, u, k, false, t, step);
+  lightSprite(c, { res: USC * .8, tex: 0, warm: .22, cool: .26 });
   uCache.set(key, c);
   return c;
 }
@@ -677,7 +688,7 @@ export function drawUnit(g, u, x, y, z, heroId, t) {
   const f = u._f || 1, step = u.walk || 0, bob = Math.abs(Math.sin(step)) * 1.5 * z;
   if (u.dead) g.globalAlpha = Math.max(0, u.hit / .4);
   const big = unitBig(u), k = z * big;
-  ell(g, x, y, 7 * k, 3 * k, 'rgba(0,0,0,.28)', null);
+  ell(g, x, y, 7 * k, 3 * k, 'rgba(8,12,44,.3)', null); g.beginPath(); g.ellipse(x + 9 * k, y + 2.2 * k, 12 * k, 3 * k, .2, 0, 7); g.fillStyle = 'rgba(8,12,44,.22)'; g.fill();
   const lift = u.fly ? 22 * z + Math.sin(t * 5 + u.ox * 9) * 3 * z : 0;
   const fl = u.hit > 0 && !u.dead;
   // walkers animate by stride, flyers and bots by the clock

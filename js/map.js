@@ -8,7 +8,9 @@ import { campFor, liveTile, foePower, atkPower, marchable, marchOn, autoOK, auto
 export { campFor, liveTile };
 import { V, toScreen, edgeTint } from './view.js';
 import { openSheet, closeSheet, costHtml, toast, $, time, patchKids } from './ui.js';
-import { icon, iconCanvas, unitCard, heroCard } from './art.js';
+import { icon, iconCanvas, unitCard, heroCard, HOL } from './art.js';
+import { drawHex, drawFog, drawDeep, drawMark } from './mapart.js';
+import { puff, air, glow } from './light.js';
 import { sfx } from './audio.js';
 import { playRift, riftPlaying } from './rift.js';
 import { RELICS } from './relics.js';
@@ -19,6 +21,7 @@ import { outpostsMenu, threats, defendPlan } from './outposts.js';
 const HS = 44, SQ3 = Math.sqrt(3);
 const center = (q, r) => [HS * 1.5 * q, HS * SQ3 * (r + q / 2)];
 let go = null, sel = null, sendFrom = null; // sendFrom: picking where this hex's crew should march (your land, or a hex to take)
+let sorted = [], sortW = null; // hexes from the back to the front
 export const sprawl = { enter, exit, draw, tap, pick: v => v === 'stop' && stopSend() };
 // Your land is blue everywhere on the map. Gold dashes mean you can raid it now.
 const MINE = '#2f7ff0', MINE_HI = '#8fd0ff';
@@ -100,6 +103,7 @@ function borders(g, W, SEEN, n, s) {
       });
     }
     const w = Math.max(2.5, s * .13);
+    if (who === 9) { g.lineWidth = w * 3.4; g.strokeStyle = 'rgba(120,200,255,.2)'; g.stroke(); }
     g.lineWidth = w + 3; g.strokeStyle = 'rgba(8,12,24,.75)'; g.stroke(); g.lineWidth = w; g.strokeStyle = who === 9 ? MINE_HI : RIVALS[who].col; g.stroke();
   }
   g.lineCap = 'butt';
@@ -135,39 +139,40 @@ function drawMarch(g, m, now, s, z) {
 function draw() {
   if (S.hole && !(S.rift && S.rift.open)) riftCheck();
   const g = V.g, z = V.cam.z, W = getWorld(), owned = S.world.owned;
-  g.fillStyle = '#16202a'; g.fillRect(0, 0, V.W, V.H); edgeTint('#16202a');
+  edgeTint(inVoid() ? '#2a1848' : '#33507e');
   const s = HS * z;
   g.font = `bold ${Math.max(9, 13 * z)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
   const SEEN = seenSet(W, owned), now = Date.now(), n = npc();
   if ((tipAt += 1) % 30 === 0) tipBar();
-  for (const t of W.values()) {
-    const [wx, wy] = center(t.q, t.r), [x, y] = toScreen(wx, wy);
-    if (x < -s * 2 || y < -s * 2 || x > V.W + s * 2 || y > V.H + s * 2) continue;
-    const k = key(t.q, t.r), mine = !!owned[k], seen = SEEN.has(k), raid = !mine && canRaid(W, owned, t.q, t.r);
-    hexPath(g, x, y, s * .96);
-    if (!seen) { g.fillStyle = '#243040'; g.fill(); g.strokeStyle = '#1a2430'; g.lineWidth = 1; g.stroke(); continue; }
-    const rv = n.rival[k], land = TERRAIN[t.land] || TERRAIN.meadow;
-    g.fillStyle = t.land === 'lake' ? land.col : mine ? MINE : rv !== undefined ? RIVALS[rv].dark : land.col;
-    g.fill();
-    if (t.land === 'lake') { g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1.5; for (let i = 0; i < 2; i++) { g.beginPath(); g.ellipse(x, y + (i - .5) * s * .3, s * (.25 + .1 * Math.sin(V.t * 2 + i)), s * .06, 0, 0, 7); g.stroke(); } hexPath(g, x, y, s * .96); g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 1.5; g.stroke(); continue; }
-    if (s > 16) terrainMarks(g, t, x, y, s);
+  const dark = inVoid(), snow = HOL.snow; drawDeep(g, V.W, V.H, dark);
+  if (sortW !== W || sorted.length !== W.size) { sortW = W; sorted = [...W.values()].sort((a, b) => (a.r + a.q / 2) - (b.r + b.q / 2) || a.q - b.q); }
+  for (const t of sorted) { const [x, y] = toScreen(...center(t.q, t.r)); if (x < -s * 2 || y < -s * 2 || x > V.W + s * 2 || y > V.H + s * 2 || SEEN.has(key(t.q, t.r))) continue; drawFog(g, x, y, s, (t.q * 7 + t.r * 13 & 1023) % 4, V.t, dark); }
+  // the ground first, from the back to the front, then the light on it, then what stands there
+  for (const t of sorted) {
+    const [x, y] = toScreen(...center(t.q, t.r)), k = key(t.q, t.r); if (x < -s * 2 || y < -s * 2 || x > V.W + s * 2 || y > V.H + s * 2 || !SEEN.has(k)) continue;
+    const mine = !!owned[k], rv = n.rival[k], raid = !mine && canRaid(W, owned, t.q, t.r);
     // land that isn't yours sits in shadow, so your blue stands out
-    hexPath(g, x, y, s * .96);
-    if (mine) { g.fillStyle = 'rgba(150,215,255,.16)'; g.fill(); } else { g.fillStyle = raid ? 'rgba(10,14,22,.12)' : 'rgba(10,14,22,.42)'; g.fill(); }
-    g.lineWidth = 1.5; g.strokeStyle = mine ? 'rgba(190,230,255,.35)' : 'rgba(0,0,0,.45)'; g.stroke();
-    if (raid) { hexPath(g, x, y, s * .82); g.setLineDash([s * .22, s * .14]); g.lineDashOffset = -V.t * 12; g.lineWidth = Math.max(2, s * .08); g.strokeStyle = `rgba(255,208,74,${.75 + .25 * Math.sin(V.t * 4)})`; g.stroke(); g.setLineDash([]); }
+    drawHex(g, x, y, s, TERRAIN[t.land] ? t.land : 'meadow', t.land === 'lake' ? '' : mine ? MINE : rv !== undefined ? RIVALS[rv].dark : '', (t.q * 5 + t.r * 11 & 1023) % 3, snow, mine || t.land === 'lake' ? 0 : raid ? .04 : .3);
+  }
+  borders(g, W, SEEN, n, s);
+  for (const t of sorted) {
+    const [x, y] = toScreen(...center(t.q, t.r));
+    if (x < -s * 2 || y < -s * 2 || x > V.W + s * 2 || y > V.H + s * 2) continue;
+    const k = key(t.q, t.r); if (!SEEN.has(k)) continue;
+    const mine = !!owned[k], raid = !mine && canRaid(W, owned, t.q, t.r), rv = n.rival[k];
+    if (t.land === 'lake') { g.lineWidth = 1.6 * z; for (let i = 0; i < 3; i++) { const q = (V.t * .25 + i / 3 + t.q * .17) % 1; g.strokeStyle = `rgba(225,250,255,${.55 * Math.sin(q * Math.PI)})`; g.beginPath(); g.ellipse(x, y, s * (.12 + q * .5), s * (.06 + q * .26), 0, 0, 7); g.stroke(); } for (let i = 0; i < 3; i++) glow(g, x + Math.sin(i * 2.4 + t.r) * s * .45, y + Math.cos(i * 3.1 + t.q) * s * .3, s * .14, '#ffffff', Math.max(0, Math.sin(V.t * 1.6 + i * 2 + t.q)) * .8); continue; }
+    if (raid) { hexPath(g, x, y, s * .82); g.setLineDash([s * .22, s * .14]); g.lineDashOffset = -V.t * 12; g.lineWidth = Math.max(4, s * .15); g.strokeStyle = `rgba(255,170,40,${.22 + .1 * Math.sin(V.t * 4)})`; g.stroke(); g.lineWidth = Math.max(2, s * .075); g.strokeStyle = `rgba(255,216,96,${.8 + .2 * Math.sin(V.t * 4)})`; g.stroke(); g.setLineDash([]); }
     if (sendFrom && mine && k !== sendFrom) { hexPath(g, x, y, s * .84); g.lineWidth = Math.max(3, s * .1); g.strokeStyle = `rgba(255,255,255,${.6 + .4 * Math.sin(V.t * 5)})`; g.stroke(); }
-    if (sel === k) { hexPath(g, x, y, s * .9); g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke(); }
+    if (sel === k) { hexPath(g, x, y, s * .9); g.lineWidth = 9; g.strokeStyle = 'rgba(255,255,255,.3)'; g.stroke(); g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke(); }
     const pb = s > 14 && (mine ? S.pb[k] : rv === 2 && possumAt(k));
     if (pb) possumHouse(g, pb, x, y, s);
     else if (rv !== undefined && !mine) rivalIcon(g, rv, x, y, s);
     else if (t.type === 'home' && inVoid()) blackHole(g, x, y, s * .8);
-    else markIcon(g, t, x, y, s, mine);
+    else drawMark(g, t, x, y, s, mine, t.res && RES[t.res] ? RES[t.res].color : '#ffd04a', snow, V.t);
     const fl = !mine && n.flat[k] > now;
     if (fl) rubble(g, x, y, s);
-    if (s > 22 && t.type !== 'home') { const L = liveTile(t).L; g.fillStyle = '#1a1410'; g.fillText(L, x + 1, y + s * .55 + 1); g.fillStyle = fl ? '#9aff8a' : rv !== undefined ? '#ffb070' : '#fff'; g.fillText(L, x, y + s * .55); }
+    if (s > 22 && t.type !== 'home') { const L = liveTile(t).L; g.lineWidth = 3.4 * Math.max(.8, z); g.lineJoin = 'round'; g.strokeStyle = 'rgba(16,14,36,.85)'; g.strokeText(L, x, y + s * .55); g.fillStyle = fl ? '#9aff8a' : rv !== undefined ? '#ffb070' : '#fff'; g.fillText(L, x, y + s * .55); }
   }
-  borders(g, W, SEEN, n, s);
   // the black hole, once the whole first Sprawl is yours
   if (S.hole && !inVoid()) { const [x, y] = toScreen(...center(...unkey(holeHex()))); blackHole(g, x, y, s * 1.15); }
   // surrounded land hits harder: only shown while you pick a hex to attack
@@ -190,19 +195,12 @@ function draw() {
   for (const p of n.parties) drawGroup(g, p, now, s, z, SEEN);
   for (const c of n.carts) drawGroup(g, c, now, s, z, SEEN, true);
   for (const m of S.marches) drawMarch(g, m, now, s, z);
-  // clouds drifting over everything
-  g.fillStyle = 'rgba(255,255,255,.06)';
-  for (let i = 0; i < 5; i++) { const cx = ((V.t * (6 + i * 2) + i * 400) % (V.W + 400)) - 200, cy = (i * 197 % Math.max(1, V.H)); for (let j = 0; j < 4; j++) { g.beginPath(); g.arc(cx + j * 40, cy + (j % 2) * 14, 46 + j * 6, 0, 7); g.fill(); } }
+  // clouds drifting high over everything, with their shadows below, then evening light in the corners
+  for (let i = 0; i < 4; i++) { const cx = ((V.t * (6 + i * 2) + i * 311) % (V.W + 400)) - 200, cy = (i * 197 + 60) % Math.max(1, V.H); for (let j = 0; j < 3; j++) puff(g, cx + j * 44 + 26, cy + (j % 2) * 14 + 70, 62 + j * 8, '#101a40', .16); for (let j = 0; j < 4; j++) puff(g, cx + j * 40, cy + (j % 2) * 14, 54 + j * 6, dark ? '#a080d8' : '#e4eefb', .2); }
+  air(g, V.W, V.H, V.t, { snow, sun: dark ? .2 : .8, corner: .5 });
   g.textAlign = 'start'; g.textBaseline = 'alphabetic';
 }
 
-function terrainMarks(g, t, x, y, s) {
-  const k = s / 22, R = (c, a, b, w, h) => { g.fillStyle = c; g.fillRect(x + a * k, y + b * k, w * k, h * k); };
-  if (t.land === 'forest') { for (const [a, b] of [[-15, 2], [11, -2], [-11, -12]]) { R('rgba(0,0,0,.35)', a - 3, b - 4, 7, 8); R('#1f5a24', a - 2, b - 3, 5, 6); R('#5a3a1a', a - .5, b + 3, 1.5, 2); } }
-  else if (t.land === 'rocky') { for (const [a, b] of [[-15, 3], [12, -1]]) { R('rgba(0,0,0,.4)', a - 3, b - 2, 7, 5); R('#a8a49a', a - 2, b - 2, 5, 3.5); } }
-  else if (t.land === 'orchard') { for (const [a, b] of [[-15, 3], [12, 0], [-10, -12]]) { R('#2a5a1a', a - 2, b - 3, 5, 5); R('#e8402a', a, b - 1, 1.6, 1.6); } }
-  else if (t.land === 'hill') { g.fillStyle = 'rgba(255,240,200,.18)'; g.beginPath(); g.ellipse(x, y + 4 * k, 15 * k, 8 * k, 0, Math.PI, 0); g.fill(); }
-}
 // The black hole: a dark middle in a purple swirl that turns.
 function blackHole(g, x, y, s) {
   const R = s, gr = g.createRadialGradient(x, y, R * .1, x, y, R);
@@ -265,16 +263,6 @@ function drawGroup(g, p, now, s, z, SEEN, cart) {
   if (s > 18) { g.font = `bold ${Math.max(10, 11 * z)}px system-ui, sans-serif`; const lab = time((p.eta - now) / 1000); g.fillStyle = '#1a1410'; g.fillText(lab, x + 1, y + 14 * z + 1); g.fillStyle = onMe ? '#ffb070' : '#fff'; g.fillText(lab, x, y + 14 * z); g.font = `bold ${Math.max(9, 13 * z)}px system-ui, sans-serif`; }
 }
 
-function markIcon(g, t, x, y, s, mine) {
-  const k = s / 22;
-  const R = (c, a, b, w, h) => { g.fillStyle = c; g.fillRect(x + a * k, y + b * k, w * k, h * k); };
-  if (t.type === 'home') { R('#1a1410', -9, -6, 18, 13); R('#e84a30', -8, -5, 16, 11); R('#1a1410', -10, -11, 20, 6); R('#ffd04a', -9, -10, 18, 4); R('#3a1a10', -2, 0, 4, 6); return; }
-  if (t.type === 'lair') { R('#1a1410', -9, -10, 18, 12); R('#e3b23a', -8, -9, 16, 10); R('#e3b23a', -8, -13, 3, 4); R('#e3b23a', -2, -14, 4, 5); R('#e3b23a', 5, -13, 3, 4); R('#e8402a', -1, -6, 2, 2); return; }
-  if (t.type === 'stronghold') { R('#1a1410', -7, -12, 14, 15); R('#c4ccd6', -6, -11, 12, 13); R('#1a1410', -7, -14, 3, 3); R('#1a1410', -1, -14, 3, 3); R('#1a1410', 5, -14, 3, 3); R('#3a3a4a', -2, -4, 4, 6); return; }
-  if (t.type === 'outpost') { R('#1a1410', -7, -9, 14, 14); R('#fff8e0', -6, -8, 12, 12); R(RES[t.res].color, -4, -6, 8, 8); return; }
-  if (!mine) { R('#1a1410', -7, -6, 12, 8); R('#f4d35e', -6, -5, 10, 6); R('#1a1410', 1, -11, 6, 7); R('#f4d35e', 2, -10, 4, 5); R('#ff8a1a', 6, -9, 3, 2); }
-  else { R('#0e1a30', -2, -13, 4, 16); R('#fff', -1, -12, 2, 14); R('#0e1a30', 1, -13, 12, 9); R('#fff', 2, -12, 10, 7); R('#e8402a', 2, -10, 10, 3); }
-}
 
 function tap(wx, wy) {
   // marching groups first (unless you are picking where to send troops)

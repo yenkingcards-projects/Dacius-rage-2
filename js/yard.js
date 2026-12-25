@@ -9,7 +9,8 @@ import { friendsMenu, friendsPick } from './friends.js';
 import { ducksMenu, ducksPick, dailyDue, missionsMenu, missionsDue, setPlaceFn } from './ducks.js';
 import { rankMenu, rankDue, jobsDue } from './rank.js';
 import { champsMenu, champsPick, champReady } from './champs.js';
-import { makeVillage, stepVillage, villagers, drawVillager, drawNight, tapVillager } from './village.js';
+import { makeVillage, stepVillage, villagers, drawVillager, drawNight, night, tapVillager } from './village.js';
+import { air } from './light.js';
 import { V, T, HW, HH, rr, tileFill, drawGround, drawScene, fitYard, tileScreen, toWorld, bar, label, pickAt, pickAll } from './view.js';
 import { openSheet, closeSheet, toast, floatText, flyTo, costHtml, fmt, time, $, banner, HUBS, onHub, patchKids } from './ui.js';
 import { icon, iconCanvas, buildingCard, unitCard, buildingSprite, drawUnit, HOL } from './art.js';
@@ -455,6 +456,7 @@ function draw() {
   drawScene(list, villagers(), w => { const [x, y] = tileScreen(w.x, w.y); if (w.job) drawVillager(g, w, x, y, z); else drawUnit(g, w, x, y, z, null, V.t); });
   if (stall()) { const [cx, cy] = tileScreen(...CART), [px, py] = tileScreen(...PORTAL); drawPortal(g, px, py, z, V.t); drawCart(g, cx, cy, z, V.t); }
   if (ducksHere()) { for (const u of FLOCK) { u.walk = V.t * 5 + u.ox * 20; const [x, y] = tileScreen(u.x + Math.sin(V.t * .8 + u.ox * 9) * .4, u.y); drawUnit(g, u, x, y, z, null, V.t); } }
+  air(g, V.W, V.H, V.t, { snow: HOL.snow, sun: 1 - night(), night: night() });
   drawNight(g, list, z);
   for (const b of list) overlay(b, b.sx, b.sy, z);
 }

@@ -4,6 +4,7 @@
 // The Sprawl map uses the same camera but flat (V.iso = false).
 import { GRID, B } from './data.js';
 import { buildingSprite, drawLive, drawFence, rubble, scaffold, HWI, HHI, HOL } from './art.js';
+import { once, rgb, mix, rgba, rnd, grain, treePic, farLand, castOf, puff, cloudShade } from './light.js';
 
 export const T = 32;               // world px per tile (game logic units)
 export const HW = HWI, HH = HHI;   // half tile width / height on screen at zoom 1
@@ -141,39 +142,67 @@ export function stepShake(dt) {
   else { V.shake = 0; V.sx = V.sy = 0; }
 }
 
-// ---- Ground: a lawn diamond in a ring of forest. Drawn once into a canvas. ----
-const M = 9, GS = .75; // margin tiles, ground canvas scale
-let ground = null, groundKey = '';
+// ---- Ground: a lawn on a hilltop, in a ring of forest, with a rocky drop at the front. Drawn once into a canvas. ----
+const M = 9, GS = .75, DROP = 150; // margin tiles, ground canvas scale, height of the cliff
+let ground = null, groundKey = ''; const grounds = new Map(); // the last few, so going back and forth is instant
 function hsh(i, j) { let h = (i * 374761393 + j * 668265263) >>> 0; h = (h ^ (h >>> 13)) * 1274126177 >>> 0; return (h ^ (h >>> 16)) >>> 0; }
-function makeGround(theme) {
+function makeGround(theme, haze) {
   const n = GRID + M * 2, c = document.createElement('canvas');
-  c.width = Math.ceil(n * HW * 2 * GS); c.height = Math.ceil(n * HH * 2 * GS + 40 * GS);
+  c.width = Math.ceil(n * HW * 2 * GS); c.height = Math.ceil((n * HH * 2 + 40 + DROP) * GS);
   const g = c.getContext('2d');
   g.scale(GS, GS);
-  const ox = n * HW, oy = 40; // tile (-M, -M) top corner at (ox, oy)
+  const ox = n * HW, oy = 40, W = n * HW * 2, H = n * HH * 2; // tile (-M, -M) top corner at (ox, oy)
   const P = (i, j) => [ox + (i - j) * HW, oy + (i + j) * HH];
   const dia = (i, j, w, h, col) => { const [a, b] = P(i, j), [c2, d] = P(i + w, j), [e, f] = P(i + w, j + h), [k, l] = P(i, j + h); g.fillStyle = col; g.beginPath(); g.moveTo(a, b); g.lineTo(c2, d); g.lineTo(e, f); g.lineTo(k, l); g.closePath(); g.fill(); };
   // Duckmas covers every lawn in snow and its lair is ice at night. Other events bring their own lair floor, and a few recolour the Yard.
   const evg = theme === 'lair' && !HOL.snow ? HOL.lg : theme === 'home' && HOL.on ? HOL.yg : null;
-  const lair = theme === 'lair' && HOL.snow, snow = HOL.snow;
-  const out = evg ? evg[0] : lair ? ['#4a6488', '#465f82'] : snow ? ['#c2d2e0', '#b9cadb'] : theme === 'duck' ? ['#4f7a35', '#527e37'] : ['#477a32', '#4a7e34'];
-  const inn = evg ? evg[1] : lair ? ['#8fb0d0', '#86a7c9'] : snow ? ['#dfe9f2', '#d5e2ee'] : theme === 'duck' ? ['#8fb85a', '#88b255'] : ['#7cbd4f', '#76b74b'];
+  const lair = theme === 'lair' && HOL.snow, snow = HOL.snow, R = rnd(4711);
+  const out = evg ? evg[0] : lair ? ['#4a6488', '#465f82'] : snow ? ['#bccfe4', '#b7cbe1'] : theme === 'duck' ? ['#4f7a35', '#527e37'] : ['#477a32', '#4a7e34'];
+  const inn = evg ? evg[1] : lair ? ['#8fb0d0', '#86a7c9'] : snow ? ['#e6eef8', '#dde8f4'] : theme === 'duck' ? ['#8fb85a', '#88b255'] : ['#7cbd4f', '#76b74b'];
+  // the drop at the front: layered rock, darker on the right where the sun does not reach, melting into the mist
+  const [lx, ly] = P(0, n), [bx, by] = P(n, n), [rx, ry] = P(n, 0), rock = lair ? '#4a5f88' : snow ? '#7d7f96' : mix('#8a6a48', out[0], .2);
+  for (const [x0, y0, x1, y1, side] of [[lx, ly, bx, by, 0], [bx, by, rx, ry, 1]]) {
+    const wall = (dy0, dy1, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(x0, y0 + dy0); const m = 60; for (let i = 0; i <= m; i++) g.lineTo(x0 + (x1 - x0) * i / m, y0 + (y1 - y0) * i / m + dy0 + (dy0 ? (hsh(i, side * 9 + dy0) % 9) - 4 : 0)); for (let i = m; i >= 0; i--) g.lineTo(x0 + (x1 - x0) * i / m, y0 + (y1 - y0) * i / m + dy1); g.closePath(); g.fill(); };
+    wall(-1, DROP, mix(rock, '#1a1430', side ? .42 : .08));
+    for (let k = 0; k < 5; k++) wall(14 + k * 26, DROP, rgba(mix(rock, k % 2 ? '#1a1430' : '#ffe6c0', side ? .45 : .22), .35));
+    for (let i = 0; i < 90; i++) { const p = R(), x = x0 + (x1 - x0) * p, y = y0 + (y1 - y0) * p, d = 10 + R() * 90, l = 14 + R() * 40; g.fillStyle = `rgba(20,14,40,${.1 + R() * .16})`; g.beginPath(); g.moveTo(x, y + d); g.lineTo(x + 3 + R() * 6, y + d + 2); g.lineTo(x + 2, y + d + l); g.fill(); g.fillStyle = `rgba(255,240,215,${side ? .06 : .2})`; g.fillRect(x - 4, y + d, 3, l * .5); }
+    // roots of grass or a thick lip of snow hanging over
+    for (const [hang, col] of snow ? [[17, '#9fb8dc'], [12, lair ? '#a8c4e0' : '#ffffff']] : [[15, mix(out[0], '#0c1a10', .45)], [10, out[1]]]) { g.fillStyle = col; g.beginPath(); g.moveTo(x0, y0 - 2); for (let i = 0; i <= 90; i++) { const p = i / 90; g.lineTo(x0 + (x1 - x0) * p, y0 + (y1 - y0) * p + hang * (.35 + (hsh(i, side + 40) % 100) / 110)); } g.lineTo(x1, y1 - 2); g.closePath(); g.fill(); }
+  }
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-out'; // the foot of the cliff dissolves
+  for (let x = 0; x < c.width; x += 4) { const wx = x / GS, top = by - Math.abs(wx - bx) * HH / HW, k = g.createLinearGradient(0, (top + DROP * .35) * GS, 0, (top + DROP) * GS); k.addColorStop(0, 'rgba(0,0,0,0)'); k.addColorStop(1, '#000'); g.fillStyle = k; g.fillRect(x, (top + DROP * .35) * GS, 4, DROP * GS); }
+  g.restore();
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const ti = i - M, tj = j - M, inside = ti >= 0 && tj >= 0 && ti < GRID && tj < GRID;
     const ch = ((ti >> 1) + (tj >> 1)) & 1;
-    dia(i, j, 1, 1, inside ? inn[ch] : out[(i + j) & 1]);
+    dia(i, j, 1.02, 1.02, inside ? inn[ch] : out[(i + j) & 1]);
   }
-  // soft speckles and flowers
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const h = hsh(i, j), ti = i - M, tj = j - M, inside = ti >= 0 && tj >= 0 && ti < GRID && tj < GRID;
-    const [x, y] = P(i + .5, j + .5);
-    if (h % 5 === 0) { g.fillStyle = snow ? `rgba(255,255,255,${lair ? .16 : .5})` : inside ? 'rgba(255,255,220,.13)' : 'rgba(150,200,90,.18)'; g.beginPath(); g.ellipse(x + (h % 17) - 8, y + (h % 7) - 3, 6, 2.5, 0, 0, 7); g.fill(); }
-    if (!inside && !snow && h % 19 === 0) { g.fillStyle = ['#f4e36a', '#ffffff', '#ff9ab8'][h % 3]; g.beginPath(); g.arc(x + (h % 13) - 6, y, 2.2, 0, 7); g.fill(); }
+  // everything painted from here on stays on the hilltop
+  g.save(); g.beginPath(); g.moveTo(...P(0, 0)); g.lineTo(rx, ry); g.lineTo(bx, by); g.lineTo(lx, ly); g.closePath(); g.clip();
+  // broad soft patches: thicker grass or deeper drifts
+  for (let i = 0; i < 150; i++) {
+    const [x, y] = P(R() * n, R() * n), r = 30 + R() * 90, up = R() < .5, k = g.createRadialGradient(0, 0, 0, 0, 0, r), col = snow ? (up ? '255,255,255' : '128,160,210') : up ? '225,245,120' : '20,70,30';
+    k.addColorStop(0, `rgba(${col},${snow ? .28 : .15})`); k.addColorStop(1, `rgba(${col},0)`); g.save(); g.translate(x, y); g.scale(1, .5); g.fillStyle = k; g.fillRect(-r, -r, r * 2, r * 2); g.restore();
   }
-  // the Yard's edge: a raised curb
-  const [a, b] = P(M, M), [c2, d] = P(M + GRID, M), [e, f] = P(M + GRID, M + GRID), [k, l] = P(M, M + GRID);
-  g.strokeStyle = 'rgba(255,255,230,.35)'; g.lineWidth = 3; g.beginPath(); g.moveTo(a, b); g.lineTo(c2, d); g.lineTo(e, f); g.lineTo(k, l); g.closePath(); g.stroke();
-  g.strokeStyle = 'rgba(30,60,20,.35)'; g.lineWidth = 2; g.beginPath(); g.moveTo(c2, d + 3); g.lineTo(e, f + 3); g.lineTo(k, l + 3); g.stroke();
+  // blades, flowers and pebbles, or wind ripples and little humps of snow
+  for (let i = 0; i < 2600; i++) {
+    const u = R() * n, v = R() * n, [x, y] = P(u, v), inside = u > M && v > M && u < M + GRID && v < M + GRID, q = R();
+    if (snow) {
+      if (q < .5) { g.strokeStyle = `rgba(110,146,200,${inside ? .2 : .28})`; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 8, y - 3, x + 14 + R() * 10, y + 1); g.stroke(); }
+      else if (q < .62) { g.fillStyle = 'rgba(100,136,196,.3)'; g.beginPath(); g.ellipse(x + 1.5, y + 1.5, 7, 3, 0, 0, 7); g.fill(); g.fillStyle = lair ? '#c0d8ee' : '#fff'; g.beginPath(); g.ellipse(x, y, 6, 2.8, 0, 0, 7); g.fill(); }
+      else if (!inside && q < .66) { g.strokeStyle = '#8a7a5a'; g.lineWidth = 1.3; for (let b = 0; b < 4; b++) { g.beginPath(); g.moveTo(x + b * 2, y); g.lineTo(x + b * 3 - 3, y - 6 - R() * 4); g.stroke(); } }
+    } else {
+      const base = inside ? inn[0] : out[0];
+      if (q < .8) { g.strokeStyle = rgba(mix(base, q < .4 ? '#f4ffb0' : '#0c3a14', .38), .75); g.lineWidth = 1.3; for (let b = 0; b < 3; b++) { g.beginPath(); g.moveTo(x + b * 2.4, y); g.lineTo(x + b * 3.4 - 2.4, y - 3 - R() * 4); g.stroke(); } }
+      else if (q < .86) { g.fillStyle = 'rgba(10,30,10,.3)'; g.fillRect(x - 1, y + 1.4, 4, 1.4); g.fillStyle = ['#f4e36a', '#ffffff', '#ff9ab8', '#b8a0ff'][i % 4]; for (const [a, b] of [[-1.6, 0], [1.6, 0], [0, -1.4], [0, 1.4]]) { g.beginPath(); g.arc(x + a, y + b, 1.3, 0, 7); g.fill(); } g.fillStyle = '#ffb02a'; g.fillRect(x - .7, y - .7, 1.4, 1.4); }
+      else if (q < .88) { g.fillStyle = 'rgba(10,30,10,.3)'; g.beginPath(); g.ellipse(x + 2, y + 1.5, 4.5, 2.2, 0, 0, 7); g.fill(); g.fillStyle = '#a8a294'; g.beginPath(); g.ellipse(x, y, 4, 2.4, 0, 0, 7); g.fill(); g.fillStyle = '#d8d2c2'; g.beginPath(); g.ellipse(x - 1, y - .8, 2, 1, 0, 0, 7); g.fill(); }
+    }
+  }
+  // the Yard's edge: a worn curb, light on the near side and shaded on the far side
+  const E = [P(M, M), P(M + GRID, M), P(M + GRID, M + GRID), P(M, M + GRID)], ring = (d, col, w) => { g.strokeStyle = col; g.lineWidth = w; g.lineJoin = 'round'; g.beginPath(); E.forEach(([x, y], i) => i ? g.lineTo(x, y + d) : g.moveTo(x, y + d)); g.closePath(); g.stroke(); };
+  ring(4, snow ? 'rgba(80,110,170,.35)' : 'rgba(20,50,16,.35)', 7); ring(0, snow ? '#ffffff' : mix(inn[0], '#fff8d0', .4), 5); ring(-1.2, 'rgba(255,255,255,.35)', 1.5);
+  // the sun comes from the upper left, and the woods lay a ring of shade on the grass
+  let k = g.createLinearGradient(W * .22, H * .1, W * .78, H * .92); k.addColorStop(0, snow ? 'rgba(255,226,190,.42)' : 'rgba(255,240,150,.32)'); k.addColorStop(.45, 'rgba(255,240,190,0)'); k.addColorStop(1, snow ? 'rgba(60,70,170,.3)' : 'rgba(10,30,80,.32)'); g.fillStyle = k; g.fillRect(0, 0, W, H + 60);
   // forest ring
   const trees = [];
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -181,28 +210,22 @@ function makeGround(theme) {
     const dOut = Math.max(-ti - 1, -tj - 1, ti - GRID, tj - GRID); // tiles outside the yard
     const near = (ti >= GRID || tj >= GRID) ? 3 : 2;
     if (dOut < near || HOL.on && ti >= GRID && ti < GRID + 7 && tj > 11 && tj < GRID) continue; // room for the holiday cart
-    if (h % 100 < 34 + dOut * 6) trees.push([i + .5 + ((h >> 8) % 10 - 5) / 20, j + .5 + ((h >> 12) % 10 - 5) / 20, h]);
+    if (h % 100 < 40 + dOut * 7) trees.push([i + .5 + ((h >> 8) % 10 - 5) / 20, j + .5 + ((h >> 12) % 10 - 5) / 20, h]);
   }
   trees.sort((p, q) => (p[0] + p[1]) - (q[0] + q[1]));
+  const sh = once('treeshade', 64, 32, q => { const f = q.createRadialGradient(32, 32, 0, 32, 32, 32); f.addColorStop(0, 'rgba(8,16,50,.55)'); f.addColorStop(.6, 'rgba(8,16,50,.3)'); f.addColorStop(1, 'rgba(8,16,50,0)'); q.scale(1, .5); q.fillStyle = f; q.fillRect(0, 0, 64, 64); });
+  for (const [i, j, h] of trees) { const [x, y] = P(i, j), s = .8 + (h % 7) / 14; g.save(); g.translate(x, y); g.transform(1, .16, 0, 1, 0, 0); g.drawImage(sh, -22 * s, -13 * s, 92 * s, 28 * s); g.restore(); }
+  g.restore();
   for (const [i, j, h] of trees) {
-    const [x, y] = P(i, j), s = .8 + (h % 7) / 14, pine = snow ? h % 4 !== 0 : theme === 'duck' ? h % 3 === 0 : h % 4 === 0;
-    g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(x + 6, y + 2, 22 * s, 9 * s, 0, 0, 7); g.fill();
-    g.fillStyle = '#5a3a22'; g.fillRect(x - 3 * s, y - 16 * s, 6 * s, 16 * s);
-    if (pine) {
-      for (let k2 = 0; k2 < 3; k2++) {
-        const yy = y - 14 * s - k2 * 14 * s, w = (22 - k2 * 5) * s;
-        g.fillStyle = '#1f4a2a'; g.beginPath(); g.moveTo(x - w - 1, yy + 1); g.lineTo(x, yy - 24 * s); g.lineTo(x + w + 1, yy + 1); g.closePath(); g.fill();
-        g.fillStyle = k2 === 2 ? '#3f8a48' : '#33763c'; g.beginPath(); g.moveTo(x - w, yy); g.lineTo(x, yy - 22 * s); g.lineTo(x + w, yy); g.closePath(); g.fill();
-        if (snow) { g.fillStyle = lair ? '#c8dcf0' : '#f6faff'; g.beginPath(); g.moveTo(x - w * .55, yy - 9 * s); g.lineTo(x, yy - 23 * s); g.lineTo(x + w * .55, yy - 9 * s); g.lineTo(x + w * .2, yy - 11 * s); g.lineTo(x, yy - 7 * s); g.lineTo(x - w * .25, yy - 11 * s); g.closePath(); g.fill(); }
-      }
-    } else {
-      const blob = (bx, by, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(bx, by, r, 0, 7); g.fill(); };
-      blob(x, y - 30 * s, 22 * s, '#1f4a22'); blob(x - 10 * s, y - 24 * s, 15 * s, '#1f4a22'); blob(x + 11 * s, y - 25 * s, 15 * s, '#1f4a22');
-      blob(x, y - 31 * s, 20 * s, '#3d8a36'); blob(x - 10 * s, y - 25 * s, 13 * s, '#357d30'); blob(x + 11 * s, y - 26 * s, 13 * s, '#357d30');
-      blob(x - 6 * s, y - 38 * s, 9 * s, '#5aab4a'); blob(x + 4 * s, y - 34 * s, 5 * s, '#6cbd58');
-      if (snow) { g.fillStyle = lair ? '#c8dcf0' : '#f6faff'; g.beginPath(); g.ellipse(x, y - 42 * s, 15 * s, 8 * s, 0, 0, 7); g.fill(); blob(x - 13 * s, y - 33 * s, 6 * s, g.fillStyle); blob(x + 14 * s, y - 34 * s, 6 * s, g.fillStyle); }
-    }
+    const [x, y] = P(i, j), s = .8 + (h % 7) / 14, pine = snow ? h % 4 !== 0 : theme === 'duck' ? h % 3 === 0 : h % 4 === 0, f = h & 64 ? 1 : .92;
+    g.drawImage(treePic(pine ? 'pine' : 'leaf', (h >> 3) % 4, snow, lair), x - 32 * s, y - 74 * s * f, 64 * s, 80 * s * f);
   }
+  // distance: the back rows sit in the haze, and the light falls off to the right
+  g.globalCompositeOperation = 'source-atop';
+  k = g.createLinearGradient(0, 0, 0, H * .3); k.addColorStop(0, rgba(haze, .6)); k.addColorStop(1, rgba(haze, 0)); g.fillStyle = k; g.fillRect(0, 0, W, H * .3);
+  k = g.createLinearGradient(W * .55, 0, W, H * .4); k.addColorStop(0, 'rgba(24,24,90,0)'); k.addColorStop(1, 'rgba(24,24,90,.26)'); g.fillStyle = k; g.fillRect(0, 0, W, H + DROP + 40);
+  g.globalCompositeOperation = 'source-over';
+  grain(g, c.width, c.height, snow ? .16 : .3, 1.4, .6, 3, 'soft-light');
   c.ox = ox * GS; c.oy = oy * GS;
   return c;
 }
@@ -214,13 +237,21 @@ export function edgeTint(c) {
   const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', c);
 }
 export function drawGround(theme = 'home') {
-  const g = V.g;
-  const key = theme + (HOL.on ? '*' + HOL.ev : ''); if (!ground || groundKey !== key) { ground = makeGround(theme); groundKey = key; }
-  const evg = theme === 'lair' && !HOL.snow ? HOL.lg : theme === 'home' && HOL.on ? HOL.yg : null;
-  g.fillStyle = evg ? evg[2] : theme === 'lair' ? '#34496a' : HOL.snow ? '#9db2c6' : '#2c5020'; g.fillRect(0, 0, V.W, V.H); edgeTint(g.fillStyle);
-  const [x, y] = tileScreen(-M, -M), z = V.cam.z / GS;
+  const g = V.g, evg = theme === 'lair' && !HOL.snow ? HOL.lg : theme === 'home' && HOL.on ? HOL.yg : null;
+  const bg = evg ? evg[2] : theme === 'lair' ? '#34496a' : HOL.snow ? '#9db2c6' : '#2c5020', haze = evg ? bg : theme === 'lair' ? '#3d5a88' : HOL.snow ? '#8fb2dc' : '#7fae9a';
+  const key = theme + (HOL.on ? '*' + HOL.ev : ''); if (!ground || groundKey !== key) { ground = grounds.get(key); if (!ground) { ground = makeGround(theme, haze); if (grounds.size > 2) grounds.clear(); grounds.set(key, ground); } groundKey = key; }
+  g.fillStyle = haze; g.fillRect(0, 0, V.W, V.H); edgeTint(haze);
+  const cz = V.cam.z, [x, y] = tileScreen(-M, -M), z = cz / GS;
   g.imageSmoothingEnabled = true;
-  g.drawImage(ground, x - ground.ox * z, y - ground.oy * z, ground.width * z, ground.height * z);
+  // the far woods drift a little slower than the hill when you drag, so the drop looks deep
+  const far = farLand(haze, HOL.snow, key), fw = 4300 * cz, fh = 3300 * cz, fx = V.W / 2 - V.cam.x * cz * .82 + V.sx - fw / 2, fy = V.H / 2 - (V.cam.y - GRID * HH) * cz * .82 + V.sy - fh * .47;
+  g.drawImage(far, fx, fy, fw, fh);
+  const w = ground.width * z, h = ground.height * z, gx = x - ground.ox * z, gy = y - ground.oy * z;
+  g.drawImage(ground, gx, gy, w, h);
+  cloudShade(g, gx, gy, w, h, V.t, cz);
+  // mist rolling along the foot of the cliff
+  const n = (GRID + M * 2) * HW * cz, mist = mix(haze, '#ffffff', HOL.snow ? .55 : .3);
+  for (let i = 0; i < 16; i++) { const p = ((i / 16 * 2 - 1) + V.t * .004 * (i % 2 ? 1 : -1) + 5) % 2 - 1, px = x + p * n, py = y + (2 - Math.abs(p)) * n / 2 + (130 + Math.sin(V.t * .3 + i * 2) * 12) * cz, r = (190 + i % 4 * 46) * cz; if (px > -r && px < V.W + r && py - r < V.H) puff(g, px, py, r, mist, .62); }
 }
 
 // Fill a set of tiles (diamonds) with a colour. tiles: array of [i, j].
@@ -244,6 +275,7 @@ export function footprint(x, y, s, fill, stroke) {
 // list: { t, lv, x, y, s, hp, max, dead, aim, flash, cd, up, fresh, sel, ghost, ok, def, stun, off }
 // units: anything with { x, y } in tiles; drawUnit(u) draws one.
 // opts.extra(b, sx, sy, z) runs after everything, for labels and bars on top.
+const FLAT = new Set(['lawn', 'bush', 'stump']);
 const FENCE = new Uint8Array(32 * 32), POOL = [], ITEMS = [], byD = (p, q) => p.d - q.d;
 export function drawScene(list, units = [], drawUnit = null, opts = {}) {
   const g = V.g, z = V.cam.z;
@@ -256,6 +288,14 @@ export function drawScene(list, units = [], drawUnit = null, opts = {}) {
     if (b.dead) rubble(g, b, sx, sy, z);
     else if (b.sel || b.ghost) footprint(b.x, b.y, b.s, b.ghost ? (b.ok ? 'rgba(120,255,120,.35)' : 'rgba(255,80,80,.45)') : `rgba(255,250,200,${(.28 + .14 * Math.sin(V.t * 6)).toFixed(2)})`, b.ghost ? (b.ok ? '#9aff9a' : '#ff7a6a') : '#fff6c0');
   }
+  // every building throws its own shape on the ground, away from the sun
+  g.globalAlpha = .62;
+  for (const b of list) {
+    if (b.dead || b.ghost || b.t === 'fence' || FLAT.has(b.t) || b.sx < -500 || b.sy < -300 || b.sx > V.W + 400 || b.sy > V.H + 260) continue;
+    const sp = b.fresh ? buildingSprite('site', b.s) : buildingSprite(b.t, b.lv), c = castOf(sp, b.s), q = z / c.k;
+    g.drawImage(c, b.sx - c.dx * z, b.sy - c.dy * z, c.width * q, c.height * q);
+  }
+  g.globalAlpha = 1;
   // depth sort: reuse one pool of item records every frame
   let n = 0;
   const slot = () => { let it = POOL[n]; if (!it) it = POOL[n] = { d: 0, b: null, u: null }; n++; return it; };

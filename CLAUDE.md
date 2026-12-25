@@ -56,6 +56,7 @@ Plain HTML + Canvas 2D + ES modules. No build step, no npm in the game. Vercel d
 - Rally point: one hex per map (`S.rally`, in `MAP_KEYS`) with no room limit, so nothing spills from it. "Move all here" (`rallyAll`) marches every free crew member from the Yard and your land to it, leaving land with a war party coming. Turning it off brings the limit and the hourly spill back.
 - Quest dots mean news: the archery cart dot clears once its tab is seen (`S.arch.seen`), the idle-hero dot once the Hunts tab is seen (`S.idleSeen`). The Quests button opens on the tab with the dot.
 - Keep it light and fast on a phone browser.
+- Light and texture live in `js/light.js` (glows, puffs, cast shadows, sunlit sprites, air) and `js/mapart.js` (Sprawl hexes, clouds, markers). Paint heavy pictures once with `once()`, then stamp them. The sun is always upper left.
 - No hold-to-confirm: one tap does it. A fight starts only from its start button, never from picking a champion.
 - New save fields go in `fresh()` in `save.js`; loading fills in what old saves lack.
 - Siege roads stay near the middle (x - y within 9) so the board fits a phone.
