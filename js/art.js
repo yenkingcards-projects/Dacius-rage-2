@@ -24,8 +24,8 @@ export function shade(c, k) {
 }
 const tier = lv => lv >= 5 ? 2 : lv >= 3 ? 1 : 0;
 const TRIM = ['#8a5a32', '#9aa4b2', '#f0c040'];
-// Levels 7 to 10 each have their own gem colour, on corner lamps, fences and the Hall's roof.
-const GEM = { 7: '#5ad8ff', 8: '#8a5aff', 9: '#ff5ab0', 10: '#ffd04a' };
+// Levels 7 to 15 each have their own gem colour, on corner lamps, fences and the Hall's roof.
+const GEM = { 7: '#5ad8ff', 8: '#8a5aff', 9: '#ff5ab0', 10: '#ffd04a', 11: '#7df5b9', 12: '#818bff', 13: '#24ffe9', 14: '#ff8264', 15: '#ddf1ff' };
 
 // ---- an isometric painter around an anchor (the footprint's top corner) ----
 function painter(g, ax, ay) {
@@ -103,7 +103,7 @@ export function buildingSprite(t, lv = 1) {
   g.scale(RS, RS);
   const p = painter(g, ax, ay);
   // Every level adds something you can see: the ground pad, the corner posts and a banner change as it grows.
-  const dress = t !== 'site' && s > 1 && B[t].max > 6, gem = dress && GEM[Math.min(10, lv)];
+  const dress = t !== 'site' && s > 1 && B[t].max > 6, gem = dress && GEM[Math.min(15, lv)];
   if (dress) levelPad(p, lv, s, gem);
   if (dress) levelPost(p, lv, .14, .14, gem);
   (DRAW[t] || (B[t].pic ? q => trophy(q, B[t].pic) : DRAW.site))(p, lv, s);
@@ -131,10 +131,10 @@ export function buildingSprite(t, lv = 1) {
 
 // ---- level dressing, shared by every building ----
 // 1 bare ground · 2 gravel and wood posts · 3-4 stone pavers, stone pillars with lanterns from 4 ·
-// 5-6 cut stone with gold trim, a banner from 6 · 7-10 a gem-coloured plaza and gem lamps (sparkles from 8, gold glow at 10).
+// 5-6 cut stone, a banner from 6 · 7-10 gem lamps (sparkles from 8, gold glow at 10) · 11-15 dark Void plaza, new gems.
 function levelPad(p, lv, s, gem) {
   if (lv < 2) return;
-  const [rim, mid] = gem ? [shade(gem, -.35), '#8d8676'] : lv >= 5 ? ['#d8a830', '#c8c0b0'] : lv >= 3 ? ['#7a746a', '#a39c90'] : ['#9a8660', '#b8a47e'];
+  const [rim, mid] = gem ? [shade(gem, -.35), lv > 10 ? '#38475c' : '#8d8676'] : lv >= 5 ? ['#d8a830', '#c8c0b0'] : lv >= 3 ? ['#7a746a', '#a39c90'] : ['#9a8660', '#b8a47e'];
   p.flat(.04, .04, s - .08, s - .08, 0, rim, null); p.flat(.12, .12, s - .24, s - .24, 0, mid, null);
   if (lv >= 3) { const g = p.g; g.strokeStyle = 'rgba(32,20,12,.18)'; g.lineWidth = 1; g.beginPath(); for (let i = .62; i < s - .3; i += .5) { g.moveTo(...p.P(i, .12)); g.lineTo(...p.P(i, s - .12)); g.moveTo(...p.P(.12, i)); g.lineTo(...p.P(s - .12, i)); } g.stroke(); }
 }
@@ -153,7 +153,7 @@ function levelBanner(p, lv, u, v, gem) {
 // Sparkles and a glow for the top levels, drawn every frame (a few arcs, so it stays cheap).
 function levelShine(g, b, s, L, z, t) {
   const seed = b.x * 7.3 + b.y * 3.1;
-  if (b.lv >= 10) { const [x, y] = L(s / 2, s / 2, 0); g.globalAlpha = .45 + .25 * Math.sin(t * 2 + seed); ell(g, x, y, s * HWI * 1.02 * z, s * HHI * 1.02 * z, null, '#ffd04a', 3 * z); g.globalAlpha = 1; }
+  if (b.lv >= 10) { const [x, y] = L(s / 2, s / 2, 0); g.globalAlpha = .45 + .25 * Math.sin(t * 2 + seed); ell(g, x, y, s * HWI * 1.02 * z, s * HHI * 1.02 * z, null, b.lv > 10 ? GEM[b.lv] : '#ffd04a', 3 * z); g.globalAlpha = 1; }
   const n = b.lv >= 10 ? 3 : 2;
   for (let i = 0; i < n; i++) {
     const q = (t * .45 + i / n + seed) % 1, a = Math.sin(q * Math.PI);
@@ -170,7 +170,7 @@ function trophy(p, pic) {
 }
 const DRAW = {
   hall(p, lv) {
-    const T = tier(lv), wall = ['#cf9157', '#bdb5a6', '#ece5d6'][T], roof = lv >= 7 ? ['#1f8ab8', '#5a3ac8', '#c83a88', '#d8a020'][lv - 7] || '#d8a020' : lv >= 6 ? '#7a3ab0' : lv >= 5 ? '#c8302a' : ['#c8432c', '#b8382a'][T] || '#c8432c';
+    const T = tier(lv), wall = ['#cf9157', '#bdb5a6', '#ece5d6'][T], roof = lv > 10 ? ['#1b8c72', '#4347aa', '#208f98', '#ce5141', '#86accb'][lv - 11] || '#86accb' : lv >= 7 ? ['#1f8ab8', '#5a3ac8', '#c83a88', '#d8a020'][lv - 7] || '#d8a020' : lv >= 6 ? '#7a3ab0' : lv >= 5 ? '#c8302a' : ['#c8432c', '#b8382a'][T] || '#c8432c';
     const beam = ['#7a4a26', '#7f786c', '#b09048'][T];
     p.box(.15, .15, 3.7, 3.7, 0, 7, STONE, { top: '#b3ada3' });
     for (let i = 0; i < 4; i++) p.qL(.2 + i * .9, .2 + i * .9 + .02, 3.85, 0, 7, null, 'rgba(32,20,12,.35)');
@@ -192,6 +192,8 @@ const DRAW = {
     g.fillStyle = '#ff7a1a'; g.beginPath(); g.moveTo(ex, ey - 6); g.quadraticCurveTo(ex + 5, ey, ex, ey + 5); g.quadraticCurveTo(ex - 5, ey, ex, ey - 6); g.fill();
     g.fillStyle = '#ffd04a'; g.beginPath(); g.moveTo(ex, ey - 2); g.quadraticCurveTo(ex + 2.5, ey + 1, ex, ey + 4); g.quadraticCurveTo(ex - 2.5, ey + 1, ex, ey - 2); g.fill();
     if (lv >= 3) { p.box(.2, 2.85, .85, .85, 7, 54, wall); p.pyramid(.1, 2.75, 1.05, 1.05, 54, 22, roof); p.box(2.85, .2, .85, .85, 7, 54, wall); p.pyramid(2.75, .1, 1.05, 1.05, 54, 22, roof); p.win('L', .4, 3.7, .4, 34, 42); p.win('R', .4, 3.7, .4, 34, 42); }
+    // Void Hall: a crystal beacon grows taller on the tower at each advanced tier.
+    if (lv > 10) { const h = 80 + (lv - 10) * 3, c = GEM[lv]; p.cyl(.72, .72, .22, 76, h, '#34465d'); p.pyramid(.46, .46, .52, .52, h - 2, 20, c); p.ball(.72, .72, h + 19, 3, c); }
     if (lv >= 2) for (const [u, v] of [[3.55, 3.3], [3.3, 3.55]]) { p.box(u, v, .22, .22, 7, 16, TRIM[T]); p.ball(u + .11, v + .11, 19, 3.2, '#ffd04a'); }
     if (lv >= 5) { p.qL(.4, 3.6, 3.86, 4, 6.5, '#f0c040', null); p.qR(.4, 3.6, 3.86, 4, 6.5, '#d8a830', null); }
   },
@@ -609,7 +611,7 @@ export function star(g, x, y, r, c) {
 export function drawFence(g, b, set, z) {
   const T = tier(b.lv), [sx, sy] = [b.sx, b.sy];
   const L = (u, v, h = 0) => [sx + (u - v) * HWI * z, sy + ((u + v) * HHI - h) * z];
-  const col = ['#b07a44', '#9c968c', '#5a626e'][T], top = T === 1 && b.lv >= 4 ? '#e0b860' : ['#d09a5a', '#bcb6ac', '#f0c040'][T], H = 13 + Math.min(10, b.lv), W = HOL.snow ? 2.6 : 0;
+  const col = ['#b07a44', '#9c968c', '#5a626e'][T], top = T === 1 && b.lv >= 4 ? '#e0b860' : ['#d09a5a', '#bcb6ac', '#f0c040'][T], H = 13 + Math.min(15, b.lv), W = HOL.snow ? 2.6 : 0;
   const cap = pts => { if (!W) return; quad(pts.map(([x, y]) => [x, y - W * z]), '#ffffff'); }; // snow along the top
   { const [x, y] = L(.5, .5), [a, c] = L(1.1, .3); g.fillStyle = 'rgba(8,12,44,.2)'; g.beginPath(); g.moveTo(x - 8 * z, y); g.lineTo(a, c - 2 * z); g.lineTo(a + 6 * z, c + 8 * z); g.lineTo(x + 6 * z, y + 6 * z); g.fill(); }
   const quad = (pts, c) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fillStyle = c; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.2 * z; g.stroke(); };

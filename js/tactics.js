@@ -2,6 +2,7 @@
 // No DOM and seeded, so fights can be simulated (test/tactics.mjs). The screen lives in showdown.js.
 import { HEROES, U, DUCKS } from './data.js';
 import { rng } from './rng.js';
+import { VOID_BOSSES } from './endgame.js';
 
 export const BW = 9, BH = 12, MAX_TEAM = 6;
 // cost: steps to enter. avo: harder to hit. def: less damage. heal: share of health back each turn.
@@ -72,16 +73,37 @@ const inR = (u, d) => d >= u.rng[0] && d <= u.rng[1];
 export class Tactics {
   // o: { seed, level, team: [units], boss: name or null }
   constructor(o) {
-    this.r = rng(o.seed + 13); this.r(); this.level = o.level; this.m = makeBoard(o.seed); this.units = []; this.turn = 1; this.over = false; this.win = false; this.boss = o.boss || null; this.lost = [];
+    this.r = rng(o.seed + 13); this.r(); this.level = o.level; this.m = makeBoard(o.seed); this.units = []; this.turn = 1; this.over = false; this.win = false; this.boss = o.boss || null; this.lost = []; this.bossRule = VOID_BOSSES[this.boss] || null; this.bossStage = this.bossRule ? 1 : 0; this.echoRule = o.echoRule || null;
     const spots = [[4, 10], [3, 11], [5, 11], [2, 10], [6, 10], [4, 11], [1, 11], [7, 11]]; let i = 0;
     for (const u of o.team) { while (!this.open(...spots[i])) i++; [u.x, u.y] = spots[i++]; this.units.push(u); }
     const L = o.level, kinds = ['waddler', 'gunner']; if (L >= 2) kinds.push('honker'); if (L >= 3) kinds.push('drake'); if (L >= 4) kinds.push('tosser'); if (L >= 6) kinds.push('knight');
     const n = Math.min(9, Math.max(3, o.team.length + (L >= 2 ? 1 : 0) + (L >= 5 ? 1 : 0) + (L >= 9 ? 1 : 0) - (L === 1 ? 1 : 0)));
     const put = (u, y0, y1) => { for (let k = 0; k < 200; k++) { const x = Math.floor(this.r() * BW), y = y0 + Math.floor(this.r() * (y1 - y0 + 1)); if (this.open(x, y)) { u.x = x; u.y = y; this.units.push(u); return; } } };
-    if (this.boss) { const b = duckUnit(L >= 8 ? 'knight' : 'honker', L, this.boss); b.x = 4; b.y = 0; this.units.push(b); }
+    if (this.boss) { const b = duckUnit(this.bossRule?.type || (L >= 8 ? 'knight' : 'honker'), L, this.boss); if (this.bossRule) this.applyBoss(b, this.bossRule.initial); b.x = 4; b.y = 0; this.units.push(b); }
     for (let k = 0; k < n; k++) { const u = duckUnit(kinds[k < 2 ? k % kinds.length : Math.floor(this.r() * kinds.length)], L + (L >= 3 && k % 3 !== 2 ? 1 + Math.floor(L / 5) : 0)); u.hold = k % 2 === 0; put(u, k % 2 ? 2 : 0, k % 2 ? 4 : 2); }
     this.units.forEach((u, n) => { u.id = n; u.ox = this.r() - .5; });
     this.par = 8 + Math.floor(n / 2);
+    if (this.echoRule) {
+      for (const u of this.side('duck')) {
+        if (this.echoRule === 'quick') { u.mov++; u.spd += 2; }
+        if (this.echoRule === 'armored') u.def += 2;
+        if (this.echoRule === 'fog') u.skl += 2;
+        if (this.echoRule === 'press') u.hold = false;
+      }
+      if (this.echoRule === 'fog') this.m = this.m.map(row => row.map(c => c === 'T' ? '.' : c));
+    }
+  }
+  applyBoss(u, mods) {
+    for (const k of ['pow', 'spd', 'def', 'skl']) if (mods[k]) u[k] += mods[k];
+    for (const k of ['rng', 'kind', 'mov', 'mobile']) if (mods[k] !== undefined) u[k] = mods[k];
+    if (u.mobile) u.hold = false;
+  }
+  bossTitle() { return this.bossRule ? (this.bossStage === 1 ? this.bossRule.first : this.bossRule.second) : ''; }
+  advanceBoss() {
+    if (this.bossStage !== 1) return;
+    const u = this.side('duck').find(u => u.boss); if (!u || u.hp > Math.ceil(u.max / 2)) return;
+    this.bossStage = 2; this.applyBoss(u, this.bossRule.phase);
+    if (this.bossRule.phase.healGuards) for (const a of this.side('duck')) if (!a.boss) a.hp = Math.min(a.max, a.hp + Math.ceil(a.max * .2));
   }
   open(x, y) { return GROUND[this.m[y][x]].cost < 9 && !this.at(x, y); }
   at(x, y) { return this.units.find(u => !u.dead && u.x === x && u.y === y) || null; }
@@ -107,9 +129,12 @@ export class Tactics {
   // Resolve a fight. Returns the blows in order, for the screen to play back.
   fight(a, b) {
     const f = this.forecast(a, b), log = [];
-    const blow = (x, y, o) => { if (!o || x.dead || y.dead) return; const hit = (this.r() + this.r()) * 50 < o.hit, crit = hit && this.r() * 100 < o.crit, dmg = hit ? Math.min(y.hp, o.dmg * (crit ? 3 : 1)) : 0; y.hp -= dmg; if (y.hp <= 0) this.kill(y); log.push({ a: x, b: y, hit, crit, dmg, hp: y.hp, ko: y.dead }); };
+    const blow = (x, y, o) => { if (!o || x.dead || y.dead) return; const hit = (this.r() + this.r()) * 50 < o.hit, crit = hit && this.r() * 100 < o.crit;
+      // First phase cannot be skipped by a lucky critical. It ends after this exchange.
+      const limit = y.boss && this.bossStage === 1 ? Math.max(0, y.hp - Math.ceil(y.max / 2)) : y.hp;
+      const dmg = hit ? Math.min(limit, o.dmg * (crit ? 3 : 1)) : 0; y.hp -= dmg; if (y.hp <= 0) this.kill(y); log.push({ a: x, b: y, hit, crit, dmg, hp: y.hp, ko: y.dead }); };
     blow(a, b, f.me); blow(b, a, f.foe); if (f.me && f.me.twice) blow(a, b, f.me); if (f.foe && f.foe.twice) blow(b, a, f.foe);
-    a.acted = true; this.check();
+    a.acted = true; this.advanceBoss(); this.check();
     return log;
   }
   wait(u) { u.acted = true; u.brace = true; }
@@ -121,10 +146,10 @@ export class Tactics {
   }
   // xp a champion earns from a fight log
   xpFor(u, log) { const foe = log.length && (log[0].a === u ? log[0].b : log[0].a); if (!foe) return 0; const d = Math.max(-6, Math.min(8, foe.lv - u.lv)); return Math.max(1, foe.dead ? 42 + d * 5 + (foe.boss ? 45 : 0) : log.some(l => l.a === u && l.dmg) ? 13 + d : 3); }
-  begin(side) { for (const u of this.side(side)) { u.acted = false; u.brace = false; const h = GROUND[this.m[u.y][u.x]].heal; if (h && !u.boss && u.hp < u.max) u.hp = Math.min(u.max, u.hp + Math.max(1, Math.round(u.max * h))); } if (side === 'crew') this.turn++; }
+  begin(side) { for (const u of this.side(side)) { u.acted = false; u.brace = false; const h = GROUND[this.m[u.y][u.x]].heal; if (h && !u.boss && u.hp < u.max) u.hp = Math.min(u.max, u.hp + Math.max(1, Math.round(u.max * h))); } if (side === 'crew') { this.turn++; if (this.echoRule === 'press' && this.turn > 13 && !this.over) { this.over = true; this.win = false; } } }
   // What a computer unit does: { x, y, t } (t = who to hit, or null). Ducks on guard wait until you are in reach.
   think(u) {
-    const foes = this.side(u.side === 'crew' ? 'duck' : 'crew'), stops = u.boss ? [{ x: u.x, y: u.y }] : this.stops(u); let best = null, bv = -1e9;
+    const foes = this.side(u.side === 'crew' ? 'duck' : 'crew'), stops = u.boss && !u.mobile ? [{ x: u.x, y: u.y }] : this.stops(u); let best = null, bv = -1e9;
     if (u.heal) { for (const p of stops) for (const t of this.targets(u, p)) { const v = t.max - t.hp; if (v > 4 && v > bv) { bv = v; best = { ...p, t }; } } if (best) return best; }
     else for (const p of stops) for (const t of foes) {
       const f = this.forecast(u, t, p); if (!f.me) continue;
@@ -132,7 +157,7 @@ export class Tactics {
       const v = e * 2 + (e >= t.hp ? 30 : 0) + (t.hero ? 2 : 0) - c * (u.side === 'crew' ? 1.3 : .6) - (c >= u.hp ? 12 : 0) + g.def + (f.foe ? 0 : 3);
       if (v > bv) { bv = v; best = { ...p, t }; }
     }
-    if (best) { u.hold = u.boss; return best; }
+    if (best) { u.hold = u.boss && !u.mobile; return best; }
     if (u.hold || !foes.length) return { x: u.x, y: u.y, t: null };
     // walk toward the nearest foe by road, not by air
     const far = flood(this.m, u.x, u.y, 999, u.fly, () => false); let goal = null, gd = 1e9;

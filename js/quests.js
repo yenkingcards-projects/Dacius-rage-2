@@ -11,6 +11,8 @@ import { icon, heroCard, duckCard, buildingCard } from './art.js';
 import { relicImg, relicRow, relicFrame, pips } from './relicart.js';
 import { champXp } from './champs.js';
 import { sfx } from './audio.js';
+import { CHAPTERS } from './story.js';
+import { expedition, expeditionRewards } from './endgame.js';
 
 let tab = 'bow', go = null, pickFor = null, look = null;
 export const CART_WAIT = 8 * 60e3;
@@ -28,10 +30,11 @@ export const questsDue = () => bags() + fresh() + (cartNew() ? 1 : 0) + (idleNew
 
 export function questMenu(to = null, nav = null) {
   if (nav) go = nav; if (to) tab = to; pickFor = null;
+  if (tab === 'echo' && !echoReady()) tab = 'bow';
   if (tab === 'bow' && cartNew()) { S.arch.seen = Date.now(); persist(); }
   if (tab === 'hunt' && idleNew()) { S.idleSeen = idleIds(); persist(); }
-  const tabs = [['bow', 'Archery', cartNew()], ['hunt', 'Hunts', bags() || idleNew()], ['relic', 'Relics', fresh()]].map(([k, n, d]) => `<button data-a="p:tab:${k}" class="${tab === k ? 'on' : ''}">${n}${d ? '<span class="tdot"></span>' : ''}</button>`).join('');
-  openSheet('Adventure', `<div class="tabs">${tabs}</div>${tab === 'bow' ? bowBody() : tab === 'hunt' ? huntBody() : relicBody()}`, [], { wide: true, key: 'quests' + tab, pick, hub: 'quest:quest', onClose: () => { if (tab === 'relic') S.relicNew = {}; } });
+  const tabs = [['bow', 'Archery', cartNew()], ['hunt', 'Hunts', bags() || idleNew()], ['relic', 'Relics', fresh()], ...(echoReady() ? [['echo', 'Echo', false]] : [])].map(([k, n, d]) => `<button data-a="p:tab:${k}" class="${tab === k ? 'on' : ''}">${n}${d ? '<span class="tdot"></span>' : ''}</button>`).join('');
+  openSheet('Adventure', `<div class="tabs">${tabs}</div>${tab === 'bow' ? bowBody() : tab === 'hunt' ? huntBody() : tab === 'echo' ? echoBody() : relicBody()}`, [], { wide: true, key: 'quests' + tab, pick, hub: 'quest:quest', onClose: () => { if (tab === 'relic') S.relicNew = {}; } });
 }
 
 // ---- archery ----
@@ -90,6 +93,7 @@ function relicBody() {
 function pick(v) {
   const i = v.indexOf(':'), a = i < 0 ? v : v.slice(0, i), b = i < 0 ? '' : v.slice(i + 1);
   if (a === 'tab') { if (tab === 'relic') S.relicNew = {}; tab = b; return questMenu(); }
+  if (a === 'expedition') { if (!echoReady()) return; closeSheet(); return go('tac', { expedition: expedition(S) }); }
   if (a === 'cart') { if (S.arch.next > Date.now()) return toast('No carts on the road right now. Try again soon, or look for one on the World map.'); closeSheet(); return go('bow', { mode: 'cart' }); }
   if (a === 'range') { closeSheet(); return go('bow', { mode: 'range' }); }
   if (a === 'bag') return emptyBags(b);
@@ -101,4 +105,12 @@ function pick(v) {
     if (k >= 0) on.splice(k, 1); else if (on.length >= slots()) return toast(slots() < 7 ? 'The shelf is full. Take one down, or upgrade your Rage Hall for another spot.' : 'The shelf is full. Take one down first.'); else { const was = setOn(on, RELICS[b].fam); on.push(b); if (!was && setOn(on, RELICS[b].fam)) banner(`${FAMS[RELICS[b].fam].name} set!`); }
     sfx('build'); persist(); return questMenu();
   }
+}
+
+const echoReady = () => !!S.voidChamp && S.story.ch >= CHAPTERS.length;
+function echoBody() {
+  const e = expedition(S), r = expeditionRewards(e.stage);
+  return `<p>The Echo is gone for now, but the Void still holds old echoes of battles. Take on an optional expedition with a different rule every round. Lose and try again: the map and rule stay the same.</p>
+  <div class="ucard">${icon('hole', 56)}<div><b>Echo Expedition ${e.stage}</b> <span class="lvb">Lv ${e.level}</span><br><small><b>${e.rule.name}</b> · ${e.rule.desc}</small><br><span class="cost">${icon('gold')} ${r.gold}+</span> · ${r.rxp} rank points · crate${r.relic ? ' · relic' : ''}</div><div class="r"><button class="mini main" data-a="p:expedition">Enter</button></div></div>
+  <p class="sub c">Cleared ${S.echo?.best || 0} · ${S.echo?.stars || 0} ducks earned. Every fifth expedition awards a relic. Crew losses count normally, champions recover.</p>`;
 }

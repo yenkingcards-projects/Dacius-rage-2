@@ -2,8 +2,8 @@
 // make to the Hall or a shed, hammer on building sites, eat at the BBQ, chat, and go to bed when it gets dark.
 // They only bring in pocket change (a few resources a trip), and you can tap one to hear what's on their mind.
 import { FOLK } from './lore.js';
-import { GRID, B, U, UNIT_ORDER } from './data.js';
-import { S, gain, hallLv } from './save.js';
+import { B, U, UNIT_ORDER } from './data.js';
+import { S, gain, hallLv, yardSize } from './save.js';
 import { V, tileScreen, label } from './view.js';
 import { floatText } from './ui.js';
 import { icon, iconCanvas } from './art.js';
@@ -12,7 +12,7 @@ import { sfx } from './audio.js';
 const DAY = 240; // seconds in a full day
 const NAMES = ['Pip', 'Marigold', 'Otto', 'Juniper', 'Biscuit', 'Wren', 'Tuck', 'Olive', 'Moss', 'Clover', 'Gus', 'Poppy', 'Reed', 'Hazel', 'Bram', 'Fern'];
 const SHIRT = ['#e86aa8', '#3a8ae0', '#f2b23a', '#8a5ab8', '#4cc040', '#e8402a', '#2ab0a0', '#f2efe6'], HAIR = ['#5a3418', '#2a1610', '#e0a040', '#b8b0a8', '#c8502a'], SKIN = ['#eba57c', '#c88256', '#f4c8a0', '#8a5a3a'];
-let folk = [], occ = null;
+let folk = [], occ = null, N = 24;
 export const villagers = () => folk;
 // 0 = daylight, 1 = deepest night. About a third of each day is dark.
 export const night = () => Math.max(0, Math.min(1, (Math.cos(Date.now() / 1000 % DAY / DAY * Math.PI * 2) - .45) * 2.4));
@@ -20,20 +20,21 @@ const homes = () => S.yard.filter(e => e.t === 'bunk' && !e.fresh), of = k => S.
 const any = a => a[Math.floor(Math.random() * a.length)];
 
 export function makeVillage() {
-  occ = new Uint8Array(GRID * GRID); for (const e of S.yard) { const s = B[e.t].size; for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) occ[(e.y + j) * GRID + e.x + i] = 1; }
+  N = yardSize();
+  occ = new Uint8Array(N * N); for (const e of S.yard) { const s = B[e.t].size; for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) occ[(e.y + j) * N + e.x + i] = 1; }
   const want = Math.min(NAMES.length, 4 + hallLv() * 2), old = new Map(folk.map(f => [f.n, f])), start = any(of((d, e) => e.t === 'hall')) || S.yard[0]; folk = [];
   for (let n = 0; n < want; n++) { const f = old.get('v' + n); if (f && free(f.x, f.y)) { f.path = []; f.plan = null; f.wait = Math.random(); folk.push(f); continue; } const [x, y] = beside(start); folk.push({ n: 'v' + n, name: NAMES[n], job: 1, x, y, path: [], plan: null, wait: Math.random() * 4, walk: 0, carry: null, say: '', sayT: 0, asleep: false, pose: '', hung: Math.random(), look: n, face: 1 }); }
   // a few of your crew stroll around too
   UNIT_ORDER.flatMap(k => Array(Math.min(2, S.crew[k] || 0)).fill(k)).slice(0, 6).forEach((type, i) => { const [x, y] = beside(any(homes()) || start); folk.push({ n: 'c' + i, type, side: 'crew', x, y, path: [], plan: null, wait: Math.random() * 3, walk: 0, hit: 0, hp: 1, max: 1, ox: i, fly: !!U[type].fly }); });
 }
-const free = (x, y) => x >= 1 && y >= 1 && x < GRID - 1 && y < GRID - 1 && !occ[(y | 0) * GRID + (x | 0)];
+const free = (x, y) => x >= 1 && y >= 1 && x < N - 1 && y < N - 1 && !occ[(y | 0) * N + (x | 0)];
 // a free tile right next to a building
 function beside(e) { const s = B[e.t].size, l = []; for (let i = -1; i <= s; i++) for (const [x, y] of [[e.x + i, e.y - 1], [e.x + i, e.y + s], [e.x - 1, e.y + i], [e.x + s, e.y + i]]) if (free(x, y)) l.push([x + .3 + Math.random() * .4, y + .3 + Math.random() * .4]); return l.length ? any(l) : [1.5, 1.5]; }
 function route(f, tx, ty) { // breadth-first walk around buildings
-  const a = (f.y | 0) * GRID + (f.x | 0), b = (ty | 0) * GRID + (tx | 0), from = new Int32Array(GRID * GRID).fill(-2), q = [b]; from[b] = -1;
-  for (let i = 0; i < q.length && from[a] === -2; i++) { const c = q[i], x = c % GRID, y = c / GRID | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy, n = Y * GRID + X; if (X < 1 || Y < 1 || X >= GRID - 1 || Y >= GRID - 1 || from[n] !== -2 || (occ[n] && n !== a)) continue; from[n] = c; q.push(n); } }
+  const a = (f.y | 0) * N + (f.x | 0), b = (ty | 0) * N + (tx | 0), from = new Int32Array(N * N).fill(-2), q = [b]; from[b] = -1;
+  for (let i = 0; i < q.length && from[a] === -2; i++) { const c = q[i], x = c % N, y = c / N | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy, n = Y * N + X; if (X < 1 || Y < 1 || X >= N - 1 || Y >= N - 1 || from[n] !== -2 || (occ[n] && n !== a)) continue; from[n] = c; q.push(n); } }
   if (from[a] === -2) return false;
-  f.path = []; for (let c = from[a]; c >= 0; c = from[c]) f.path.push([c % GRID + .5, (c / GRID | 0) + .5]); f.path.push([tx, ty]); return true;
+  f.path = []; for (let c = from[a]; c >= 0; c = from[c]) f.path.push([c % N + .5, (c / N | 0) + .5]); f.path.push([tx, ty]); return true;
 }
 const go = (f, e, then) => { const [x, y] = beside(e); if (!route(f, x, y)) { f.wait = 2; return; } f.asleep = false; f.pose = ''; f.plan = then; f.at = e; };
 const talk = (f, s, t = 3) => { f.say = s; f.sayT = t; };

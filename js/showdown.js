@@ -3,7 +3,7 @@
 import { cheer } from './holidays.js';
 import { cheerRow } from './merchant.js';
 import { HERO_ORDER, UNIT_ORDER, LAIRS, VOID_LAIRS, RES_KEYS } from './data.js';
-import { S, persist, gain, heroX, fx as relics, findRelic, hasHero, heroLv, unitLv, lvOf, getWorld, nextSpeed } from './save.js';
+import { S, persist, gain, heroX, fx as relics, findRelic, hasHero, heroLv, unitLv, lvOf, getWorld, nextSpeed, capOf } from './save.js';
 import { Tactics, heroUnit, crewUnit, levelUp, GROUND, KINDS, BW, BH, MAX_TEAM, STATS, STAT_NAME, BRACE, dist } from './tactics.js';
 import { V, toScreen, shake, label, edgeTint } from './view.js';
 import { openSheet, closeSheet, toast, banner, showHud, floatText, fmt, sheetOpen, $, setHtml } from './ui.js';
@@ -13,6 +13,7 @@ import { key, surround } from './world.js';
 import { campFor, claimHex } from './conquer.js';
 import { lootTotal } from './camp.js';
 import { hash } from './rng.js';
+import { VOID_BOSSES, finishExpedition, ascensionTactic } from './endgame.js';
 import { relicRow } from './relicart.js';
 
 const TS = 48;
@@ -21,7 +22,7 @@ export const showdown = { enter, exit, draw, update, tap, onBar, resize: fit, pi
 
 function enter(nav, o) {
   go = nav; ctx = { ...o }; tk = null; done = false; q = []; wait = 0; anim = null; clear(); danger = null; look = null; barKey = ''; xpGot = {};
-  if (o.tile) { const v = VOID_LAIRS.indexOf(o.tile.name), n = Math.max(0, LAIRS.indexOf(o.tile.name)); ctx.level = v >= 0 ? [9, 12, 14, 15][v] : [4, 7, 11, 15][n]; ctx.boss = o.tile.name; ctx.seed = o.tile.seed; } else { ctx.level = o.skirm; ctx.boss = null; ctx.seed = hash(S.world.seed, 61, o.skirm); }
+  if (o.tile) { const v = VOID_LAIRS.indexOf(o.tile.name), n = Math.max(0, LAIRS.indexOf(o.tile.name)); ctx.level = v >= 0 ? [9, 12, 14, 15][v] : [4, 7, 11, 15][n]; ctx.boss = o.tile.name; ctx.seed = o.tile.seed; } else if (o.expedition) { ctx.level = o.expedition.level; ctx.boss = null; ctx.seed = o.expedition.seed; } else { ctx.level = o.skirm; ctx.boss = null; ctx.seed = hash(S.world.seed, 61, o.skirm); }
   $('#bar').classList.add('hidden'); $('#selbar').classList.add('hidden'); showHud(false);
   // start from a sensible team: your champions, then one of each of your strongest crew
   team = HERO_ORDER.filter(hasHero).sort((a, b) => heroLv(b) - heroLv(a)).slice(0, 4).map(id => 'h:' + id);
@@ -37,7 +38,9 @@ function prep() {
   const heroes = HERO_ORDER.filter(hasHero).map(id => { const u = heroUnit(id, S.hlv[id]); return card('h:' + id, heroCard(id, 48), u.name, u.lv, u.kind, team.includes('h:' + id) ? 1 : 0); }).join('');
   const crew = UNIT_ORDER.filter(k => S.crew[k]).map(k => { const u = crewUnit(k, unitLv(k), lvOf('lawn') || 1); return card('c:' + k, unitCard(k, 48), u.name, u.lv, u.kind, count(k), S.crew[k]); }).join('');
   let left = false; const back = () => { if (!left) { left = true; closeSheet(); leave(); } };
-  openSheet(ctx.boss ? `Showdown: ${ctx.boss}` : `Skirmish ${ctx.level}`, `<p>${ctx.boss ? `Beat <b>${ctx.boss}</b> (level ${ctx.level}) to win.` : `Beat every duck (level ${ctx.level}).`} Take your time, it's turn by turn.</p>
+  openSheet(ctx.boss ? `Showdown: ${ctx.boss}` : ctx.expedition ? `Echo Expedition ${ctx.expedition.stage}` : `Skirmish ${ctx.level}`, `<p>${ctx.boss ? `Beat <b>${ctx.boss}</b> (level ${ctx.level}) to win.` : `Beat every duck (level ${ctx.level}).`} Take your time, it's turn by turn.</p>
+    ${VOID_BOSSES[ctx.boss] ? `<p class="hl">${VOID_BOSSES[ctx.boss].desc}</p>` : ''}
+    ${ctx.expedition ? `<p class="hl"><b>${ctx.expedition.rule.name}</b>: ${ctx.expedition.rule.desc}</p>` : ''}
     <p class="sub"><b>1.</b> Tap one of yours. <b>2.</b> Tap a blue tile to move, or tap a duck to walk up to it. <b>3.</b> Pick who to attack. You always see the result first.</p>
     <p class="sub"><b>Gang up:</b> each friend next to a duck makes your hits on it stronger. <b>Brace:</b> anyone who waits takes less damage. The ducks know these tricks too.</p>
     <p class="c"><b style="color:${KINDS.muscle.col}">Muscle</b> beats <b style="color:${KINDS.gadget.col}">Gadget</b> beats <b style="color:${KINDS.trick.col}">Trick</b> beats <b style="color:${KINDS.muscle.col}">Muscle</b></p>
@@ -54,8 +57,8 @@ function pick(v) {
 }
 function begin() {
   const units = team.map(t => t[0] === 'h' ? heroUnit(t.slice(2), S.hlv[t.slice(2)]) : crewUnit(t.slice(2), unitLv(t.slice(2)), lvOf('lawn') || 1));
-  for (const u of units) { const k = u.hero ? heroX(u.hid || u.hero) : 1 + relics().crew; if (k > 1) { const n = Math.round(u.max * (k - 1) * .5); u.hp += n; u.max += n; if (!u.heal) u.pow += Math.round(u.pow * (k - 1) * .25); } }
-  tk = new Tactics({ seed: ctx.seed, level: ctx.level, boss: ctx.boss, team: units });
+  for (const u of units) { if (u.hero) ascensionTactic(S, u); const k = u.hero ? heroX(u.hid || u.hero) : 1 + relics().crew; if (k > 1) { const n = Math.round(u.max * (k - 1) * .5); u.hp += n; u.max += n; if (!u.heal) u.pow += Math.round(u.pow * (k - 1) * .25); } }
+  tk = new Tactics({ seed: ctx.seed, level: ctx.level, boss: ctx.boss, team: units, echoRule: ctx.expedition?.rule.id });
   // a lair you have surrounded is easier: your whole side is stronger
   const sr = ctx.tile ? surround(getWorld(), S.world.owned, ctx.tile.q, ctx.tile.r) : { k: 0 };
   if (sr.k > 1) { for (const u of tk.side('crew')) { const b = sr.k - 1; if (!u.heal) u.pow += b; u.hp += b * 2; u.max += b * 2; } toast(`Lair surrounded ${sr.n}/${sr.of}: +${sr.k - 1} Power and +${(sr.k - 1) * 2} health for everyone.`); }
@@ -69,11 +72,12 @@ const say = (u, txt, col) => { const [x, y] = at(u.x, u.y); floatText(x, y - 46 
 const at = (x, y) => toScreen((x + .5) * TS, (y + .86) * TS);
 const walkTo = (u, x, y) => { const p = tk.path(u, x, y); u.x = x; u.y = y; if (p.length > 1) q.unshift({ t: p.length * .085, u, p }); };
 function playFight(a, b) {
-  const log = tk.fight(a, b);
+  const stage = tk.bossStage, log = tk.fight(a, b);
   // the log already holds the result; show health as each blow lands
   const start = new Map([[a, a.hp], [b, b.hp]]); for (const l of log) start.set(l.b, start.get(l.b) + l.dmg);
   for (const [u, hp] of start) { u.show = hp; u.keep = true; }
   for (const l of log) q.push({ t: .42, blow: l });
+  if (stage !== tk.bossStage) q.push({ t: .85, start: () => { sfx('rally'); banner(tk.bossTitle() + '!'); } });
   q.push({ t: .12, fn: () => { for (const u of [a, b]) { u.keep = false; delete u.show; if (u.dead) u.hit = .4; } for (const u of [a, b]) if (u.hero && !u.dead) giveXp(u, tk.xpFor(u, log)); } });
 }
 function giveXp(u, n) {
@@ -147,7 +151,7 @@ function pickUnit(u) {
 }
 // How good an attack is: the damage it should do against what comes back.
 const worth = f => { const s = o => o ? Math.min(99, o.dmg * (o.twice ? 2 : 1)) * o.hit / 100 : 0; return s(f.me) - s(f.foe) * .8; };
-const kills = (f, o) => f.me && f.me.dmg * (f.me.twice ? 2 : 1) >= o.hp;
+const kills = (f, o) => !(o.boss && tk.bossStage === 1) && f.me && f.me.dmg * (f.me.twice ? 2 : 1) >= o.hp;
 // After a move, anyone in reach is lined up right away, best target first.
 function move(x, y) {
   from = [sel.x, sel.y]; if (x !== sel.x || y !== sel.y) walkTo(sel, x, y);
@@ -191,7 +195,7 @@ function bar() {
       + (left && !sel ? btn('next', 'Next crew', 'go') : '') + (sel ? btn('wait', 'Brace') + btn('no', 'Back') : btn('turn', `End turn${left ? ` (${left})` : ''}`, left ? '' : 'go') + btn('danger', danger ? 'Hide danger' : 'Danger') + `<button data-b="speed" class="sp t">${icon('speed', 20)}<small>x${S.speed || 1}</small></button>` + btn('end', 'Leave', 'end'));
   }
   if (h !== barKey) { barKey = h; bb.innerHTML = h; bb.className = 'wrap tac'; }
-  setHtml($('#btop'), `<div class="loot"><b>${tk.boss ? 'Beat the boss' : 'Beat every duck'}</b><div><small>${tk.side('duck').length} ducks left</small></div></div><div class="mid"><div class="pct t">Turn ${tk.turn}</div><small class="t">3 ducks: ${tk.par} turns, 0 lost</small></div><div class="tm"><small>Phase</small><b class="t" style="color:${phase === 'me' ? '#8fd0ff' : '#ff9a7a'}">${phase === 'me' ? 'You' : 'Ducks'}</b></div>`);
+  setHtml($('#btop'), `<div class="loot"><b>${tk.boss ? (tk.bossTitle() || 'Beat the boss') : (ctx.expedition?.rule.name || 'Beat every duck')}</b><div><small>${tk.side('duck').length} ducks left</small></div></div><div class="mid"><div class="pct t">Turn ${tk.turn}</div><small class="t">3 ducks: ${tk.par} turns, 0 lost</small></div><div class="tm"><small>Phase</small><b class="t" style="color:${phase === 'me' ? '#8fd0ff' : '#ff9a7a'}">${phase === 'me' ? 'You' : 'Ducks'}</b></div>`);
 }
 const ground = u => { const g = GROUND[tk.m[u.y][u.x]]; return u.fly ? 'Flying: no ground bonus' : `${g.name}${g.avo ? `: ${g.avo}% harder to hit, +${g.def} Guard${g.heal ? ', heals each turn' : ''}` : ''}`; };
 
@@ -204,14 +208,24 @@ function results() {
   if (win) {
     S.stats.shows = (S.stats.shows || 0) + 1; S.stats.ducks += tk.units.filter(u => u.side === 'duck' && u.dead).length;
     if (t) { const k = key(t.q, t.r); claimHex(k); S.stats.wins++; S.stats.raids++; S.stats.lairs = (S.stats.lairs || 0) + 1; S.stats.stars += stars; loot = lootTotal(campFor(t)); for (const r in loot) loot[r] = Math.round(loot[r] * (1 + relics().loot)); loot = gain(loot); gold = 5 + stars; extra = `${relicRow(findRelic(.5))}<p class="hl c">Lair claimed!</p><p class="c">${t.name} waddles off in a huff. "This is not over!"</p>`; }
+    else if (ctx.expedition) {
+      const reward = finishExpedition(S, ctx.expedition.stage, stars);
+      if (reward) {
+        const v = Math.round(capOf() * reward.crate);
+        loot = gain({ planks: v, bolts: v, snacks: v });
+        // finishExpedition applies gold and Rank points exactly once.
+        gold = reward.gold;
+        extra = `<p class="hl c">Echo Expedition ${ctx.expedition.stage} cleared!</p><p class="c">+${reward.rxp} Rage Rank points. The next expedition waits in Adventure.</p>${reward.relic ? relicRow(findRelic(.75)) : ''}`;
+      } else extra = '<p class="sub c">Already cleared. No duplicate expedition reward.</p>';
+    }
     else { const v = Math.round(80 * Math.pow(ctx.level, 1.2)); loot = gain({ planks: v, bolts: v, snacks: v }); gold = stars === 3 ? 1 : 0; S.skirm = Math.max(S.skirm, ctx.level + 1); }
-    S.gold += gold;
+    if (!ctx.expedition) S.gold += gold;
   } else extra = '<p class="sub c">Forests and forts make you harder to hit. Let the ducks come to you, and check Danger before you move.</p>';
   persist();
   const xp = Object.entries(xpGot).map(([id, n]) => `<span><img src="${heroCard(id, 36)}" width="36" height="36" alt=""><em>Lv ${heroLv(id)}</em></span>`).join('');
   openSheet(win ? 'Showdown won!' : 'Beaten back', `<div class="bigstars">${[0, 1, 2].map(i => `<span class="${i < stars ? 'on' : ''}">${icon('rduck', 54)}</span>`).join('')}</div>${win ? `<div class="lootrow">${RES_KEYS.map(r => `<span>${icon(r, 26)} ${fmt(loot[r] || 0)}</span>`).join('')}${gold ? `<span>${icon('gold', 26)} ${gold}</span>` : ''}</div>` : ''}${cheerRow(cheer('show', win, { tried: tk.turn > 3 }))}${extra}
     <div class="queue" style="justify-content:center">${xp}</div><p class="sub c">${lost.length ? 'Bonked: ' + lost.join(', ') + '.' : 'Everyone made it home.'}</p>`,
-    [{ label: t ? 'World map' : 'Back to Yard', cls: t ? 'main' : '', fn: () => { closeSheet(); leave(); } }, ...(t && win ? [] : [{ label: win ? `Skirmish ${ctx.level + 1}` : 'Try again', cls: 'main', fn: () => { closeSheet(); go('tac', t ? { tile: t } : { skirm: win ? ctx.level + 1 : ctx.level }); } }])], { cls: 'results' + (win ? '' : ' lose') });
+    [{ label: t ? 'World map' : 'Back to Yard', cls: t ? 'main' : '', fn: () => { closeSheet(); leave(); } }, ...(t && win || ctx.expedition && win ? [] : [{ label: win ? `Skirmish ${ctx.level + 1}` : 'Try again', cls: 'main', fn: () => { closeSheet(); go('tac', t ? { tile: t } : ctx.expedition ? { expedition: ctx.expedition } : { skirm: win ? ctx.level + 1 : ctx.level }); } }])], { cls: 'results' + (win ? '' : ' lose') });
   if (win) sfx('cheer');
 }
 

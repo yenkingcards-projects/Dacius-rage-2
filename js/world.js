@@ -3,6 +3,7 @@
 import { WORLD_R, LAIRS, VOID_LAIRS, RES_KEYS, POST_PAY, POST_PROD, SURROUND } from './data.js';
 // R: the map's radius. The first Sprawl is WORLD_R; the Void past the black hole is bigger and tougher.
 import { rng, hash } from './rng.js';
+import { voidTerrainFor, voidTerrain } from './gardens.js';
 
 export const key = (q, r) => q + ',' + r;
 export const unkey = k => k.split(',').map(Number);
@@ -35,7 +36,8 @@ export function makeWorld(seed, R = WORLD_R) {
     let land = v3 < .3 ? 'meadow' : v3 < .5 ? 'forest' : v3 < .66 ? 'rocky' : v3 < .8 ? 'orchard' : v3 < .93 ? 'hill' : 'lake';
     if (type !== 'camp' || d < 3) { if (land === 'lake') land = 'meadow'; }
     if (type === 'home') land = 'meadow';
-    tiles.set(key(q, r), { q, r, d, type, res, L, name, land, seed: hash(seed, q, r, 77) });
+    const tileSeed = hash(seed, q, r, 77), vt = big && type !== 'home' && type !== 'lair' ? d === 1 ? 'drift' : voidTerrainFor(land, tileSeed) : null;
+    tiles.set(key(q, r), { q, r, d, type, res, L, name, land, seed: tileSeed, ...(vt ? { voidTerrain: vt } : {}) });
   }
   return tiles;
 }
@@ -70,7 +72,7 @@ export function visible(owned, q, r) {
 export function seenKeys(tiles, owned, far = {}) {
   const out = new Set();
   for (const k in owned) {
-    const [a, b] = unkey(k), R = far[k] ? 4 : 2;
+    const [a, b] = unkey(k), R = Number(far[k]) > 1 ? Number(far[k]) : far[k] ? 4 : 2;
     for (let dq = -R; dq <= R; dq++) for (let dr = Math.max(-R, -dq - R); dr <= Math.min(R, -dq + R); dr++) { const n = key(a + dq, b + dr); if (tiles.has(n)) out.add(n); }
   }
   return out;
@@ -90,6 +92,7 @@ export function landBonus(tiles, owned, mapLv, posts = {}, pb = {}) {
     if (t.type === 'outpost') income[t.res] += .3 * (1 + t.L * .08) * pm;
     if (t.type === 'lair') for (const r of RES_KEYS) income[r] += .15 * (1 + t.L * .05) * pm;
     const tg = TERRAIN[t.land] && TERRAIN[t.land].give; if (tg) income[tg] += .08 * (1 + t.L * .05) * pm;
+    const vt = voidTerrain(t); if (vt.give) income[vt.give] += vt.bonus * (1 + t.L * .05) * pm;
     if (pb[k] === 'heap') for (const r of RES_KEYS) income[r] += .1 * (1 + t.L * .05) * pm;
   }
   return { land, prod: Math.min(.6, land * .02) * (1 + .05 * (mapLv - 1)) + Math.min(.6, lvs * POST_PROD), income };

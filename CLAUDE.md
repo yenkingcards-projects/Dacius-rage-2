@@ -73,3 +73,11 @@ Plain HTML + Canvas 2D + ES modules. No build step, no npm in the game. Vercel d
 - Every module in `js/` needs a `modulepreload` line in `index.html`.
 - Freeze guards: the main loop asks for the next frame first and runs each part in a try (`safe` in main.js); errors go to `oops`, which keeps the last 8 in localStorage `dr2-errors`. `unstick()` clears a dimmed layer with no sheet. view.js clears stale touches when a new first finger lands, on lost capture, and when the app goes to the background. story.js `play` keeps a new scene that starts during the old fade.
 - Bars never rebuild: `patchKids` (ui.js) updates #bar children matched by data-y/id, so a button that stays keeps its element (no pop-in replay, presses land). `setHtml` skips unchanged blocks. Use these, not innerHTML, for anything refreshed on a timer.
+
+## Into the Void expansion invariants
+- `GRID` remains 24 for ordinary camps and tower-defense maps. The main Yard uses the permanent `yardSize()` value. Home and friend raid battles use the actual layout's size per Battle instance; existing friend code v2 still reads, expanded layouts use v3.
+- Hall caps and the Yard size are separate permanent high-water unlocks based on claimable (non-pond) Void land, including a parked Void map. Do not shrink either after land loss.
+- Keep Void map coordinates, base tile types and terrain stable for older saves. `gardens.js` provides original region/beacon overlays and per-tile Void modifiers. Garden and capital bonuses are claimed only once; do not reset them when the map changes.
+- `voidposts.js` governs connected specialties. Campaigns retain only the army that actually reaches each target. Both campaign and specialty data belong in MAP_KEYS; cancellation never summons the army home or duplicates it.
+- `endgame.js` defines ascension, boss phase and expedition rules, called from the existing combat/UI code. Keep story chapter IDs and old save fields compatible.
+- Run all six `test/void-*.mjs` regression scripts in addition to established tests before merging.

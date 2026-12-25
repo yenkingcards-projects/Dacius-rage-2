@@ -2,9 +2,8 @@
 // A layout is just { id: [x, y] }. Applying one lifts every building and sets each one down at its
 // saved spot, or the nearest free spot if something (a rock, a new building) is in the way.
 import { GRID, B } from './data.js';
-import { S } from './save.js';
+import { S, yardSize } from './save.js';
 
-const N = GRID, C = N / 2;
 const isDeco = e => B[e.t].kind === 'deco';
 
 export const PRESETS = {
@@ -19,18 +18,19 @@ export const PRESETS = {
 
 // Free-space grid with the deco (rocks, trees) and anything already placed marked.
 function board(skip) {
+  const N = yardSize();
   const o = new Uint8Array(N * N);
   for (const e of S.yard) if (!skip.has(e.id)) mark(o, e.x, e.y, B[e.t].size);
   return o;
 }
-function mark(o, x, y, s) { for (let j = y; j < y + s; j++) for (let i = x; i < x + s; i++) o[j * N + i] = 1; }
-function free(o, x, y, s) {
+function mark(o, x, y, s) { const N = Math.sqrt(o.length); for (let j = y; j < y + s; j++) for (let i = x; i < x + s; i++) o[j * N + i] = 1; }
+function free(o, x, y, s) { const N = Math.sqrt(o.length);
   if (x < 1 || y < 1 || x + s > N - 1 || y + s > N - 1) return false;
   for (let j = y; j < y + s; j++) for (let i = x; i < x + s; i++) if (o[j * N + i]) return false;
   return true;
 }
 // Nearest free spot to (x, y), searching outward in squares.
-function near(o, x, y, s) {
+function near(o, x, y, s) { const N = Math.sqrt(o.length);
   x = Math.round(x); y = Math.round(y);
   for (let r = 0; r < N; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
@@ -68,12 +68,13 @@ export function loadSlot(i) {
 
 // Ready-made plans. Positions are worked out from what you own, so they fit any Hall level.
 export function applyPreset(kind) {
+  const N = yardSize(), C = N / 2, scale = Math.min(1.35, N / GRID);
   const own = S.yard.filter(e => !isDeco(e));
   const by = k => own.filter(e => B[e.t].kind === k);
   const hall = own.find(e => e.t === 'hall');
   const defs = by('def'), prod = by('prod'), store = by('store'), army = [...by('boost'), ...by('army')], fences = by('wall');
   const wish = [];
-  const ring = (list, r, a0 = 0) => list.forEach((e, i) => { const s = B[e.t].size, a = a0 + i / list.length * Math.PI * 2; wish.push({ e, x: C + Math.cos(a) * r - s / 2, y: C + Math.sin(a) * r - s / 2 }); });
+  const ring = (list, r, a0 = 0) => list.forEach((e, i) => { const s = B[e.t].size, a = a0 + i / list.length * Math.PI * 2; wish.push({ e, x: C + Math.cos(a) * r * scale - s / 2, y: C + Math.sin(a) * r * scale - s / 2 }); });
   if (hall) wish.push({ e: hall, x: C - 2, y: C - 2 });
   let box = 0;
   if (kind === 'town') {
@@ -88,6 +89,7 @@ export function applyPreset(kind) {
     const spots = []; for (let i = 9; i <= 14; i++) spots.push([i, 9], [i, 14]); for (let i = 10; i < 14; i++) spots.push([9, i], [14, i]);
     for (let i = 0; i < 11; i++) spots.push([11 - i, 22], [12 + i, 22]); for (let i = 21; i > 14; i--) spots.push([1, i], [22, i]);
     fences.forEach((e, i) => { const s = spots[i % spots.length]; wish.push({ e, x: s[0], y: s[1] }); });
+    if (N > GRID) for (const w of wish) if (w.e !== hall) { w.x = 1 + (w.x - 1) * (N - 2) / (GRID - 2); w.y = 1 + (w.y - 1) * (N - 2) / (GRID - 2); }
     return settle(wish);
   }
   if (kind === 'compact') {
@@ -117,7 +119,7 @@ export function applyPreset(kind) {
   } else {
     // spread: a loose grid, defenses on every other cell
     const cells = [];
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) cells.push([2.5 + i * 5.4, 2.5 + j * 5.4]);
+    for (let j = 0; j < Math.floor(N / 5.4); j++) for (let i = 0; i < Math.floor(N / 5.4); i++) cells.push([2.5 + i * 5.4, 2.5 + j * 5.4]);
     cells.sort((a, b) => Math.hypot(a[0] - C, a[1] - C) - Math.hypot(b[0] - C, b[1] - C));
     const rest = [...defs, ...store, ...prod, ...army];
     const mix = []; let d = 0, o = defs.length;
@@ -128,7 +130,7 @@ export function applyPreset(kind) {
   // fences: a square around the middle, as far as they go, sides evenly
   const fw = [];
   if (fences.length) {
-    const a = Math.round(C - box), b = Math.round(C + box - 1), spots = [];
+    const a = Math.round(C - box * scale), b = Math.round(C + box * scale - 1), spots = [];
     for (let x = a; x <= b; x++) spots.push([x, a], [x, b]);
     for (let y = a + 1; y < b; y++) spots.push([a, y], [b, y]);
     const step = Math.max(1, spots.length / fences.length);

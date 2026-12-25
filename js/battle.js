@@ -8,7 +8,6 @@
 import { GRID, B, U, DUCKS, HEROES, HERO_STATS, RAID_TIME, POWER_CD, unitMul, heroMul, boostsFor } from './data.js';
 import { rng } from './rng.js';
 
-const N = GRID, NN = N * N;
 export const DT = 1 / 30;
 const DX = [1, -1, 0, 0, 1, 1, -1, -1], DY = [0, 0, 1, -1, 1, -1, 1, -1], DL = [1, 1, 1, 1, 1.414, 1.414, 1.414, 1.414];
 const MAXU = 512;
@@ -24,6 +23,7 @@ export class Battle {
   //      waves, guards, duckMul, limit, gear: relic sums for the defending Yard, heroX: champion gear and relics }
   constructor(o) {
     this.r = rng(o.seed || 1);
+    const N = this.N = o.size || GRID, NN = N * N;
     this.mode = o.mode || 'raid';
     this.t = 0; this.limit = o.limit || RAID_TIME;
     this.bs = (o.layout || []).filter(e => B[e.t].kind !== 'deco').map((e, i) => {
@@ -74,9 +74,10 @@ export class Battle {
       if (b.base) { b.def.dmg = b.base.dmg * (1 + k.dmg) * (1 + (G ? G.dmg : 0)); b.def.rate = b.base.rate / (1 + k.rate) / (1 + (G ? G.rate : 0)); b.def.range = b.base.range * (1 + (G ? G.range : 0)); b.def.burn = G ? G.burn : 0; b.def.chill = G ? G.chill : 0; }
     }
   }
-  add(u) { if (this.mode === 'field') { u.hunt = true; u.aggro = 99; } this.units.push(u); this.alive[u.side]++; }
+  add(u) { if (this.units.length >= this.next.length) { const next = new Int32Array(this.next.length * 2); next.set(this.next); this.next = next; } if (this.mode === 'field') { u.hunt = true; u.aggro = 99; } this.units.push(u); this.alive[u.side]++; }
 
   canDeploy(x, y) {
+    const N = this.N;
     if (this.mode === 'defend' || this.over) return false;
     const i = Math.floor(x), j = Math.floor(y);
     return i >= 0 && j >= 0 && i < N && j < N && !this.mask[j * N + i];
@@ -177,8 +178,9 @@ export class Battle {
 
   // Put every living unit in a 1-tile bucket (linked lists in typed arrays).
   bucket() {
+    const N = this.N;
     this.head.fill(-1);
-    const us = this.units, n = Math.min(us.length, MAXU);
+    const us = this.units, n = Math.min(us.length, this.next.length);
     for (let k = 0; k < n; k++) {
       const u = us[k]; if (u.dead) continue;
       const i = Math.max(0, Math.min(N - 1, u.x | 0)), j = Math.max(0, Math.min(N - 1, u.y | 0)), c = j * N + i;
@@ -188,6 +190,7 @@ export class Battle {
 
   // Nearest living unit within rad of (x, y). side: which side to look for. air/ground: what may be hit.
   nearest(x, y, rad, side, air = 1, ground = 1) {
+    const N = this.N;
     const i0 = Math.max(0, (x - rad) | 0), i1 = Math.min(N - 1, (x + rad) | 0), j0 = Math.max(0, (y - rad) | 0), j1 = Math.min(N - 1, (y + rad) | 0);
     let best = null, bd = rad * rad;
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
@@ -202,6 +205,7 @@ export class Battle {
   }
   // Call f on every living unit of a side within rad.
   around(x, y, rad, side, f, air = 1, ground = 1) {
+    const N = this.N;
     const i0 = Math.max(0, (x - rad) | 0), i1 = Math.min(N - 1, (x + rad) | 0), j0 = Math.max(0, (y - rad) | 0), j1 = Math.min(N - 1, (y + rad) | 0), r2 = rad * rad;
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       for (let k = this.head[j * N + i]; k >= 0; k = this.next[k]) {
@@ -215,7 +219,8 @@ export class Battle {
 
   // Keep walkers from stacking on one spot (only neighbours in the same and next cells).
   spread() {
-    const us = this.units, n = Math.min(us.length, MAXU);
+    const N = this.N;
+    const us = this.units, n = Math.min(us.length, this.next.length);
     for (let k = 0; k < n; k++) {
       const a = us[k]; if (a.dead || a.fly) continue;
       const ci = Math.max(0, Math.min(N - 1, a.x | 0)), cj = Math.max(0, Math.min(N - 1, a.y | 0));
@@ -270,6 +275,7 @@ export class Battle {
 
   // Distance field toward building b. Other buildings block; fences cost extra (less for wall breakers).
   field(b, breaker) {
+    const N = this.N, NN = N * N;
     if (this.fieldVer !== this.ver) { this.fields.clear(); this.fieldVer = this.ver; }
     const key = b.i * 2 + (breaker ? 1 : 0);
     let f = this.fields.get(key);
@@ -302,6 +308,7 @@ export class Battle {
   }
 
   upUnit(u) {
+    const N = this.N;
     if (u.hit > 0) u.hit -= DT;
     if (u.shield > 0) u.shield -= DT;
     if (u.slow > 0) u.slow -= DT;
@@ -475,7 +482,7 @@ export class Battle {
 }
 
 // Duck raid waves on your Yard. power grows with your Rage Hall level and land.
-export function duckWaves(hallLv, land, seed) {
+export function duckWaves(hallLv, land, seed, N = GRID) {
   const r = rng(seed), out = [];
   let pow = 2 + hallLv * 5 + land * .6;
   const kinds = [['waddler', 1]];

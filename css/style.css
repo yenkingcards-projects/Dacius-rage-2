@@ -437,3 +437,11 @@ ul.got { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
 .gpage .gcray { margin: 14px 4px 4px; padding: 0; font: 700 18px/1.25 'Chalkboard SE', 'Comic Sans MS', 'Comic Neue', cursive; color: #7a34b8; transform: rotate(-1.4deg); }
 .gpage.shut { text-align: center; background: #dcc79a; padding: 40px 16px; } .gpage.shut p { padding: 0; margin-top: 6px; }
 .flav { display: block; margin-top: 4px; font-size: 13px; font-weight: 600; color: #7a34b8; }
+
+/* A fifteen-level crew track still fits the upgrade cards on a narrow phone. */
+.pips.void { gap: 2px; flex-wrap: wrap; } .pips.void i { width: 7px; border-width: 1px; }
+/* The garden ledger lives in the map tip, not in another corner button. */
+.garden-link { display:block; width:100%; margin-top:4px; padding:3px 6px; border:1px solid #d8ab64; border-radius:7px; background:#372a51; color:#fff0b4; font:inherit; font-weight:900; }
+.garden-card { justify-content:space-between; gap:8px; margin-bottom:7px; }
+.garden-pin { display:inline-block; width:12px; height:12px; vertical-align:baseline; margin-right:5px; border:1px solid #3a2614; border-radius:3px; }
+.garden-card > div { flex:1; min-width:0; }

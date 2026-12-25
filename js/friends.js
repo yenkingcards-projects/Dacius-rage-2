@@ -1,8 +1,8 @@
 // Friends and clans that work with no server. Your friend code packs your name, clan and Yard
 // layout into a short string. Share it any way you like; a friend pastes it to add you, raid your
 // Yard for practice (nothing is lost on either side), or join your clan.
-import { B, BADGES } from './data.js';
-import { S, persist, hallLv, isDeco } from './save.js';
+import { B, BADGES, GRID } from './data.js';
+import { S, persist, hallLv, isDeco, yardSize, YARD_STAGES } from './save.js';
 import { openSheet, closeSheet, toast, $ } from './ui.js';
 import { icon } from './art.js';
 import { sfx } from './audio.js';
@@ -15,7 +15,9 @@ const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/'))
 export function myCode() {
   const name = enc.encode((S.name || 'Yard Boss').slice(0, 20)), clan = enc.encode(((S.clan && S.clan.name) || '').slice(0, 20));
   const bs = S.yard.filter(e => !e.fresh && !isDeco(e));
-  const out = [2, name.length, ...name, clan.length, ...clan, (S.clan && S.clan.badge) || 0, ((S.clan && S.clan.id) || 0) & 255, ((S.clan && S.clan.id) || 0) >> 8 & 255, hallLv(), bs.length];
+  const size = yardSize(), v = size > GRID || bs.length > 255 ? 3 : 2;
+  const out = [v, name.length, ...name, clan.length, ...clan, (S.clan && S.clan.badge) || 0, ((S.clan && S.clan.id) || 0) & 255, ((S.clan && S.clan.id) || 0) >> 8 & 255, hallLv()];
+  if (v === 3) out.push(size, bs.length & 255, bs.length >> 8); else out.push(bs.length);
   for (const e of bs) out.push(TYPES.indexOf(e.t), e.lv, e.x, e.y);
   return 'DR2' + b64(Uint8Array.from(out));
 }
@@ -24,13 +26,14 @@ export function readCode(code) {
     code = String(code).trim().replace(/\s+/g, '');
     if (!code.startsWith('DR2')) return null;
     const u = unb64(code.slice(3)); let i = 0;
-    if (u[i++] !== 2) return null;
+    const v = u[i++]; if (v !== 2 && v !== 3) return null;
     const nl = u[i++], name = dec.decode(u.slice(i, i + nl)); i += nl;
     const cl = u[i++], clan = dec.decode(u.slice(i, i + cl)); i += cl;
-    const badge = u[i++], clanId = u[i++] | u[i++] << 8, hall = u[i++], n = u[i++], layout = [];
-    for (let k = 0; k < n; k++) { const t = TYPES[u[i++]], lv = u[i++], x = u[i++], y = u[i++]; if (t && B[t] && B[t].kind !== 'deco') layout.push({ t, lv: Math.max(1, Math.min(B[t].max, lv)), x, y }); }
+    const badge = u[i++], clanId = u[i++] | u[i++] << 8, hall = u[i++], size = v === 3 ? u[i++] : GRID, n = v === 3 ? u[i++] | u[i++] << 8 : u[i++], layout = [];
+    if (!YARD_STAGES.includes(size) || i + 4 * n !== u.length) return null;
+    for (let k = 0; k < n; k++) { const t = TYPES[u[i++]], lv = u[i++], x = u[i++], y = u[i++]; if (t && B[t] && B[t].kind !== 'deco' && x >= 0 && y >= 0 && x + B[t].size <= size && y + B[t].size <= size) layout.push({ t, lv: Math.max(1, Math.min(B[t].max, lv)), x, y }); }
     if (!layout.some(e => e.t === 'hall')) return null;
-    return { name, clan: clan ? { name: clan, badge, id: clanId } : null, hall, layout, code };
+    return { size, name, clan: clan ? { name: clan, badge, id: clanId } : null, hall, layout, code };
   } catch (e) { return null; }
 }
 

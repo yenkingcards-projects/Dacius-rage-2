@@ -1,6 +1,6 @@
 // The upgrade manager: everything you could build or upgrade right now, best pick first, one tap each.
 import { B, U, UNIT_ORDER, UNIT_MAX, SHOP_TABS, RES, cost, buildTime, researchCost, skipCost, unitMul } from './data.js';
-import { S, persist, hallLv, lvOf, countOf, limitOf, capOf, busy, builders, afford, startUpgrade, rush, rushCost, isDeco, getWorld, unitLv, unitCap, startResearch, researchSecs, fx, canSkip, skipPost, postLv, HOME } from './save.js';
+import { S, persist, hallLv, lvOf, countOf, limitOf, capOf, busy, builders, afford, startUpgrade, rush, rushCost, isDeco, getWorld, unitLv, unitCap, startResearch, researchSecs, fx, canSkip, skipPost, postLv, HOME, hallCap, upgradeLock } from './save.js';
 import { openSheet, closeSheet, toast, costHtml, time } from './ui.js';
 import { icon, buildingCard, unitCard, iconCanvas } from './art.js';
 import { sfx } from './audio.js';
@@ -14,7 +14,7 @@ const fits = c => Object.values(c).every(v => v <= capOf());
 // Why this one matters, and how much (higher = sooner).
 function advice(e) {
   const h = hallLv(), d = B[e.t], behind = h - e.lv;
-  const need = h < B.hall.max && !fits(cost('hall', h + 1));
+  const need = h < hallCap() && !fits(cost('hall', h + 1));
   if (e.t === 'shed' && need) return [95, 'Your storage is too small for the next Rage Hall'];
   if (e.t === 'hall') { const lag = S.yard.filter(x => !isDeco(x) && x.t !== 'hall' && x.t !== 'fence' && x.lv < Math.min(h, B[x.t].max)).length; return need ? [20, 'Needs more storage first'] : lag > 4 ? [45, `${lag} buildings can still catch up first`] : [90, 'Unlocks more buildings and higher levels']; }
   if (d.kind === 'prod') { const poor = Object.keys(RES).sort((a, b) => S.res[a] - S.res[b])[0] === d.res; return [60 + behind * 8 + (poor ? 10 : 0), poor ? `You are lowest on ${RES[d.res].name}` : `Makes more ${RES[d.res].name}`]; }
@@ -32,8 +32,8 @@ function items() {
   for (const e of S.yard) {
     if (isDeco(e) || e.up || e.fresh || e.lv >= B[e.t].max) continue;
     const key = e.t + e.lv; if (seen.has(key)) { out.find(o => o.key === key).n++; continue; } seen.add(key);
-    const to = e.lv + 1, c = cost(e.t, to), bt = buildTime(e.t, to) * (1 - fx().build), lock = e.t !== 'hall' && to > h, [score, why] = advice(e), can = afford(c) && !lock && (free || !bt);
-    out.push({ key, g: groupOf(e.t), n: 1, score: score + (can ? 200 : lock ? -200 : 0), can, lock, why: lock ? `Needs Rage Hall ${to}` : why, img: buildingCard(e.t, to, 52), name: B[e.t].name, lv: `${e.lv} → ${to}`, c, bt, act: 'up:' + e.id });
+    const to = e.lv + 1, c = cost(e.t, to), bt = buildTime(e.t, to) * (1 - fx().build), lock = upgradeLock(e), [score, why] = advice(e), can = afford(c) && !lock && (free || !bt);
+    out.push({ key, g: groupOf(e.t), n: 1, score: score + (can ? 200 : lock ? -200 : 0), can, lock, why: lock || why, img: buildingCard(e.t, to, 52), name: B[e.t].name, lv: `${e.lv} → ${to}`, c, bt, act: 'up:' + e.id });
   }
   for (const t of Object.values(SHOP_TABS).flatMap(s => s.list)) {
     const left = limitOf(t) - countOf(t); if (left < 1) continue;
@@ -70,7 +70,7 @@ function pick(v) {
   if (a === 'fin') { if (!e || !e.up) return upgradesMenu(); if (!rush(e)) return toast('Not enough Golden Ducks.'); sfx('build'); return again(); }
   if (a === 'up') {
     if (!e) return; const to = e.lv + 1, c = cost(e.t, to);
-    if (e.t !== 'hall' && to > hallLv()) return toast(`Upgrade your Rage Hall to level ${to} first.`);
+    const lock = upgradeLock(e); if (lock) return toast(lock);
     if (!afford(c)) return poor(c);
     if (!startUpgrade(e)) return toast('All builders are busy.');
     sfx('build'); tutNote('up:' + e.t); return again();

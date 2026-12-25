@@ -8,7 +8,7 @@ import { once, rgb, mix, rgba, rnd, grain, treePic, farLand, castOf, puff, cloud
 
 export const T = 32;               // world px per tile (game logic units)
 export const HW = HWI, HH = HHI;   // half tile width / height on screen at zoom 1
-export const V = { cv: null, g: null, W: 0, H: 0, dpr: 1, cam: { x: 0, y: 0, z: 1 }, bounds: null, scene: null, t: 0, zmin: .3, zmax: 2, iso: true, shake: 0, sx: 0, sy: 0 };
+export const V = { cv: null, g: null, W: 0, H: 0, dpr: 1, cam: { x: 0, y: 0, z: 1 }, bounds: null, scene: null, t: 0, zmin: .3, zmax: 2, iso: true, boardSize: GRID, shake: 0, sx: 0, sy: 0 };
 
 export function initView(cv) {
   V.cv = cv; V.g = cv.getContext('2d');
@@ -112,11 +112,11 @@ export function toWorld(sx, sy) {
 // Screen position of a tile point (tiles, not world px).
 export const tileScreen = (tx, ty, h = 0) => toScreen(tx * T, ty * T, h);
 
-export function fitYard(close = true) {
-  V.iso = true;
-  const w = GRID * HW * 2, h = GRID * HH * 2;
+export function fitYard(close = true, N = GRID) {
+  V.iso = true; V.boardSize = N;
+  const w = N * HW * 2, h = N * HH * 2;
   const fit = Math.min(V.W / (w + 60), (V.H - 120) / (h + 140));
-  V.zmin = Math.max(.22, fit * .92);
+  V.zmin = Math.max(N === GRID ? .22 : .12, fit * .92);
   V.zmax = 1.7;
   V.cam.z = close ? Math.max(fit, Math.min(1.05, V.W / (w * .5))) : fit;
   V.cam.x = 0; V.cam.y = h / 2 + 10;
@@ -146,8 +146,8 @@ export function stepShake(dt) {
 const M = 9, GS = .75, DROP = 150; // margin tiles, ground canvas scale, height of the cliff
 let ground = null, groundKey = ''; const grounds = new Map(); // the last few, so going back and forth is instant
 function hsh(i, j) { let h = (i * 374761393 + j * 668265263) >>> 0; h = (h ^ (h >>> 13)) * 1274126177 >>> 0; return (h ^ (h >>> 16)) >>> 0; }
-function makeGround(theme, haze) {
-  const n = GRID + M * 2, c = document.createElement('canvas');
+function makeGround(theme, haze, N) {
+  const n = N + M * 2, c = document.createElement('canvas');
   c.width = Math.ceil(n * HW * 2 * GS); c.height = Math.ceil((n * HH * 2 + 40 + DROP) * GS);
   const g = c.getContext('2d');
   g.scale(GS, GS);
@@ -173,7 +173,7 @@ function makeGround(theme, haze) {
   for (let x = 0; x < c.width; x += 4) { const wx = x / GS, top = by - Math.abs(wx - bx) * HH / HW, k = g.createLinearGradient(0, (top + DROP * .35) * GS, 0, (top + DROP) * GS); k.addColorStop(0, 'rgba(0,0,0,0)'); k.addColorStop(1, '#000'); g.fillStyle = k; g.fillRect(x, (top + DROP * .35) * GS, 4, DROP * GS); }
   g.restore();
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const ti = i - M, tj = j - M, inside = ti >= 0 && tj >= 0 && ti < GRID && tj < GRID;
+    const ti = i - M, tj = j - M, inside = ti >= 0 && tj >= 0 && ti < N && tj < N;
     const ch = ((ti >> 1) + (tj >> 1)) & 1;
     dia(i, j, 1.02, 1.02, inside ? inn[ch] : out[(i + j) & 1]);
   }
@@ -186,7 +186,7 @@ function makeGround(theme, haze) {
   }
   // blades, flowers and pebbles, or wind ripples and little humps of snow
   for (let i = 0; i < 2600; i++) {
-    const u = R() * n, v = R() * n, [x, y] = P(u, v), inside = u > M && v > M && u < M + GRID && v < M + GRID, q = R();
+    const u = R() * n, v = R() * n, [x, y] = P(u, v), inside = u > M && v > M && u < M + N && v < M + N, q = R();
     if (snow) {
       if (q < .5) { g.strokeStyle = `rgba(110,146,200,${inside ? .2 : .28})`; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 8, y - 3, x + 14 + R() * 10, y + 1); g.stroke(); }
       else if (q < .62) { g.fillStyle = 'rgba(100,136,196,.3)'; g.beginPath(); g.ellipse(x + 1.5, y + 1.5, 7, 3, 0, 0, 7); g.fill(); g.fillStyle = lair ? '#c0d8ee' : '#fff'; g.beginPath(); g.ellipse(x, y, 6, 2.8, 0, 0, 7); g.fill(); }
@@ -199,7 +199,7 @@ function makeGround(theme, haze) {
     }
   }
   // the Yard's edge: a worn curb, light on the near side and shaded on the far side
-  const E = [P(M, M), P(M + GRID, M), P(M + GRID, M + GRID), P(M, M + GRID)], ring = (d, col, w) => { g.strokeStyle = col; g.lineWidth = w; g.lineJoin = 'round'; g.beginPath(); E.forEach(([x, y], i) => i ? g.lineTo(x, y + d) : g.moveTo(x, y + d)); g.closePath(); g.stroke(); };
+  const E = [P(M, M), P(M + N, M), P(M + N, M + N), P(M, M + N)], ring = (d, col, w) => { g.strokeStyle = col; g.lineWidth = w; g.lineJoin = 'round'; g.beginPath(); E.forEach(([x, y], i) => i ? g.lineTo(x, y + d) : g.moveTo(x, y + d)); g.closePath(); g.stroke(); };
   ring(4, snow ? 'rgba(80,110,170,.35)' : 'rgba(20,50,16,.35)', 7); ring(0, snow ? '#ffffff' : mix(inn[0], '#fff8d0', .4), 5); ring(-1.2, 'rgba(255,255,255,.35)', 1.5);
   // the sun comes from the upper left, and the woods lay a ring of shade on the grass
   let k = g.createLinearGradient(W * .22, H * .1, W * .78, H * .92); k.addColorStop(0, snow ? 'rgba(255,226,190,.42)' : 'rgba(255,240,150,.32)'); k.addColorStop(.45, 'rgba(255,240,190,0)'); k.addColorStop(1, snow ? 'rgba(60,70,170,.3)' : 'rgba(10,30,80,.32)'); g.fillStyle = k; g.fillRect(0, 0, W, H + 60);
@@ -207,9 +207,9 @@ function makeGround(theme, haze) {
   const trees = [];
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const ti = i - M, tj = j - M, h = hsh(i + 7, j + 3);
-    const dOut = Math.max(-ti - 1, -tj - 1, ti - GRID, tj - GRID); // tiles outside the yard
-    const near = (ti >= GRID || tj >= GRID) ? 3 : 2;
-    if (dOut < near || HOL.on && ti >= GRID && ti < GRID + 7 && tj > 11 && tj < GRID) continue; // room for the holiday cart
+    const dOut = Math.max(-ti - 1, -tj - 1, ti - N, tj - N); // tiles outside the yard
+    const near = (ti >= N || tj >= N) ? 3 : 2;
+    if (dOut < near || HOL.on && ti >= N && ti < N + 7 && tj > 11 && tj < N) continue; // room for the holiday cart
     if (h % 100 < 40 + dOut * 7) trees.push([i + .5 + ((h >> 8) % 10 - 5) / 20, j + .5 + ((h >> 12) % 10 - 5) / 20, h]);
   }
   trees.sort((p, q) => (p[0] + p[1]) - (q[0] + q[1]));
@@ -239,18 +239,18 @@ export function edgeTint(c) {
 export function drawGround(theme = 'home') {
   const g = V.g, evg = theme === 'lair' && !HOL.snow ? HOL.lg : theme === 'home' && HOL.on ? HOL.yg : null;
   const bg = evg ? evg[2] : theme === 'lair' ? '#34496a' : HOL.snow ? '#9db2c6' : '#2c5020', haze = evg ? bg : theme === 'lair' ? '#3d5a88' : HOL.snow ? '#8fb2dc' : '#7fae9a';
-  const key = theme + (HOL.on ? '*' + HOL.ev : ''); if (!ground || groundKey !== key) { ground = grounds.get(key); if (!ground) { ground = makeGround(theme, haze); if (grounds.size > 2) grounds.clear(); grounds.set(key, ground); } groundKey = key; }
+  const N = V.boardSize || GRID, key = theme + ':' + N + (HOL.on ? '*' + HOL.ev : ''); if (!ground || groundKey !== key) { ground = grounds.get(key); if (!ground) { ground = makeGround(theme, haze, N); if (grounds.size > 2) grounds.clear(); grounds.set(key, ground); } groundKey = key; }
   g.fillStyle = haze; g.fillRect(0, 0, V.W, V.H); edgeTint(haze);
   const cz = V.cam.z, [x, y] = tileScreen(-M, -M), z = cz / GS;
   g.imageSmoothingEnabled = true;
   // the far woods drift a little slower than the hill when you drag, so the drop looks deep
-  const far = farLand(haze, HOL.snow, key), fw = 4300 * cz, fh = 3300 * cz, fx = V.W / 2 - V.cam.x * cz * .82 + V.sx - fw / 2, fy = V.H / 2 - (V.cam.y - GRID * HH) * cz * .82 + V.sy - fh * .47;
+  const far = farLand(haze, HOL.snow, key), fw = 4300 * cz, fh = 3300 * cz, fx = V.W / 2 - V.cam.x * cz * .82 + V.sx - fw / 2, fy = V.H / 2 - (V.cam.y - N * HH) * cz * .82 + V.sy - fh * .47;
   g.drawImage(far, fx, fy, fw, fh);
   const w = ground.width * z, h = ground.height * z, gx = x - ground.ox * z, gy = y - ground.oy * z;
   g.drawImage(ground, gx, gy, w, h);
   cloudShade(g, gx, gy, w, h, V.t, cz);
   // mist rolling along the foot of the cliff
-  const n = (GRID + M * 2) * HW * cz, mist = mix(haze, '#ffffff', HOL.snow ? .55 : .3);
+  const n = (N + M * 2) * HW * cz, mist = mix(haze, '#ffffff', HOL.snow ? .55 : .3);
   for (let i = 0; i < 16; i++) { const p = ((i / 16 * 2 - 1) + V.t * .004 * (i % 2 ? 1 : -1) + 5) % 2 - 1, px = x + p * n, py = y + (2 - Math.abs(p)) * n / 2 + (130 + Math.sin(V.t * .3 + i * 2) * 12) * cz, r = (190 + i % 4 * 46) * cz; if (px > -r && px < V.W + r && py - r < V.H) puff(g, px, py, r, mist, .62); }
 }
 

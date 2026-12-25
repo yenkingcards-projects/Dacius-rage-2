@@ -1,10 +1,10 @@
 // The Sprawl: the hex world map. Tap a hex to see it; raid hexes next to your land.
 import { TILE, RES, WORLD_R, U, UNIT_ORDER, BARR, FORT, SKIP_NEED, POST_PAY, skipCost, HEROES, HERO_ORDER, PERKS, POSSUM_B, AUTO_NEED } from './data.js';
-import { S, getWorld, bonus, persist, armyRoom, armyPower, garrisonCap, marchingTo, sendMarch, postLv, barrLv, holdPower, HOME, armyAt, marchTime, roomLeft, afford, canSkip, skipWins, skipPost, buildBarracks, queueAt, fortsAt, fortSlots, inVoid, attacksOn, hasHero, perk, isRally, setRally, rallyAll } from './save.js';
+import { S, getWorld, bonus, persist, armyRoom, armyPower, garrisonCap, marchingTo, sendMarch, postLv, barrLv, holdPower, HOME, armyAt, marchTime, roomLeft, afford, canSkip, skipWins, skipPost, buildBarracks, queueAt, fortsAt, fortSlots, inVoid, attacksOn, hasHero, perk, isRally, setRally, rallyAll, postEffect, specializePost } from './save.js';
 import { key, unkey, canRaid, visible, ownedNb, surround, hexDist, TERRAIN, NB, seenKeys } from './world.js';
-import { npc, RIVALS, flatUntil, where, patrols, possumAt } from './npc.js';
+import { npc, RIVALS, flatUntil, where, patrols, possumAt, capitalOf, kingdomAura, KINGDOMS } from './npc.js';
 import { lootTotal } from './camp.js';
-import { campFor, liveTile, foePower, atkPower, marchable, marchOn, autoOK, autoWins, holeHex, enterVoid, leaveVoid, voidSize, riftOpen, RIFT_PROD, RIFT_GOLD, claimable, cleared, tileName } from './conquer.js';
+import { campFor, liveTile, foePower, atkPower, marchable, marchOn, autoOK, autoWins, holeHex, enterVoid, leaveVoid, voidSize, riftOpen, RIFT_PROD, RIFT_GOLD, claimable, cleared, tileName, startCampaign, campaignActive, cancelCampaign, campaignRouteError, CAMPAIGN_MAX } from './conquer.js';
 export { campFor, liveTile };
 import { V, toScreen, edgeTint } from './view.js';
 import { openSheet, closeSheet, costHtml, toast, $, time, patchKids } from './ui.js';
@@ -17,17 +17,19 @@ import { RELICS } from './relics.js';
 import { trainMenu, troopMaker } from './train.js';
 import { reportsMenu, reportsBtn, collectBtn, doCollectAll } from './reports.js';
 import { outpostsMenu, threats, defendPlan } from './outposts.js';
+import { GARDENS, gardenRegions, gardenProgress, VOID_TERRAIN, terrainGuard } from './gardens.js';
+import { ROLES, ROLE_NEED } from './voidposts.js';
 
 const HS = 44, SQ3 = Math.sqrt(3);
 const center = (q, r) => [HS * 1.5 * q, HS * SQ3 * (r + q / 2)];
-let go = null, sel = null, sendFrom = null; // sendFrom: picking where this hex's crew should march (your land, or a hex to take)
+let go = null, sel = null, sendFrom = null, routePlan = null; // sendFrom: picking where this hex's crew should march (your land, or a hex to take)
 let sorted = [], sortW = null; // hexes from the back to the front
 export const sprawl = { enter, exit, draw, tap, pick: v => v === 'stop' && stopSend() };
 // Your land is blue everywhere on the map. Gold dashes mean you can raid it now.
 const MINE = '#2f7ff0', MINE_HI = '#8fd0ff';
 
 function enter(nav) {
-  go = nav; sel = null; sendFrom = null; V.iso = false;
+  go = nav; sel = null; sendFrom = null; routePlan = null; V.iso = false;
   const ext = HS * 1.5 * (S.world.R || WORLD_R) + HS * 2;
   V.zmin = Math.min(.5, Math.min(V.W, V.H) / (ext * 2)); V.zmax = 2;
   V.cam.z = Math.max(V.zmin, Math.min(1.2, Math.min(V.W, V.H) / (HS * 12)));
@@ -51,6 +53,11 @@ const replays = () => [
 ];
 let tipAt = 0;
 function tipBar() {
+  if (routePlan) {
+    const n = routePlan.route.length;
+    patchKids($('#bar'), `<button data-y="routecancel" class="rb home t">Cancel</button><div class="maptip"><b>Campaign route · ${n}/${CAMPAIGN_MAX}</b><br><small>Tap adjacent enemy hexes to queue them. Tap last target to undo.</small><div class="tabs" style="margin-top:6px"><button data-y="routego" class="main">Launch</button></div></div>`);
+    return;
+  }
   if (sendFrom) {
     patchKids($('#bar'), `<button data-y="nosend" class="rb home t">✕<br>Cancel</button><div class="maptip"><b>Send troops from ${placeName(sendFrom)}</b><br><small>Tap your land to move them, or a hex next to it to take it.</small></div>`);
     return;
@@ -58,7 +65,7 @@ function tipBar() {
   const b = bonus(), n = npc(), mine = n.parties.filter(p => S.world.owned[p.to]).length, v = inVoid();
   const hole = S.hole ? `<button data-y="hole" class="rb side t">${icon('hole', 30)}${v ? 'Sprawl' : 'Void'}</button>` : '';
   patchKids($('#bar'), `<button data-y="yard" class="rb home t">${icon('yard', 46)}Home</button><button data-y="maker" class="rb up t">${icon('crew', 30)}Troops</button>${postsBtn()}${hole}${reportsBtn('m')}${collectBtn('m')}
-    <div class="maptip"><b>${v ? 'The Void · ' : ''}Land ${b.land - (S.parked ? S.parked.land : 0)}</b> · +${Math.round(b.prod * 100)}%<br><small>${mine ? `<b style="color:#ffb070">${mine} war ${mine > 1 ? 'parties are' : 'party is'} coming. Tap to fight.</b>` : 'Tap your land to send troops.'}</small></div>`);
+    <div class="maptip"><b>${v ? 'The Void · ' : ''}Land ${b.land - (S.parked ? S.parked.land : 0)}</b> · +${Math.round(b.prod * 100)}%<br><small>${mine ? `<b style="color:#ffb070">${mine} war ${mine > 1 ? 'parties are' : 'party is'} coming. Tap to fight.</b>` : 'Tap your land to send troops.'}</small>${v ? `<button class="garden-link" data-y="gardens">Gardens ${GARDENS.filter(g => S.gardens && S.gardens[g.id]).length}/12 lit</button>` : ''}${v && S.campaign ? `<br><button data-y="campaign" class="mini main" style="margin-top:4px">${campaignActive() ? `Campaign ${S.campaign.done}/${S.campaign.route.length}` : 'Last campaign'}</button>` : ''}</div>`);
 }
 // The Outposts board button: a red dot when land needs defending, gold when a barracks is free.
 function postsBtn() {
@@ -68,15 +75,31 @@ function postsBtn() {
 }
 // Center the map on a hex and open it.
 function focus(k) { const t = getWorld().get(k); if (!t) return; const [x, y] = center(t.q, t.r); V.cam.x = x; V.cam.y = y; sel = k; info(t); }
-function exit() { sendFrom = null; }
+function exit() { sendFrom = null; routePlan = null; }
 function stopSend() { sendFrom = null; sel = null; tipBar(); }
-export const mapBar = a => { if (a === 'reports') reportsMenu(); if (a === 'collectall' && doCollectAll()) tipBar(); if (a === 'nosend') stopSend(); if (a === 'hole') holeSheet(); if (a === 'maker') troopMaker(null, { back: closeSheet }); if (a === 'posts') outpostsMenu({ onGo: focus }); };
+export const mapBar = a => { if (a === 'reports') reportsMenu(); if (a === 'collectall' && doCollectAll()) tipBar(); if (a === 'nosend') stopSend(); if (a === 'hole') holeSheet(); if (a === 'gardens' && inVoid()) gardenSheet(); if (a === 'maker') troopMaker(null, { back: closeSheet }); if (a === 'posts') outpostsMenu({ onGo: focus }); if (a === 'campaign') campaignSheet(); if (a === 'routecancel') stopRoute(); if (a === 'routego') launchRoute(); };
+function stopRoute() { routePlan = null; sel = null; tipBar(); }
+function launchRoute() {
+  if (!routePlan) return;
+  const p = routePlan, result = startCampaign(p.from, p.route, p.want);
+  if (!result.ok) return toast(result.reason);
+  persist(); sfx('rally'); stopRoute(); toast('Your campaign has begun!');
+}
+function campaignSheet() {
+  const c = S.campaign; if (!c) return;
+  const body = `<p><b>${c.done} of ${c.route.length} targets claimed</b> · ${c.active ? 'marching' : c.status}</p>
+    <p class="sub">${c.active ? 'Your surviving crew will march from the hex they take to the next target. Lose a fight, run short on strength, or reach an unfamiliar level or lair and the campaign stops.' : c.reason || 'Campaign ended.'}</p>
+    <div class="list">${c.route.map((k, i) => `<div class="ucard"><div><b>${i + 1}. Hex ${k}</b><br><small>${i < c.done ? 'Claimed' : i === c.done && c.active ? 'Marching now' : c.active ? 'Queued' : 'Not taken by campaign'}</small></div><div class="r"><button data-a="p:${i}" class="mini">Map</button></div></div>`).join('')}</div>`;
+  openSheet('Void campaign', body, c.active ? [{ label: 'Stop after current march', fn: () => { cancelCampaign(); persist(); closeSheet(); tipBar(); toast('Campaign stopped after this march.'); } }] : [],
+    { wide: true, key: 'campaign', pick: i => { const k = c.route[Number(i)]; if (k) { closeSheet(); focus(k); } } });
+}
+
 
 // What you can see only changes when your land changes, so work it out once.
 let seenKey = '', seen = new Set();
 function seenSet(W, owned) {
-  const k = S.world.seed + ':' + Object.keys(owned).length + ':' + Object.keys(S.pb).length + ':' + Object.keys(owned).join('|');
-  if (k !== seenKey) { seenKey = k; const far = {}; for (const h in S.pb) if (S.pb[h] === 'tower') far[h] = 1; seen = seenKeys(W, owned, far); }
+  const k = S.world.seed + ':' + Object.keys(owned).length + ':' + Object.keys(S.pb).length + ':' + Object.entries(S.postRoles || {}).map(([h, role]) => h + ':' + role).join('|') + ':' + Object.keys(owned).join('|');
+  if (k !== seenKey) { seenKey = k; const far = {}; for (const h in S.pb) if (S.pb[h] === 'tower') far[h] = 1; if (inVoid()) for (const h in S.postRoles) { const n = postEffect(h).sight; if (n) far[h] = n; } seen = seenKeys(W, owned, far); }
   return seen;
 }
 function hexPath(g, x, y, s) {
@@ -122,6 +145,7 @@ function badges(g, k, s) {
     g.fillStyle = '#0e1a30'; g.fillRect(px - 2, top - 1, 4, s * .8); g.fillStyle = '#e8e0c8'; g.fillRect(px - 1, top, 2, s * .78);
     g.beginPath(); g.moveTo(px + 1, top); g.quadraticCurveTo(px + s * .25, top + s * .05 + w, px + s * .5, top + s * .12 + w); g.lineTo(px + 1, top + s * .32); g.closePath(); g.fillStyle = '#ffd04a'; g.fill(); g.strokeStyle = '#0e1a30'; g.lineWidth = 1.5; g.stroke();
   }
+  const role = postEffect(k).role; if (role && s > 18) { g.imageSmoothingEnabled = true; g.drawImage(iconCanvas(ROLES[role].icon), x + s * .35, y + s * .05, s * .48, s * .48); }
   if (fortsAt(k).length) { g.imageSmoothingEnabled = true; g.drawImage(iconCanvas('shield'), x - s * .78, y - s * .3, s * .46, s * .46); }
   if (pl > 5) { g.font = `900 ${s * .3}px system-ui, sans-serif`; g.fillStyle = '#0e1a30'; g.fillRect(x - s * .5, y - s * .84, s * .62, s * .32); g.fillStyle = '#ffd04a'; g.fillText('Lv' + pl, x - s * .19, y - s * .67); }
   else for (let i = 0; i < pl; i++) { g.fillStyle = '#0e1a30'; g.fillRect(x - s * .5 + i * s * .2 - 1, y - s * .72 - 1, s * .15 + 2, s * .15 + 2); g.fillStyle = '#ffd04a'; g.fillRect(x - s * .5 + i * s * .2, y - s * .72, s * .15, s * .15); }
@@ -152,7 +176,7 @@ function draw() {
     const [x, y] = toScreen(...center(t.q, t.r)), k = key(t.q, t.r); if (x < -s * 2 || y < -s * 2 || x > V.W + s * 2 || y > V.H + s * 2 || !SEEN.has(k)) continue;
     const mine = !!owned[k], rv = n.rival[k], raid = !mine && canRaid(W, owned, t.q, t.r);
     // land that isn't yours sits in shadow, so your blue stands out
-    drawHex(g, x, y, s, TERRAIN[t.land] ? t.land : 'meadow', t.land === 'lake' ? '' : mine ? MINE : rv !== undefined ? RIVALS[rv].dark : '', (t.q * 5 + t.r * 11 & 1023) % 3, snow, mine || t.land === 'lake' ? 0 : raid ? .04 : .3);
+    drawHex(g, x, y, s, t.voidTerrain || (TERRAIN[t.land] ? t.land : 'meadow'), t.land === 'lake' ? '' : mine ? MINE : rv !== undefined ? RIVALS[rv].dark : '', (t.q * 5 + t.r * 11 & 1023) % 3, snow, mine || t.land === 'lake' ? 0 : raid ? .04 : .3);
   }
   borders(g, W, SEEN, n, s);
   for (const t of sorted) {
@@ -169,6 +193,12 @@ function draw() {
     else if (rv !== undefined && !mine) rivalIcon(g, rv, x, y, s);
     else if (t.type === 'home' && inVoid()) blackHole(g, x, y, s * .8);
     else drawMark(g, t, x, y, s, mine, t.res && RES[t.res] ? RES[t.res].color : '#ffd04a', snow, V.t);
+    if (n.capitals && n.capitals[k]) {
+      const col = mine ? '#8fd0ff' : '#ffd04a';
+      hexPath(g, x, y, s * .72); g.lineWidth = Math.max(2, s * .07); g.strokeStyle = col; g.stroke();
+      g.drawImage(iconCanvas('shield'), x - s * .25, y - s * .94, s * .5, s * .5);
+      if (s > 24) { g.fillStyle = 'rgba(14,14,26,.85)'; g.fillRect(x - s * .75, y - s * 1.14, s * 1.5, s * .32); g.fillStyle = col; g.fillText(mine ? 'LIBERATED' : 'CAPITAL', x, y - s * .99); }
+    }
     const fl = !mine && n.flat[k] > now;
     if (fl) rubble(g, x, y, s);
     if (s > 22 && t.type !== 'home') { const L = liveTile(t).L; g.lineWidth = 3.4 * Math.max(.8, z); g.lineJoin = 'round'; g.strokeStyle = 'rgba(16,14,36,.85)'; g.strokeText(L, x, y + s * .55); g.fillStyle = fl ? '#9aff8a' : rv !== undefined ? '#ffb070' : '#fff'; g.fillText(L, x, y + s * .55); }
@@ -185,6 +215,7 @@ function draw() {
     g.fillStyle = '#1a1410'; g.font = `900 ${h * .86}px system-ui, sans-serif`; g.fillText('x' + sr.mul, x, by + h * .54);
   }
   for (const k in owned) badges(g, k, s);
+  if (dark) drawGardens(g, W, SEEN, s);
   // duck patrols wandering about
   for (const [q, r, f] of patrols(W, now)) {
     const [x, y] = toScreen(...center(q, r)); if (x < -20 || y < -20 || x > V.W + 20 || y > V.H + 20) continue;
@@ -195,6 +226,13 @@ function draw() {
   for (const p of n.parties) drawGroup(g, p, now, s, z, SEEN);
   for (const c of n.carts) drawGroup(g, c, now, s, z, SEEN, true);
   for (const m of S.marches) drawMarch(g, m, now, s, z);
+  const path = routePlan?.route || (campaignActive() ? S.campaign.route.slice(S.campaign.done) : null);
+  if (path?.length) {
+    g.save(); g.strokeStyle = '#8affce'; g.fillStyle = '#12352f'; g.lineWidth = Math.max(3, s * .1); g.setLineDash([s * .22, s * .12]); g.beginPath();
+    path.forEach((k, i) => { const [x, y] = toScreen(...center(...unkey(k))); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); g.setLineDash([]);
+    path.forEach((k, i) => { const [x, y] = toScreen(...center(...unkey(k))); hexPath(g, x, y, s * .75); g.stroke(); g.fillStyle = '#12352f'; g.beginPath(); g.arc(x, y, Math.max(8, s * .22), 0, 7); g.fill(); g.font = `900 ${Math.max(10, s * .32)}px system-ui`; g.fillStyle = '#8affce'; g.fillText((routePlan ? i : i + S.campaign.done) + 1, x, y); }); g.restore();
+  }
+
   // clouds drifting high over everything, with their shadows below, then evening light in the corners
   for (let i = 0; i < 4; i++) { const cx = ((V.t * (6 + i * 2) + i * 311) % (V.W + 400)) - 200, cy = (i * 197 + 60) % Math.max(1, V.H); for (let j = 0; j < 3; j++) puff(g, cx + j * 44 + 26, cy + (j % 2) * 14 + 70, 62 + j * 8, '#101a40', .16); for (let j = 0; j < 4; j++) puff(g, cx + j * 40, cy + (j % 2) * 14, 54 + j * 6, dark ? '#a080d8' : '#e4eefb', .2); }
   air(g, V.W, V.H, V.t, { snow, sun: dark ? .2 : .8, corner: .5 });
@@ -268,7 +306,7 @@ function tap(wx, wy) {
   // marching groups first (unless you are picking where to send troops)
   const n = npc(), now = Date.now();
   let gb = null, gd = HS * .7;
-  if (!sendFrom) for (const p of [...n.parties, ...n.carts]) { const [q, r] = where(p, now), [cx, cy] = center(q, r), d = Math.hypot(cx - wx, cy - wy + 8); if (d < gd) { gd = d; gb = p; } }
+  if (!sendFrom && !routePlan) for (const p of [...n.parties, ...n.carts]) { const [q, r] = where(p, now), [cx, cy] = center(q, r), d = Math.hypot(cx - wx, cy - wy + 8); if (d < gd) { gd = d; gb = p; } }
   if (gb) { sel = 'g' + gb.id; sfx('tap'); return groupInfo(gb); }
   const q = Math.round(wx / (HS * 1.5));
   let best = null, bd = 1e9;
@@ -279,6 +317,13 @@ function tap(wx, wy) {
   if (!best || bd > HS) { sel = null; return; }
   const W = getWorld(), k = key(...best), t = W.get(k);
   if (!t) { sel = null; return; }
+  if (routePlan) {
+    const r = routePlan.route;
+    if (r.length > 1 && r[r.length - 1] === k) { r.pop(); tipBar(); return; }
+    const next = [...r, k], err = campaignRouteError(next);
+    if (err) return toast(err);
+    routePlan.route = next; sfx('tap'); tipBar(); return;
+  }
   if (sendFrom) {
     sfx('tap'); if (k === sendFrom) return stopSend();
     const from = sendFrom;
@@ -311,15 +356,16 @@ function groupInfo(p) {
 }
 export function groupReward(p) { const v = p.loot || Math.round(25 * Math.pow(p.power, 1.2)); return { planks: v, bolts: Math.round(v * .8), snacks: v }; }
 
-const placeName = k => { if (k === HOME) return 'your Yard'; const t = getWorld().get(k); return t.type === 'outpost' ? RES[t.res].name + ' Outpost' : t.type === 'lair' ? t.name + '\'s lair' : t.type === 'stronghold' ? 'Stronghold' : (TERRAIN[t.land] || TERRAIN.meadow).name + ' Post'; };
+const placeName = k => { if (k === HOME) return 'your Yard'; const t = getWorld().get(k); return t.type === 'outpost' ? RES[t.res].name + ' Outpost' : t.type === 'lair' ? t.name + '\'s lair' : t.type === 'stronghold' ? 'Stronghold' : (VOID_TERRAIN[t.voidTerrain] || TERRAIN[t.land] || TERRAIN.meadow).name + ' Post'; };
 const faces = (g, s = 34) => UNIT_ORDER.filter(u => g[u]).map(u => `<span><img src="${unitCard(u, s)}" width="${s}" height="${s}" alt="${U[u].name}"><em>${g[u]}</em></span>`).join('');
 // Pick a place on the map for this hex's crew to march to.
 function startSend(k) { closeSheet(); sendFrom = k; tipBar(); }
 
 // Land you hold: who guards it, its level, its barracks, and what you can do there.
 function landSheet(t, name) {
-  const k = key(t.q, t.r), nb = ownedNb(getWorld(), S.world.owned, t.q, t.r), g = S.garrison[k] || {}, used = armyRoom(g), pl = postLv(k), land = TERRAIN[t.land] || TERRAIN.meadow, again = () => landSheet(t, name);
-  const crew = faces(g), coming = armyRoom(marchingTo(k)), foe = npc().parties.filter(p => p.to === k);
+  const k = key(t.q, t.r), nb = ownedNb(getWorld(), S.world.owned, t.q, t.r), g = S.garrison[k] || {}, used = armyRoom(g), pl = postLv(k), land = VOID_TERRAIN[t.voidTerrain] || TERRAIN[t.land] || TERRAIN.meadow, again = () => landSheet(t, name);
+  const crew = faces(g), coming = armyRoom(marchingTo(k)), foe = npc().parties.filter(p => p.to === k), capital = capitalOf(k);
+  const crownText = capital ? `<div class="ucard row2">${icon('shield', 40)}<div><b>${capital.name} liberated</b><br><small>${capital.reward} for good. The reward survives even if this land is lost.</small></div></div>` : '';
   const L = pl + 1, wins = skipWins(L), sc = skipCost(L), ok = canSkip(k);
   const skip = `<div class="ucard row2">${icon('tower', 40)}<div><b>Outpost level ${pl}</b>${pl ? ` <small>+${Math.round(pl * POST_PAY * 100)}% income</small>` : ''}<br><small>${ok ? `You have won level ${L} on ${SKIP_NEED} outposts, so you can pay to skip it here.` : `Hold the Line to reach level ${L}. Win it on ${SKIP_NEED} outposts to unlock skipping (${Math.min(wins, SKIP_NEED)}/${SKIP_NEED}).`}</small>${ok ? `<br>${costHtml(sc)}` : ''}</div>${ok ? `<div class="r"><button class="mini ${afford(sc) ? 'main' : 'off'}" data-a="p:skip">Skip to ${L}</button></div>` : ''}</div>`;
   const b = S.barr[k], bl = barrLv(k), bn = bl + 1, q = queueAt(k), bc = bl < BARR.max ? BARR.cost(bn) : null, low = bc && pl < BARR.need[bn - 1];
@@ -329,13 +375,18 @@ function landSheet(t, name) {
   const rally = `<div class="ucard row2 ${rl ? 'rallyon' : ''}">${icon('flag', 40)}<div><b>Rally point</b> <small>${rl ? 'On' : 'Off'}</small><br><small>${rl ? 'No room limit here, so your army stays together in one place.' : 'Turn on to mass one big army here. It lifts the room limit, so nothing spreads out.'}</small>${free ? `<br><small>${free} crew free to move here.</small>` : ''}</div><div class="r"><button class="mini ${free ? 'main' : 'off'}" data-a="p:rallyall">Move all here</button><p></p><button class="mini" data-a="p:rally">${rl ? 'Turn off' : 'Turn on'}</button></div></div>`;
   const fs = fortsAt(k), slots = fortSlots(k);
   const fort = `<div class="ucard row2 ${slots ? '' : 'dim'}">${icon('shield', 40)}<div><b>Defenses</b>${slots ? ` <small>${fs.length}/${slots} turrets</small>` : ''}<br><small>${!slots ? `Reach outpost level ${FORT.need} to build turrets that stay here for good.` : fs.length ? 'They start every fight here and add to its strength.' : 'Build turrets that stay here for good. They start every fight for you.'}</small></div>${slots ? `<div class="r"><button class="mini ${fs.length < slots ? 'main' : ''}" data-a="p:fort">${fs.length ? 'Open' : 'Build'}</button></div>` : ''}</div>`;
-  openSheet(`${name} <small>yours</small>`, `<div class="stat"><span>Strength</span><b>${holdPower(k)}</b></div><div class="stat"><span>Garrison</span><b>${rl ? `${used} <small>no limit</small>` : `${used}/${garrisonCap(k)}`}</b></div>
+  const e = postEffect(k), specialty = inVoid() && t.type !== 'lair' ? `<div class="ucard row2">${icon(e.role ? ROLES[e.role].icon : 'tower', 40)}<div><b>${e.role ? ROLES[e.role].name : 'Specialize outpost'}</b><br><small>${e.role ? `${ROLES[e.role].desc} · ${e.links} links` : pl < ROLE_NEED ? `Reach outpost level ${ROLE_NEED} to specialize.` : 'Choose a resource, research, defense or scouting specialty. Connect neighboring specialties for stronger effects.'}</small></div>${pl >= ROLE_NEED ? '<div class="r"><button class="mini main" data-a="p:specialty">Choose</button></div>' : ''}</div>` : '';
+  openSheet(`${name} <small>yours</small>`, `${crownText}<div class="stat"><span>Strength</span><b>${holdPower(k)}</b></div><div class="stat"><span>Garrison</span><b>${rl ? `${used} <small>no limit</small>` : `${used}/${garrisonCap(k)}`}</b></div>
     ${crew ? `<div class="queue">${crew}</div>` : '<p class="sub">Nobody is guarding this land.</p>'}${coming ? '<p class="sub">Reinforcements on the way.</p>' : ''}
-    ${foe.length ? `<p class="hl">A war party of strength ${foe[0].power} arrives in ${time((foe[0].eta - Date.now()) / 1000)}!</p>` : ''}${rally}${skip}${fort}${barr}${nb.strong || t.land === 'hill' ? `<p class="sub">${nb.strong ? 'A Stronghold next door helps keep it safe.' : land.desc}</p>` : ''}`,
+    ${foe.length ? `<p class="hl">A war party of strength ${foe[0].power} arrives in ${time((foe[0].eta - Date.now()) / 1000)}!</p>` : ''}${rally}${skip}${specialty}${fort}${barr}${nb.strong ? '<p class="sub">A Stronghold next door helps keep it safe.</p>' : ''}${t.voidTerrain || t.land === 'hill' ? `<p class="sub"><b>${land.name}:</b> ${land.desc}</p>` : ''}${gardenTileInfo(t)}`,
     [{ label: `${icon('tower', 22)} Hold the Line`, cls: foe.length ? 'main' : '', fn: () => { closeSheet(); go('td', foe.length ? { party: foe[0].id, k } : { k }); } }, { label: `${icon('reinf', 22)} Send troops here`, cls: foe.length ? '' : 'main', off: !sources(k).length, fn: () => troops(bestSource(k), k, {}) }, ...(used ? [{ label: 'Send from here', fn: () => startSend(k) }] : [])],
     { key: 'land' + k, pick: v => {
       if (v === 'rallyall') { if (!free) return toast('No free crew to move.'); const n = rallyAll(k, keep); persist(); sfx('rally'); closeSheet(); return toast(n ? `Rally! ${n} crew marching to ${name}.` : 'No free crew to move.'); }
       if (v === 'rally') { setRally(rl ? null : k); persist(); toast(rl ? `Rally point off. Anything over the room limit spreads out over the next hour.` : `Rally point set at ${name}. No room limit here.`); return again(); }
+      if (v === 'specialty') {
+        const rows = Object.entries(ROLES).map(([id, d]) => `<div class="ucard row2">${icon(d.icon, 40)}<div><b>${d.name}</b><br><small>${d.desc}</small><br>${e.role === id ? '<b>Active</b>' : costHtml(d.cost)}</div><div class="r">${e.role !== id ? `<button class="mini ${afford(d.cost) ? 'main' : 'off'}" data-a="p:${id}">Choose</button>` : ''}</div></div>`).join('');
+        return openSheet('Void outpost specialization', '<p class="sub">Each linked neighboring specialized outpost boosts this one, up to 3 links. Changing role costs resources again. Losing the hex removes its specialty.</p><div class="list">' + rows + '</div>', [{ label: 'Back', fn: again }], { wide: true, key: 'specialty' + k, pick: id => { if (!specializePost(k, id)) return toast('Cannot specialize this outpost now.'); persist(); sfx('build'); toast(ROLES[id].name + ' established.'); again(); } });
+      }
       if (v === 'train') return trainMenu(k, { title: `Train at ${name}`, acts: [{ label: 'Back', fn: again }] });
       if (v === 'skip') { if (!skipPost(k)) return toast('Not enough resources.'); sfx('star'); persist(); toast(`Outpost level ${L}: +${Math.round(L * POST_PAY * 100)}% income.`); return again(); }
       if (v === 'fort') { closeSheet(); return go('td', { k, fort: 1 }); }
@@ -375,6 +426,11 @@ function troops(from, to, want, atk = false) {
     `${tabs}<div id="tr-head">${head()}</div>${lock}${have.length ? `<div class="ucard slide all"><div><b>All troops</b> <small id="sl-pct">${pct()}%</small><input type="range" min="0" max="100" step="5" value="${pct()}" data-sl="all" aria-label="All troops"></div></div><div class="list">${have.map(row).join('')}</div>` : '<p>No crew there to send.</p>'}`, [
     ...(atk ? [] : [{ label: isRally(to) ? 'Send all' : 'Fill up', off: !have.length || home || (!isRally(to) && roomLeft(to) <= 0), fn: fill }]),
     ...(auto ? [{ label: `${icon(atk ? 'raid' : 'reinf', 22)} ${atk ? 'March' : 'Send'}`, cls: 'main', off: !total(), fn: go2 }] : [{ label: `${icon('raid', 22)} Raid by hand`, cls: 'main', fn: byHand }]),
+    ...(atk && auto && inVoid() && !campaignActive() ? [{ label: 'Plan campaign', fn: () => {
+      if (!total()) return toast('Pick crew for the campaign first.');
+      routePlan = { route: [to], from: from === 'near' ? splitNear(to, want) : from, want: { ...want } };
+      closeSheet(); tipBar();
+    } }] : []),
   ], { wide: true, key: 'troops' + to + atk, pick: v => { if (v.startsWith('f:')) troops(v.slice(2), to, {}, atk); },
     slide: (v, n) => {
       if (v === 'all') { for (const u of have) want[u] = Math.round(src[u] * n / 100); for (const u of have) { const e = document.querySelector(`#sheet [data-sl="${u}"]`); if (e) e.value = want[u]; } }
@@ -395,7 +451,7 @@ function moveLine(from, to, want) {
 // The fight a march would have, worked out now: your strength with every multiplier, against theirs.
 function odds(from, to, want, secs) {
   const a = atkPower(want, from, to), f = foePower(getWorld().get(to)), win = a.power >= f, P = perk();
-  const why = [a.sr.k > 1 ? `Surrounded ${a.sr.n}/${a.sr.of}: x${a.mul}` : `Surround it for up to x2 (${a.sr.n}/${a.sr.of})`, P.atk ? `${HEROES[S.voidChamp].name} +${Math.round(P.atk * 100)}%` : '', S.pb[from] === 'tower' ? 'Tail Tower +20%' : ''].filter(Boolean).join(' · ');
+  const why = [terrainGuard(getWorld().get(to)) > 1 ? `Terrain: defenders x${terrainGuard(getWorld().get(to))}` : '', a.sr.k > 1 ? `Surrounded ${a.sr.n}/${a.sr.of}: x${a.mul}` : `Surround it for up to x2 (${a.sr.n}/${a.sr.of})`, P.atk ? `${HEROES[S.voidChamp].name} +${Math.round(P.atk * 100)}%` : '', S.pb[from] === 'tower' ? 'Tail Tower +20%' : ''].filter(Boolean).join(' · ');
   const say = !a.base ? 'Pick who marches.' : win ? (a.power >= f * 1.4 ? 'Easy win.' : 'You win, but some crew get bonked.') : `Too weak: ${f - a.power} more strength needed.`;
   return `<div class="vs ${a.base ? win ? 'win' : 'lose' : ''}"><div><small>Yours</small><b>${a.power}</b></div><div class="mid">VS</div><div><small>Theirs</small><b>${f}</b></div></div>
     <p class="sub c">${why}<br><b>${say}</b> · ${time(secs)} march</p>`;
@@ -410,14 +466,20 @@ function info(t0) {
     ? openSheet('The Black Hole', '<p>Your way home. Crew from your Yard come through here.</p>', [{ label: `${icon('reinf', 22)} Send troops`, off: !armyRoom(S.crew), fn: () => startSend(HOME) }, { label: `${icon('hole', 22)} Back to the Sprawl`, cls: 'main', fn: () => jump('home') }])
     : openSheet('Your Yard', '<p>Home sweet home. Everything starts here.</p>', [{ label: `${icon('reinf', 22)} Send troops`, off: !armyRoom(S.crew), fn: () => startSend(HOME) }, { label: 'Go home', cls: 'main', fn: () => { closeSheet(); go('yard'); } }]);
   const base = t; t = mine ? t : liveTile(t);
-  const name = t.rival !== undefined ? RIVALS[t.rival].name + ' fort' : t.type === 'lair' ? t.name : t.type === 'outpost' ? RES[t.res].name + ' Outpost' : TILE[t.type].name;
-  const land = TERRAIN[t.land] || TERRAIN.meadow, pb = possumAt(k);
+  const capital = capitalOf(k), name = capital ? capital.name : t.rival !== undefined ? RIVALS[t.rival].name + ' fort' : t.type === 'lair' ? t.name : t.type === 'outpost' ? RES[t.res].name + ' Outpost' : TILE[t.type].name;
+  const land = VOID_TERRAIN[t.voidTerrain] || TERRAIN[t.land] || TERRAIN.meadow, pb = possumAt(k);
   let body = `<p><b>Level ${t.L}</b> · ${land.name}${mine || t.type === 'lair' ? '' : ` · <b>Strength ${foePower(base)}</b>`}</p><p>${t.rival !== undefined ? `${RIVALS[t.rival].boss}'s crew holds this. Tougher than a duck camp, with more loot.` : TILE[base.type].desc}</p>`;
+  if (capital) body += `<div class="ucard row2">${icon('shield', 36)}<div><b>${HEROES[capital.id].name}'s echo capital</b><br><small>${capital.style}<br>Stronger fortress; its nearby forts gain a level while it stands.<br><b>${capital.won ? 'Liberation reward already earned.' : 'Liberate: ' + capital.reward + ' for good + 15 Golden Ducks.'}</b></small></div></div>`;
+  else if (t.rival !== undefined && inVoid() && RIVALS[t.rival].champ) {
+    const K = KINGDOMS[RIVALS[t.rival].champ];
+    body += `<p class="sub"><b>${K.name}:</b> ${K.style}${kingdomAura(k, t.rival) ? ' Capital aura: an extra level of defense.' : ''}</p>`;
+  }
   if (pb) body += `<div class="ucard row2">${icon('star', 30)}<div><b>${POSSUM_B[pb].name}</b><br><small>${POSSUM_B[pb].desc}${mine ? '' : ' Take the hex and it is yours.'}</small></div></div>`;
-  if (land.give || t.land === 'hill') body += `<p class="sub">${land.desc}</p>`;
+  if (t.voidTerrain || land.give || t.land === 'hill') body += `<p class="sub">${land.desc}</p>`;
+  body += gardenTileInfo(t);
   if (t.flat) body += `<p class="hl">Flattened! Weak for another ${time((flatUntil(k) - Date.now()) / 1000)}.</p>`;
   if (t.type === 'outpost') body += `<p>Pays ${(0.3 * (1 + t.L * .08) * 60).toFixed(0)} ${RES[t.res].name} a minute while you hold it.</p>`;
-  if (mine) return landSheet(t, t.type === 'camp' ? land.name + ' Post' : name);
+  if (mine) return landSheet(t, !capital && t.type === 'camp' ? land.name + ' Post' : name);
   const near = canRaid(W, owned, t.q, t.r), acts = [];
   if (near && t.type !== 'lair') {
     const sr = surround(W, owned, t.q, t.r), from = nearSrc(k).length > 1 ? 'near' : bestSource(k), ready = armyRoom(poolOf(from, k)), aw = autoWins(t.L);
@@ -435,6 +497,51 @@ function info(t0) {
   openSheet(name, body, acts);
 }
 
+// The twelve old windows, spread around the Void's inner and outer reaches.
+function drawGardens(g, W, seen, s) {
+  const { list } = gardenRegions(W, S.world.R);
+  for (const garden of list) {
+    if (!garden.beacon) continue;
+    const [x0,y0] = toScreen(...center(...unkey(garden.beacon)));
+    if (x0 < -60 || y0 < -60 || x0 > V.W + 60 || y0 > V.H + 60) continue;
+    const lit = !!(S.gardens && S.gardens[garden.id]), held = !!S.world.owned[garden.beacon], clear = seen.has(garden.beacon);
+    const w = Math.max(10, Math.min(22, s*.45)), x = x0 + s*.35, y = y0 - s*.62;
+    g.save();
+    if (lit) glow(g,x,y,w*2.3,garden.col,.7+.16*Math.sin(V.t*2));
+    g.strokeStyle = '#24152d'; g.lineWidth = 3; g.fillStyle = lit ? '#f9dd9b' : held ? garden.col : '#41354f';
+    // A little pitched roof over two windows. Unseen windows remain faint map signposts.
+    g.globalAlpha = clear || lit ? 1 : .58;
+    g.beginPath();g.moveTo(x-w*.65,y-w*.22);g.lineTo(x,y-w*.92);g.lineTo(x+w*.65,y-w*.22);g.closePath();g.fill();g.stroke();
+    g.fillStyle = '#2e2440';g.fillRect(x-w*.48,y-w*.22,w*.96,w*.95);g.strokeRect(x-w*.48,y-w*.22,w*.96,w*.95);
+    g.fillStyle = lit ? '#fff7cf' : held ? garden.col : '#82728e';
+    g.fillRect(x-w*.32,y-w*.05,w*.25,w*.53);g.fillRect(x+w*.07,y-w*.05,w*.25,w*.53);
+    if (lit) {g.strokeStyle = '#fff4b7';g.lineWidth=2;g.strokeRect(x-w*.48,y-w*.22,w*.96,w*.95);}
+    if (s>32 && (clear || lit)) {
+      const size=Math.max(10,s*.24);
+      g.font=`900 ${size}px system-ui, sans-serif`;g.lineWidth=3;g.strokeStyle='#24152d';
+      g.strokeText(garden.name.replace(' Garden',''),x,y-w*1.1);g.fillStyle=lit?'#fff7cf':garden.col;g.fillText(garden.name.replace(' Garden',''),x,y-w*1.1);
+    }
+    g.restore();
+  }
+}
+function gardenTileInfo(t) {
+  if (!inVoid()) return '';
+  const garden = gardenRegions(getWorld(),S.world.R).byTile[key(t.q,t.r)];
+  if (!garden) return '';
+  const beacon = garden.beacon === key(t.q,t.r), lit = !!(S.gardens && S.gardens[garden.id]);
+  return `<p class="sub"><i class="garden-pin" style="background:${garden.col}"></i><b>${garden.name}</b>${beacon ? ' · beacon window' : ''} · ${lit ? 'Seal restored; reward kept forever.' : garden.desc}</p>`;
+}
+function gardenSheet() {
+  const rows = gardenProgress(getWorld(), S.world.owned, S.gardens, S.world.R), lit = rows.filter(g => g.lit).length;
+  openSheet('The Twelve Fallen Gardens', `<div class="stat"><span>Garden Seals</span><b>${lit}/12</b></div>
+    <p>Light a window by claiming its beacon and half of its garden's land. Every seal adds a permanent bonus and 10 Golden Ducks, even if land is lost later.</p>
+    ${rows.map((g, i) => `<div class="ucard garden-card ${g.lit ? 'claim' : ''}"><div><i class="garden-pin" style="background:${g.col}"></i><b>${g.name}</b> <small>${g.lit ? 'Lit' : i < 6 ? 'Inner Void' : 'Outer Void'}</small><br>
+      <small>${g.lit ? 'Seal collected' : `${Math.min(g.have,g.need)}/${g.need} land · ${g.beaconOwned ? 'Beacon held' : 'Beacon not held'}`}</small>
+      <div class="vsbar"><i style="width:${g.lit ? 100 : Math.min(100, Math.round(g.have/g.need*100))}%;background:${g.col}"></i></div><small>${g.desc}</small></div>
+      <button class="mini" data-a="p:${g.id}">Find</button></div>`).join('')}`,
+    [], { wide:true, key:'gardens', pick:id => {const garden=rows.find(g=>g.id===id);if(!garden || !garden.beacon)return;closeSheet();const [x,y]=center(...unkey(garden.beacon));V.cam.x=x;V.cam.y=y;sel=garden.beacon; if(seenSet(getWorld(), S.world.owned).has(garden.beacon)) info(getWorld().get(garden.beacon)); }});
+}
+
 // ---- the black hole ----
 function holeSheet() {
   if (inVoid()) return openSheet('Back to the Sprawl?', '<p>Your land here stays yours and keeps paying double while you are away.</p>', [{ label: `${icon('hole', 22)} Back to the Sprawl`, cls: 'main', fn: () => jump('home') }, ...replays()]);
@@ -445,7 +552,7 @@ function holeSheet() {
 // First jump: choose who leads you into the Void. The rest of the champions are already there, grabbing land.
 function pickChamp(on) {
   const cards = HERO_ORDER.filter(hasHero).map(id => `<button class="hcard ${id === on ? 'on' : ''}" data-a="p:${id}"><img src="${heroCard(id, 48)}" width="48" height="48" alt=""><b>${HEROES[id].name}</b><small>${PERKS[id].desc}</small></button>`).join('');
-  openSheet('A black hole!', `<p>It leads to the Void: a land ${voidSize()}x as big, where every hex pays double. The other champions are already there, taking land from the ducks, possums and raccoons. A Rift Chest waits on the other side.</p><p><b>Who leads you in?</b> <small>You pick once.</small></p><div class="grid heroes">${cards}</div>`,
+  openSheet('A black hole!', `<p>It leads to the Void: a land ${voidSize()}x as big, where every hex pays double. The other champions are already there, taking land from the ducks, possums and raccoons. Each echo kingdom has a capital with its own prize and way of fighting. A Rift Chest waits on the other side.</p><p><b>Who leads you in?</b> <small>You pick once.</small></p><div class="grid heroes">${cards}</div>`,
     [{ label: `${icon('hole', 22)} Jump in with ${HEROES[on].name}`, cls: 'main', fn: () => jump('void', on) }], { wide: true, key: 'pickchamp', pick: v => pickChamp(v) });
 }
 function jump(to, champ) {

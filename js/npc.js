@@ -11,6 +11,16 @@ const CHAMP_COL = {
   dacius: { col: '#ff5a5a', dark: '#6a1a1a' }, twobeard: { col: '#ff9a2a', dark: '#6a3a0a' }, wheresscuba: { col: '#e8e8ee', dark: '#4a4a56' },
   barnold: { col: '#3ad86a', dark: '#145a2a' }, thrillhouse: { col: '#ff7ad0', dark: '#6a1a52' }, bbear: { col: '#a06aff', dark: '#3a1a6a' },
 };
+// Each echo kingdom fights differently. Speeds multiply travel time; strengths multiply war-party
+// power. Rewards are permanent through the existing S.perm/fx() pipeline.
+export const KINGDOMS = {
+  dacius:      { name: 'Rage Keep', style: 'Rushes weak borders and sends heavy war parties.', target: 'weak', speed: .9, power: 1.25, raid: .65, expand: .65, fx: 'crew', amount: .08, reward: '+8% crew health and damage' },
+  twobeard:    { name: 'Twin Thunder Towers', style: 'Races to open ground and marches 30% faster.', target: 'open', speed: .7, power: .9, raid: .4, expand: .8, fx: 'march', amount: .1, reward: '10% quicker troop marches' },
+  wheresscuba: { name: 'The Silent Server', style: 'Hunts resource outposts at vulnerable borders.', target: 'resource', speed: .95, power: 1.05, raid: .55, expand: .65, fx: 'research', amount: .1, reward: '10% quicker Garage research' },
+  barnold:     { name: 'Green Bastion', style: 'Fortifies strongholds and hills. Slow but sturdy armies.', target: 'fort', speed: 1.2, power: 1.2, raid: .25, expand: .7, fx: 'dmg', amount: .08, reward: '+8% turret damage' },
+  thrillhouse: { name: 'The Hype Palace', style: 'Looks for crowded frontiers and challenges your guarded land.', target: 'crowd', speed: .9, power: 1.1, raid: .55, expand: .6, fx: 'loot', amount: .08, reward: '+8% raid and ambush loot' },
+  bbear:       { name: 'The Cozy Den', style: 'Builds a compact camp network near its capital.', target: 'near', speed: 1.1, power: 1, raid: .2, expand: .75, fx: 'cap', amount: .1, reward: '+10% resource storage' },
+};
 export const RIVALS = [
   { name: 'Raccoon Rascals', short: 'Raccoons', col: '#7a7a8a', dark: '#3a3a4a', boss: 'Rocco the Bandit' },
   { name: 'Garden Gnomes', short: 'Gnomes', col: '#d8443a', dark: '#6a1a14', boss: 'Grand Gnome Gilbert' },
@@ -43,8 +53,8 @@ function init() {
   S.npc = { v: 1, rival, parties: [], carts: [], flat: {}, seq: 1, nextRival: now + 40e3, nextDuck: now + 6 * MIN, nextCart: now + 90e3, log: [] };
 }
 // The Void: raccoon and possum land in patches, and every other champion starts with a base of their own.
-function initVoid() {
-  const W = getWorld(), R = S.world.R, r = rng(hash(S.world.seed, 505)), rival = {};
+function voidLayout() {
+  const W = getWorld(), R = S.world.R, r = rng(hash(S.world.seed, 505)), rival = {}, capitals = {};
   const ok = t => t && t.type !== 'lair' && t.type !== 'home' && t.land !== 'lake' && t.d >= 3;
   const ringOf = d => [...W.values()].filter(t => t.d === d && ok(t)).sort((a, b) => Math.atan2(a.r + a.q / 2, a.q) - Math.atan2(b.r + b.q / 2, b.q));
   const blob = (base, i, far) => {
@@ -53,11 +63,48 @@ function initVoid() {
   };
   for (const i of [0, 2, 0, 2, 0, 2]) { const ring = ringOf(Math.round(R * (.45 + r() * .45))); blob(ring[Math.floor(r() * ring.length)], i, true); }
   const champs = HERO_ORDER.filter(id => id !== S.voidChamp), ring = ringOf(Math.round(R * .55)), start = Math.floor(r() * ring.length);
-  champs.forEach((id, j) => { const base = ring[(start + Math.floor(j * ring.length / champs.length)) % ring.length]; blob(base, 3 + HERO_ORDER.indexOf(id), false); for (const [dq, dr] of NB) { const t = W.get(key(base.q + dq, base.r + dr)); if (ok(t)) rival[key(t.q, t.r)] = 3 + HERO_ORDER.indexOf(id); } });
-  const now = Date.now();
-  S.npc = { v: 1, void: 1, rival, parties: [], carts: [], flat: {}, seq: 1, nextRival: now + 15e3, nextDuck: now + 6 * MIN, nextCart: now + 90e3, log: [] };
+  champs.forEach((id, j) => { const base = ring[(start + Math.floor(j * ring.length / champs.length)) % ring.length]; capitals[key(base.q, base.r)] = id; blob(base, 3 + HERO_ORDER.indexOf(id), false); for (const [dq, dr] of NB) { const t = W.get(key(base.q + dq, base.r + dr)); if (ok(t)) rival[key(t.q, t.r)] = 3 + HERO_ORDER.indexOf(id); } });
+  return { rival, capitals };
 }
-export function npc() { if (!S.npc || S.npc.v !== 1) init(); return S.npc; }
+function initVoid() {
+  const { rival, capitals } = voidLayout(), now = Date.now();
+  S.npc = { v: 1, void: 1, rival, capitals, crowns: {}, parties: [], carts: [], flat: {}, seq: 1, nextRival: now + 15e3, nextDuck: now + 6 * MIN, nextCart: now + 90e3, log: [] };
+}
+// Migrate in place: regenerate ONLY the original capital locations from the original seed,
+// never replace the existing rival land, wars, carts or player territory. Old captures count too.
+export function npc() {
+  if (!S.npc || S.npc.v !== 1) init();
+  const n = S.npc;
+  if (inVoid() && !n.capitals) {
+    n.capitals = voidLayout().capitals; n.crowns = n.crowns || {};
+    for (const k in n.capitals) if (S.world.owned[k]) crown(n, k);
+  }
+  return n;
+}
+function crown(n, k) {
+  const id = n.capitals && n.capitals[k], K = KINGDOMS[id];
+  if (!K) return '';
+  const crowns = n.crowns || (n.crowns = {});
+  if (crowns[id]) return '';
+  crowns[id] = Date.now();
+  S.perm = S.perm || {}; S.perm[K.fx] = (S.perm[K.fx] || 0) + K.amount;
+  S.gold += 15;
+  return `${K.name} liberated! ${K.reward} for good, and 15 Golden Ducks.`;
+}
+export function capitalOf(k) {
+  if (!inVoid()) return null;
+  const n = npc(), id = n.capitals && n.capitals[k];
+  return id ? { id, ...KINGDOMS[id], won: !!(n.crowns && n.crowns[id]) } : null;
+}
+// While their capital is held by its own crew, nearby forts gain one extra level.
+export function kingdomAura(k, rival) {
+  if (!inVoid() || rival < 3) return false;
+  const n = npc(), id = RIVALS[rival] && RIVALS[rival].champ, [q, r] = unkey(k);
+  return Object.keys(n.capitals || {}).some(c => {
+    if (n.capitals[c] !== id || n.rival[c] !== rival || S.world.owned[c]) return false;
+    const [a, b] = unkey(c); return hexDist(q - a, r - b) <= 2;
+  });
+}
 
 export const rivalOf = k => { const n = npc(); return n.rival[k] === undefined ? -1 : n.rival[k]; };
 export const flatUntil = k => npc().flat[k] || 0;
@@ -74,9 +121,56 @@ export const partyPower = () => Math.round(8 + Object.keys(owned()).length * 2 +
 
 function send(kind, from, to, power, now) {
   const n = npc(), W = getWorld(), dist = hexDist(...unkey(from).map((v, i) => v - unkey(to)[i]));
-  const p = { id: n.seq++, kind, from, to, t0: now, eta: now + (70 + dist * 45 + Math.random() * 40) * 1000, power };
+  const trait = n.void && kind !== 'duck' && KINGDOMS[RIVALS[kind]?.champ];
+  const p = { id: n.seq++, kind, from, to, t0: now, eta: now + Math.round((70 + dist * 45 + Math.random() * 40) * 1000 * (trait ? trait.speed : 1)), power: Math.round(power * (trait ? trait.power : 1)) };
   n.parties.push(p);
   return p;
+}
+
+// Exposed pure scoring for balance tests; different map layouts give different best targets.
+export function kingdomScore(id, tile, ownedTarget, defenders = 0, nearby = 0, distance = 0) {
+  const K = KINGDOMS[id]; if (!K) return 0;
+  switch (K.target) {
+    case 'weak': return ownedTarget ? 4 + Math.max(0, 5 - defenders / 35) : 0;
+    case 'open': return ownedTarget ? -1 : tile.type === 'camp' ? 4 : 1;
+    case 'resource': return tile.type === 'outpost' ? 7 : tile.land === 'rocky' || tile.land === 'orchard' ? 3 : 0;
+    case 'fort': return tile.type === 'stronghold' ? 7 : tile.land === 'hill' ? 4 : 0;
+    case 'crowd': return ownedTarget ? 3 + nearby * 2 : nearby;
+    case 'near': return Math.max(0, 7 - distance * 1.25) + (tile.type === 'outpost' ? 1 : 0);
+  }
+  return 0;
+}
+function voidMove(n, W, own, busy, mine) {
+  const rk = Object.keys(n.rival), count = rk.length, sides = [...new Set(Object.values(n.rival))];
+  // Pick a faction first so a large kingdom cannot monopolize every move. Try alternatives
+  // when that kingdom's entire frontier is busy. Keep the old one-third territorial soft cap.
+  const offset = Math.floor(Math.random() * sides.length);
+  for (let i = 0; i < sides.length; i++) {
+    const side = sides[(i + offset) % sides.length], id = RIVALS[side].champ, K = KINGDOMS[id];
+    const cap = Object.keys(n.capitals || {}).find(k => n.capitals[k] === id);
+    const [cq, cr] = cap ? unkey(cap) : [0, 0];
+    const attack = (K ? K.raid : .4) * (cap && own[cap] ? .5 : 1), attacksPlayer = mine >= 5 && Math.random() < attack;
+    let best = null, score = -Infinity;
+    for (const from of rk) {
+      if (n.rival[from] !== side) continue;
+      const [q, r] = unkey(from);
+      for (const [dq, dr] of NB) {
+        const to = key(q + dq, r + dr), t = W.get(to), foe = n.rival[to], player = !!own[to];
+        if (!t || busy.has(to) || t.land === 'lake' || t.type === 'home' || t.type === 'lair') continue;
+        if (foe !== undefined && !(CRITTER(foe) && !CRITTER(side))) continue;
+        // Capital hexes never change hands between NPCs: the player has a stable target
+        // even after returning to the original Sprawl for a long time.
+        if (!player && n.capitals && n.capitals[to] && n.capitals[to] !== id) continue;
+        if (!player && foe === undefined && !CRITTER(side) && count > W.size / 3) continue;
+        if (player && !attacksPlayer) continue;
+        const nb = player ? NB.filter(([a, b]) => own[key(t.q + a, t.r + b)]).length : 0;
+        const v = Math.random() * 5 + kingdomScore(id, t, player, player ? holdPower(to) : 0, nb, hexDist(t.q - cq, t.r - cr));
+        if (v > score) { score = v; best = { from, to, side }; }
+      }
+    }
+    if (best) return best;
+  }
+  return null;
 }
 
 function tick(now) {
@@ -113,7 +207,7 @@ function tick(now) {
       // a rival crew smashes a duck camp: it's flattened for 10 minutes, and sometimes they keep it
       if (held === undefined) {
         n.flat[p.to] = now + 10 * MIN;
-        if (Math.random() < (champ ? .6 : .35) && t.type !== 'lair' && (champ || t.type !== 'stronghold')) n.rival[p.to] = p.kind;
+        if (Math.random() < (champ ? (n.void ? KINGDOMS[RIVALS[p.kind].champ].expand : .6) : .35) && t.type !== 'lair' && (champ || t.type !== 'stronghold')) n.rival[p.to] = p.kind;
         if (!champ && visible(own, t.q, t.r)) notes.push(`The ${RIVALS[p.kind].short} flattened a duck camp. It's weak for 10 minutes.`);
       } else if (champ && CRITTER(held) && Math.random() < .55) {
         // champions push the raccoons and possums out too
@@ -129,7 +223,14 @@ function tick(now) {
     n.nextRival = now + (n.void ? 30 + Math.random() * 25 : 80 + Math.random() * 80) * 1000;
     const rk = Object.keys(n.rival), busy = new Set(n.parties.map(p => p.to));
     if (rk.length && n.parties.filter(p => p.kind !== 'duck').length < (n.void ? 7 : 3)) {
-      for (let tries = 0; tries < 12; tries++) {
+      if (n.void) {
+        const move = voidMove(n, W, own, busy, mine);
+        if (move) {
+          const { from, to, side } = move;
+          const p = send(side, from, to, own[to] ? partyPower() + 4 : 10, now);
+          if (own[to]) report({ kind: 'warn', k: to, where: spot(W.get(to)), foe: 'The ' + RIVALS[side].name, eta: p.eta, read: 1 });
+        }
+      } else for (let tries = 0; tries < 12; tries++) {
         const from = rk[Math.floor(Math.random() * rk.length)], [q, r] = unkey(from), [dq, dr] = NB[Math.floor(Math.random() * 6)];
         const to = key(q + dq, r + dr), t = W.get(to);
         const foe = n.rival[to], mine2 = n.rival[from];
@@ -179,7 +280,7 @@ export function beat(id) {
   n.parties = n.parties.filter(p => p.id !== id);
   n.carts = n.carts.filter(c => c.id !== id);
 }
-export function claimed(k) { const n = npc(); delete n.rival[k]; delete n.flat[k]; }
+export function claimed(k) { const n = npc(); delete n.rival[k]; delete n.flat[k]; return inVoid() ? crown(n, k) : ''; }
 export const groupById = id => { const n = npc(); return n.parties.find(p => p.id === id) || n.carts.find(c => c.id === id) || null; };
 
 // Ambient life: duck patrols wander between camps you can see. Pure function of time, no state.

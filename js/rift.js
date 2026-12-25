@@ -122,7 +122,7 @@ const SCENES = {
       }
       if (t > 4 && t < 4.8) { g.fillStyle = `rgba(255,255,255,${1 - ramp(t, 4, 4.8)})`; g.fillRect(0, 0, W, H); }
     },
-    cards: [['world', `${o.size}x the land`, 'Room for armies far bigger than the Sprawl ever held.'], ['gold', 'Void land pays double', 'Every hex here makes twice what it would on the Sprawl.'], ['champ', `${HEROES[o.lead].name} leads`, PERKS[o.lead].desc], ['raid', 'Five rivals', 'The other champions are taking land too. Beat them to it.'], ...(o.chest ? [['chest', 'Rift chest', `+${o.chest} Golden Ducks, ${o.relic || 'a relic'} and full stores.`]] : [])],
+    cards: [['world', `${o.size}x the land`, 'Room for armies far bigger than the Sprawl ever held.'], ['gold', 'Void land pays double', 'Every hex here makes twice what it would on the Sprawl.'], ['yard', 'Your Yard just got bigger', '32×32 tiles, then 36×36 at one-quarter of the Void and 40×40 at three-quarters. Keep everything you built.'], ['champ', `${HEROES[o.lead].name} leads`, PERKS[o.lead].desc], ['raid', 'Five rivals', 'The other champions are taking land too. Beat them to it.'], ...(o.chest ? [['chest', 'Rift chest', `+${o.chest} Golden Ducks, ${o.relic || 'a relic'} and full stores.`]] : [])],
     btn: 'Into the Void!' }),
 };
 

@@ -5,6 +5,9 @@ export const GRID = 24;
 export const RAID_TIME = 150;
 export const POWER_CD = 20;
 export const BUILDERS = 2;
+export const PRE_VOID_MAX = 10, VOID_MAX = 15;
+// Each unlock is permanent even when a rival takes back a hex.
+export const VOID_TIER_GATES = { 11: 0, 12: .25, 13: .5, 14: .75, 15: .9 };
 export const FREE_FINISH = 30; // timers with this many seconds or less left finish for free
 
 export const RES = {
@@ -15,46 +18,46 @@ export const RES = {
 export const RES_KEYS = ['planks', 'bolts', 'snacks'];
 
 const sc = (lv, k) => 1 + k * (lv - 1);
-const big = lv => lv * (1 + .5 * Math.max(0, lv - 6)); // levels 7 to 10 hold a lot more
+const big = lv => lv * (1 + .5 * Math.max(0, lv - 6)); // levels 7 and up hold a lot more
 
 // kind: core | prod | store | army | def | wall | boost | boss
 // cost(lv) is the cost to reach level lv (lv 1 = build it). time in seconds.
 // knee: the level where prices stop growing by `grow` and rise gently instead (6 if not set).
 // limit[h-1]: how many you may own at Rage Hall level h.
 export const B = {
-  hall:     { name: 'Rage Hall', kind: 'core', size: 4, max: 10, late: [1, 1.2, 2.1, 3.1, 5], hp: lv => 1500 * sc(lv, .45), base: { planks: 400, bolts: 300 }, grow: 2.3, t: 12,
+  hall:     { name: 'Rage Hall', kind: 'core', size: 4, max: VOID_MAX, late: [1, 1.2, 2.1, 3.1, 5], hp: lv => 1500 * sc(lv, .45), base: { planks: 400, bolts: 300 }, grow: 2.3, t: 12,
               def: { range: 6, rate: .5, dmg: lv => 9 * sc(lv, .45), air: 1, ground: 1, shot: 'bullet' },
-              limit: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1], desc: 'Your HQ. Its level caps every other building. Holds some of everything, and has a little roof gun that guards your own Yard.' },
-  lumber:   { name: 'Lumber Yard', kind: 'prod', size: 2, max: 10, hp: lv => 360 * sc(lv, .35), base: { planks: 60, bolts: 40 }, grow: 1.9, t: 4,
-              res: 'planks', rate: lv => .5 * lv, buf: lv => 200 * big(lv), limit: [1, 2, 2, 3, 3, 4, 4, 4, 5, 5], desc: 'Makes Planks. Tap it to collect.' },
-  scrap:    { name: 'Scrap Shop', kind: 'prod', size: 2, max: 10, hp: lv => 360 * sc(lv, .35), base: { planks: 80 }, grow: 1.9, t: 4,
-              res: 'bolts', rate: lv => .38 * lv, buf: lv => 160 * big(lv), limit: [1, 1, 2, 2, 3, 3, 4, 4, 5, 5], desc: 'Makes Bolts. Tap it to collect.' },
-  bbq:      { name: 'BBQ Pit', kind: 'prod', size: 2, max: 10, hp: lv => 360 * sc(lv, .35), base: { planks: 60, bolts: 30 }, grow: 1.9, t: 4,
-              res: 'snacks', rate: lv => .5 * lv, buf: lv => 200 * big(lv), limit: [1, 2, 2, 3, 3, 4, 4, 4, 5, 5], desc: 'Grills Snacks. Snacks pay for training your crew.' },
-  shed:     { name: 'Storage Shed', kind: 'store', size: 2, max: 10, hp: lv => 500 * sc(lv, .4), base: { planks: 120, bolts: 60 }, grow: 2, t: 5,
-              cap: lv => 1500 * [0, 1, 2, 3, 4, 5, 6, 10, 14, 20, 28][lv], limit: [1, 1, 2, 2, 3, 3, 4, 4, 5, 5], desc: 'Holds more of every resource.' },
-  lawn:     { name: 'Training Lawn', kind: 'army', size: 3, max: 10, hp: lv => 500 * sc(lv, .4), base: { planks: 150, bolts: 100 }, grow: 2.1, t: 6,
-              limit: [1, 1, 1, 2, 2, 2, 2, 2, 2, 2], desc: 'Trains your crew. Higher levels unlock new crew and make everyone tougher.' },
-  bunk:     { name: 'Bunkhouse', kind: 'army', size: 3, max: 10, hp: lv => 450 * sc(lv, .4), base: { planks: 120, bolts: 60 }, grow: 2, t: 5,
-              room: lv => 12 * lv, limit: [1, 1, 2, 2, 3, 3, 3, 4, 4, 4], desc: 'Room for more crew.' },
-  garage:   { name: 'Gadget Garage', kind: 'army', size: 3, max: 10, hp: lv => 600 * sc(lv, .4), base: { planks: 300, bolts: 350 }, grow: 2.6, t: 10, knee: 4,
-              limit: [0, 1, 1, 1, 1, 1, 1, 1, 1, 1], desc: 'Upgrades your crew. Each level lets crew train one level higher, up to 10. Level 10 works a third faster.' },
-  maptable: { name: 'Map Table', kind: 'army', size: 2, max: 10, hp: lv => 400 * sc(lv, .4), base: { planks: 100, bolts: 100 }, grow: 3, t: 8, knee: 3,
-              limit: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1], desc: 'Opens the Sprawl. Each level adds +5% to land bonuses.' },
-  gerald:   { name: 'Gerald Turret', kind: 'def', size: 2, max: 10, hp: lv => 420 * sc(lv, .4), base: { planks: 100, bolts: 120 }, grow: 2, t: 5,
+              limit: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], desc: 'Your HQ. Its level caps every other building. Holds some of everything, and has a little roof gun that guards your own Yard.' },
+  lumber:   { name: 'Lumber Yard', kind: 'prod', size: 2, max: VOID_MAX, hp: lv => 360 * sc(lv, .35), base: { planks: 60, bolts: 40 }, grow: 1.9, t: 4,
+              res: 'planks', rate: lv => .5 * lv, buf: lv => 200 * big(lv), limit: [1, 2, 2, 3, 3, 4, 4, 4, 5, 5, 6, 6, 7, 7, 8], desc: 'Makes Planks. Tap it to collect.' },
+  scrap:    { name: 'Scrap Shop', kind: 'prod', size: 2, max: VOID_MAX, hp: lv => 360 * sc(lv, .35), base: { planks: 80 }, grow: 1.9, t: 4,
+              res: 'bolts', rate: lv => .38 * lv, buf: lv => 160 * big(lv), limit: [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8], desc: 'Makes Bolts. Tap it to collect.' },
+  bbq:      { name: 'BBQ Pit', kind: 'prod', size: 2, max: VOID_MAX, hp: lv => 360 * sc(lv, .35), base: { planks: 60, bolts: 30 }, grow: 1.9, t: 4,
+              res: 'snacks', rate: lv => .5 * lv, buf: lv => 200 * big(lv), limit: [1, 2, 2, 3, 3, 4, 4, 4, 5, 5, 6, 6, 7, 7, 8], desc: 'Grills Snacks. Snacks pay for training your crew.' },
+  shed:     { name: 'Storage Shed', kind: 'store', size: 2, max: VOID_MAX, hp: lv => 500 * sc(lv, .4), base: { planks: 120, bolts: 60 }, grow: 2, t: 5,
+              cap: lv => 1500 * [0, 1, 2, 3, 4, 5, 6, 10, 14, 20, 28, 36, 46, 58, 72, 90][lv], limit: [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8], desc: 'Holds more of every resource.' },
+  lawn:     { name: 'Training Lawn', kind: 'army', size: 3, max: VOID_MAX, hp: lv => 500 * sc(lv, .4), base: { planks: 150, bolts: 100 }, grow: 2.1, t: 6,
+              limit: [1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 4, 4], desc: 'Trains your crew. Higher levels unlock new crew and make everyone tougher; Void lawns train faster.' },
+  bunk:     { name: 'Bunkhouse', kind: 'army', size: 3, max: VOID_MAX, hp: lv => 450 * sc(lv, .4), base: { planks: 120, bolts: 60 }, grow: 2, t: 5,
+              room: lv => 12 * lv, limit: [1, 1, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 6, 6, 7], desc: 'Room for more crew.' },
+  garage:   { name: 'Gadget Garage', kind: 'army', size: 3, max: VOID_MAX, hp: lv => 600 * sc(lv, .4), base: { planks: 300, bolts: 350 }, grow: 2.6, t: 10, knee: 4,
+              limit: [0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], desc: 'Upgrades your crew. Each level lets crew train one level higher. Level 10 works a third faster; Void research levels unlock with the Rage Hall.' },
+  maptable: { name: 'Map Table', kind: 'army', size: 2, max: VOID_MAX, hp: lv => 400 * sc(lv, .4), base: { planks: 100, bolts: 100 }, grow: 3, t: 8, knee: 3,
+              limit: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], desc: 'Opens the Sprawl. Each level adds +5% to land bonuses.' },
+  gerald:   { name: 'Gerald Turret', kind: 'def', size: 2, max: VOID_MAX, hp: lv => 420 * sc(lv, .4), base: { planks: 100, bolts: 120 }, grow: 2, t: 5,
               def: { range: 5, rate: .25, dmg: lv => 6 * sc(lv, .45), air: 1, ground: 1, shot: 'bullet' },
-              limit: [2, 2, 3, 4, 5, 6, 6, 7, 7, 8], desc: 'A little minigun, named after the big one. Fast, hits air and ground.' },
-  clap:     { name: 'Clap Cannon', kind: 'def', size: 2, max: 10, hp: lv => 600 * sc(lv, .4), base: { planks: 150, bolts: 200 }, grow: 2, t: 6,
+              limit: [2, 2, 3, 4, 5, 6, 6, 7, 7, 8, 10, 11, 12, 13, 14], desc: 'A little minigun, named after the big one. Fast, hits air and ground.' },
+  clap:     { name: 'Clap Cannon', kind: 'def', size: 2, max: VOID_MAX, hp: lv => 600 * sc(lv, .4), base: { planks: 150, bolts: 200 }, grow: 2, t: 6,
               def: { range: 6, rate: 2.2, dmg: lv => 42 * sc(lv, .45), splash: 1.4, stun: .5, air: 0, ground: 1, shot: 'clap' },
-              limit: [0, 1, 1, 2, 2, 3, 3, 4, 4, 4], desc: 'Claps a shockwave that hits a crowd and stuns. Ground only.' },
-  laser:    { name: 'Laser Post', kind: 'def', size: 2, max: 10, hp: lv => 500 * sc(lv, .4), base: { planks: 200, bolts: 260 }, grow: 2, t: 7,
+              limit: [0, 1, 1, 2, 2, 3, 3, 4, 4, 4, 5, 6, 6, 7, 8], desc: 'Claps a shockwave that hits a crowd and stuns. Ground only.' },
+  laser:    { name: 'Laser Post', kind: 'def', size: 2, max: VOID_MAX, hp: lv => 500 * sc(lv, .4), base: { planks: 200, bolts: 260 }, grow: 2, t: 7,
               def: { range: 8, rate: 1.3, dmg: lv => 55 * sc(lv, .45), air: 1, ground: 1, shot: 'beam' },
-              limit: [0, 0, 1, 1, 2, 2, 3, 3, 4, 4], desc: 'Long range green beam. Burns from green to red.' },
-  paint:    { name: 'Paint Sprayer', kind: 'def', size: 2, max: 10, hp: lv => 460 * sc(lv, .4), base: { planks: 140, bolts: 120 }, grow: 2, t: 6,
+              limit: [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 7, 8], desc: 'Long range green beam. Burns from green to red.' },
+  paint:    { name: 'Paint Sprayer', kind: 'def', size: 2, max: VOID_MAX, hp: lv => 460 * sc(lv, .4), base: { planks: 140, bolts: 120 }, grow: 2, t: 6,
               def: { range: 4.5, rate: .6, dmg: lv => 4 * sc(lv, .45), slow: .5, slowT: 1.6, air: 1, ground: 1, shot: 'paint' },
-              limit: [0, 1, 1, 1, 2, 2, 3, 3, 3, 4], desc: 'Sprays paint that slows everything it hits.' },
-  fence:    { name: 'Fence', kind: 'wall', size: 1, max: 10, hp: lv => 300 * sc(lv, .6), base: { planks: 20 }, grow: 2, t: 0,
-              limit: [12, 20, 30, 40, 50, 60, 64, 68, 72, 80], desc: 'Slows raiders down. Bruisers smash them fast.' },
+              limit: [0, 1, 1, 1, 2, 2, 3, 3, 3, 4, 5, 5, 6, 7, 8], desc: 'Sprays paint that slows everything it hits.' },
+  fence:    { name: 'Fence', kind: 'wall', size: 1, max: VOID_MAX, hp: lv => 300 * sc(lv, .6), base: { planks: 20 }, grow: 2, t: 0,
+              limit: [12, 20, 30, 40, 50, 60, 64, 68, 72, 80, 100, 115, 130, 150, 170], desc: 'Slows raiders down. Bruisers smash them fast.' },
   throne:   { name: 'Duck Throne', kind: 'boss', size: 4, max: 6, hp: lv => 4200 * sc(lv, .6), noBuild: 1,
               def: { range: 6.5, rate: 1.5, dmg: lv => 70 * sc(lv, .5), splash: 1.8, air: 1, ground: 1, shot: 'honk' },
               desc: 'A big honking throne. Knock it over to free the lair.' },
@@ -64,19 +67,19 @@ export const B = {
   bush:     { name: 'Berry Bush', kind: 'deco', size: 1, max: 1, hp: () => 1, noBuild: 1, clear: { snacks: 15 }, back: { snacks: 30 }, desc: 'Full of berries. Clear it for a snack.' },
   stump:    { name: 'Stump', kind: 'deco', size: 1, max: 1, hp: () => 1, noBuild: 1, clear: { snacks: 20 }, desc: 'In the way. Dig it out.' },
   // New buildings go at the end: friend codes store a building as its place in this list.
-  flak:     { name: 'Firework Rack', kind: 'def', size: 2, max: 10, hp: lv => 480 * sc(lv, .4), base: { planks: 160, bolts: 180 }, grow: 2, t: 6,
+  flak:     { name: 'Firework Rack', kind: 'def', size: 2, max: VOID_MAX, hp: lv => 480 * sc(lv, .4), base: { planks: 160, bolts: 180 }, grow: 2, t: 6,
               def: { range: 8, rate: 1.1, dmg: lv => 48 * sc(lv, .45), splash: 1.6, air: 1, ground: 0, shot: 'rocket' },
-              limit: [0, 1, 1, 2, 2, 3, 3, 4, 4, 4], desc: 'Air defense. Rockets with a long reach that burst on a whole flock. Flyers only.' },
+              limit: [0, 1, 1, 2, 2, 3, 3, 4, 4, 4, 5, 5, 6, 7, 8], desc: 'Air defense. Rockets with a long reach that burst on a whole flock. Flyers only.' },
   // Boosters: everything in reach gets better. Boosters of the same kind don't stack; the best one counts.
   // boost: { prod | dmg | rate: lv => extra }. mend: share of health a second it gives buildings in reach during a duck raid.
-  fountain: { name: 'Soda Fountain', kind: 'boost', size: 2, max: 10, hp: lv => 420 * sc(lv, .4), base: { planks: 180, snacks: 160 }, grow: 2, t: 6,
-              reach: 4.5, boost: { prod: lv => .1 + .03 * lv }, mend: lv => .004 + .001 * lv, limit: [0, 1, 1, 1, 2, 2, 2, 3, 3, 3], desc: 'Free refills! Resource buildings in reach make more, and the fizz patches up buildings while ducks attack.' },
-  amp:      { name: 'Amp Stack', kind: 'boost', size: 2, max: 10, hp: lv => 520 * sc(lv, .4), base: { planks: 220, bolts: 260 }, grow: 2, t: 7,
-              reach: 4.5, boost: { dmg: lv => .1 + .04 * lv }, limit: [0, 0, 1, 1, 1, 2, 2, 2, 3, 3], desc: 'Turned up to eleven. Turrets in reach hit harder. Your best one also helps in Hold the Line.' },
-  data:     { name: 'Data Center', kind: 'boost', size: 3, max: 10, hp: lv => 700 * sc(lv, .4), base: { planks: 400, bolts: 700 }, grow: 2, t: 10,
-              reach: 5, boost: { rate: lv => .08 + .03 * lv }, limit: [0, 0, 0, 1, 1, 1, 1, 2, 2, 2], desc: 'Does the aiming math. Turrets in reach fire faster, and Gadget Garage research is quicker. Your best one also helps in Hold the Line.' },
-  lodge:    { name: 'Hunting Lodge', kind: 'army', size: 2, max: 10, hp: lv => 450 * sc(lv, .4), base: { planks: 160, snacks: 120 }, grow: 2, t: 6,
-              limit: [0, 1, 1, 1, 1, 1, 1, 1, 1, 1], desc: 'Give each champion a hunting ground and they go out on their own, bring back loot and relics, and buy better gear. Higher levels open new grounds and better gear.' },
+  fountain: { name: 'Soda Fountain', kind: 'boost', size: 2, max: VOID_MAX, hp: lv => 420 * sc(lv, .4), base: { planks: 180, snacks: 160 }, grow: 2, t: 6,
+              reach: 4.5, boost: { prod: lv => .1 + .03 * lv }, mend: lv => .004 + .001 * lv, limit: [0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 5, 5, 6], desc: 'Free refills! Resource buildings in reach make more, and the fizz patches up buildings while ducks attack.' },
+  amp:      { name: 'Amp Stack', kind: 'boost', size: 2, max: VOID_MAX, hp: lv => 520 * sc(lv, .4), base: { planks: 220, bolts: 260 }, grow: 2, t: 7,
+              reach: 4.5, boost: { dmg: lv => .1 + .04 * lv }, limit: [0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 5, 5, 6], desc: 'Turned up to eleven. Turrets in reach hit harder. Your best one also helps in Hold the Line.' },
+  data:     { name: 'Data Center', kind: 'boost', size: 3, max: VOID_MAX, hp: lv => 700 * sc(lv, .4), base: { planks: 400, bolts: 700 }, grow: 2, t: 10,
+              reach: 5, boost: { rate: lv => .08 + .03 * lv }, limit: [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 5], desc: 'Does the aiming math. Turrets in reach fire faster, and Gadget Garage research is quicker. Your best one also helps in Hold the Line.' },
+  lodge:    { name: 'Hunting Lodge', kind: 'army', size: 2, max: VOID_MAX, hp: lv => 450 * sc(lv, .4), base: { planks: 160, snacks: 120 }, grow: 2, t: 6,
+              limit: [0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], desc: 'Give each champion a hunting ground and they go out on their own, bring back loot and relics, and buy better gear. Higher levels open new grounds and better gear.' },
   // Yard decorations: bought with Golden Ducks in the Duck shop and placed anywhere. orn: the price. Ducks ignore them.
   statue:   { name: 'Hero Statue', kind: 'deco', orn: 60, size: 2, max: 1, hp: () => 1, noBuild: 1, desc: 'A stone champion in a gold crown on a stone base. Pure bragging rights.' },
   flowers:  { name: 'Flower Bed', kind: 'deco', orn: 12, size: 1, max: 1, hp: () => 1, noBuild: 1, desc: 'Bright flowers in a wooden planter.' },
@@ -103,16 +106,21 @@ export const BUILD_ORDER = ['lumber', 'scrap', 'bbq', 'shed', 'lawn', 'bunk', 'g
 export const SHOP_TABS = { res: { name: 'Resources', list: ['lumber', 'scrap', 'bbq', 'shed'] }, army: { name: 'Army', list: ['lawn', 'bunk', 'garage', 'maptable', 'lodge'] }, def: { name: 'Defense', list: ['gerald', 'clap', 'laser', 'paint', 'flak', 'fence'] }, boost: { name: 'Boosts', list: ['fountain', 'amp', 'data'] } };
 
 export function cost(type, lv) {
+  // The Void starts with a known level-10 economy; costs then climb steadily, not exponentially from level 1.
+  if (lv > PRE_VOID_MAX) return Object.fromEntries(Object.entries(cost(type, PRE_VOID_MAX)).map(([k, n]) => [k, Math.round(n * Math.pow(type === 'hall' ? 1.26 : 1.24, lv - PRE_VOID_MAX) / 5) * 5]));
   const b = B[type], k0 = b.knee || 6, over = Math.max(0, lv - k0), m = Math.pow(b.grow, Math.min(lv, k0) - 1) * (b.late ? b.late[over] : Math.pow(1.55, over)), o = {};
   for (const k in b.base) o[k] = Math.round(b.base[k] * m / 5) * 5;
   return o;
 }
+// Void upgrades also expand a booster's physical coverage.
+export const boostReach = (type, lv = 1) => (B[type].reach || 0) + (B[type].reach ? Math.max(0, lv - PRE_VOID_MAX) * .5 : 0);
+export const yardTrainSpeed = lv => 1 + .12 * Math.max(0, lv - PRE_VOID_MAX);
 // What the boosters in a layout do for building e: { prod, dmg, rate, mend }, each the best one in reach.
 export function boostsFor(list, e) {
   const o = { prod: 0, dmg: 0, rate: 0, mend: 0 }, s = B[e.t].size / 2;
   for (const b of list) {
     const d = B[b.t]; if (d.kind !== 'boost' || b.fresh || b.dead || b === e) continue;
-    const r = d.size / 2; if (Math.hypot(b.x + r - e.x - s, b.y + r - e.y - s) > d.reach + s) continue;
+    const r = d.size / 2; if (Math.hypot(b.x + r - e.x - s, b.y + r - e.y - s) > boostReach(b.t, b.lv) + s) continue;
     for (const k in d.boost) o[k] = Math.max(o[k], d.boost[k](b.lv));
     if (d.mend) o.mend = Math.max(o.mend, d.mend(b.lv));
   }
@@ -138,8 +146,8 @@ export const U = {
 };
 export const UNIT_ORDER = ['hooper', 'sniper', 'skater', 'gearbot', 'bruiser', 'medic', 'monarch', 'balloon', 'tank', 'kite'];
 // Crew levels from the Gadget Garage. Level 1 is where everyone starts.
-export const UNIT_MAX = 10;
-export const unitMul = lv => 1 + .2 * (Math.min(lv || 1, 5) - 1) + .1 * Math.max(0, (lv || 1) - 5);
+export const UNIT_MAX = VOID_MAX;
+export const unitMul = lv => 1 + .2 * (Math.min(lv || 1, 5) - 1) + .1 * Math.max(0, Math.min(PRE_VOID_MAX, lv || 1) - 5) + .14 * Math.max(0, (lv || 1) - PRE_VOID_MAX);
 export const researchCost = (type, lv) => ({ bolts: Math.round(U[type].house * 90 * lv * lv / 5) * 5, snacks: Math.round(U[type].cost * 3 * lv / 5) * 5 });
 export const researchTime = lv => 25 * lv * lv;
 

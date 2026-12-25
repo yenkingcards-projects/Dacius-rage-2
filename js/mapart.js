@@ -2,13 +2,14 @@
 // have not seen yet lies under a sea of clouds. Tiles are painted once per look and stamped.
 import { once, mix, rgba, rnd, grain, treePic, lightSprite, noise, glow } from './light.js';
 import { buildingSprite, unitSprite, shade } from './art.js';
+import { VOID_TERRAIN } from './gardens.js';
 const S = 88, W = 200, H = 210, CX = 100, CY = 92; // hex radius in the picture, picture size, middle of the top face
 const path = (g, s, dy = 0) => { g.beginPath(); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; g.lineTo(Math.cos(a) * s, Math.sin(a) * s + dy); } g.closePath(); };
 
 export function hexTile(land, own, v, snow, dim) { // own: '' or the colour of whoever holds it
   return once(`hex${land}${own}${v}${snow}${dim}`, W, H, g => {
     const R = rnd(v * 7919 + land.length * 131 + land.charCodeAt(1) * 17 + 3), lake = land === 'lake', s = S * .965;
-    const base = { meadow: '#6fae42', forest: '#3f8a3c', rocky: '#8d877a', orchard: '#86ac36', hill: '#a8944f', lake: '#2c86c8' }[land] || '#6fae42';
+    const base = { meadow: '#6fae42', forest: '#3f8a3c', rocky: '#8d877a', orchard: '#86ac36', hill: '#a8944f', lake: '#2c86c8' }[land] || (VOID_TERRAIN[land] && VOID_TERRAIN[land].col) || '#6fae42';
     const top = own ? mix(base, own, .72) : base; g.save(); g.translate(CX, CY);
     // the slab's sides: earth, darker away from the sun, with a lit lip
     const deep = 26; for (const [i, k] of [[0, .62], [1, .4], [2, .2]]) { const a = i * Math.PI / 3, b = a + Math.PI / 3, x0 = Math.cos(a) * s, y0 = Math.sin(a) * s, x1 = Math.cos(b) * s, y1 = Math.sin(b) * s; g.fillStyle = mix(mix('#8a6440', top, .25), '#140c24', k); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.lineTo(x1, y1 + deep); g.lineTo(x0, y0 + deep); g.fill(); g.fillStyle = 'rgba(0,0,0,.16)'; g.beginPath(); g.moveTo(x0, y0 + deep * .5); g.lineTo(x1, y1 + deep * .55); g.lineTo(x1, y1 + deep); g.lineTo(x0, y0 + deep); g.fill(); }
@@ -36,6 +37,32 @@ export function hexTile(land, own, v, snow, dim) { // own: '' or the colour of w
     else if (land === 'orchard') for (const [x, y] of [[-28, -46], [30, -46], [-60, -6], [60, -2], [-54, 32], [54, 34]]) { put('leaf', x, y, 42); if (!snow || 1) for (let i = 0; i < 5; i++) { g.fillStyle = '#e8322a'; g.beginPath(); g.arc(x - 9 + R() * 18, y - 28 + R() * 14, 2.4, 0, 7); g.fill(); g.fillStyle = '#ffb0a0'; g.fillRect(x - 1, y - 1, 0, 0); } }
     else if (land === 'rocky') { rock(-52, 24, 15); rock(54, -18, 17); rock(-34, -46, 13); rock(50, 34, 10); rock(24, -54, 9); }
     else if (land === 'meadow') { put('leaf', -54, -6, 40); if (v % 2) put('leaf', 56, 30, 38); else put('pine', 50, -28, 42); if (v === 2) rock(46, 30, 8); }
+    // Constellations, floating shards and spirals identify Void terrain even under blue ownership tint.
+    if (VOID_TERRAIN[land]) {
+      const pts = [[-46,-16],[38,-28],[-32,35],[50,32]];
+      if (land === 'gravity' || land === 'gate') {
+        for (const [x,y] of [[-39,-18],[43,25]]) {
+          g.strokeStyle = land === 'gravity' ? '#e0a9ff' : '#ffd4ff';
+          g.lineWidth = 3; g.beginPath();
+          for (let j=0;j<45;j++) { const a = j*.25, r = 1+j*.44; const xx=x+Math.cos(a)*r, yy=y+Math.sin(a)*r*.64; j ? g.lineTo(xx,yy) : g.moveTo(xx,yy); }
+          g.stroke();
+        }
+      } else for (const [x,y] of pts) {
+        const col = land === 'crystal' ? '#b9e0fd' : land === 'moonfruit' ? '#ffd0ec' : land === 'starwood' ? '#b0ffe9' : '#e0efff';
+        g.fillStyle = col; g.strokeStyle = '#384b69'; g.lineWidth = 1.2;
+        if (land === 'crystal') {
+          g.beginPath(); g.moveTo(x-7,y+3); g.lineTo(x-4,y-13); g.lineTo(x+3,y-19); g.lineTo(x+9,y-3); g.lineTo(x+3,y+6); g.closePath(); g.fill(); g.stroke();
+        } else if (land === 'starwood') {
+          g.fillStyle='#214c68'; g.fillRect(x-2,y-12,4,15);
+          g.fillStyle=col; g.beginPath(); g.moveTo(x,y-26);g.lineTo(x+10,y-5);g.lineTo(x-10,y-5);g.closePath();g.fill();g.stroke();
+        } else if (land === 'moonfruit') {
+          g.fillStyle='#566fa1';g.beginPath();g.ellipse(x,y,7,13,.4,0,7);g.fill();
+          g.fillStyle=col;g.beginPath();g.arc(x+2,y-5,5,0,7);g.fill();
+        } else {
+          g.globalAlpha=.75; g.beginPath(); g.ellipse(x,y,12,3,-.2,0,7);g.fill();g.globalAlpha=1;
+        }
+      }
+    }
     if (dim) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = `rgba(16,18,52,${dim})`; g.fillRect(-CX, -CY, W, H); }
     g.restore();
   });

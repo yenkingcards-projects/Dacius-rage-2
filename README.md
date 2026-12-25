@@ -5,6 +5,34 @@ Build your Yard, train a crew, raid duck camps, and conquer the hex world map (t
 
 Play: https://dacius-rage-2.vercel.app/
 
+## Into the Void (expansion preview)
+
+Conquer the first Sprawl and jump through the black hole to unlock a new era of the same Yard. Your existing save, crew, buildings and original Sprawl remain yours.
+
+- **A bigger main Yard:** 24×24 before the Void, 32×32 on entry, 36×36 when you claim one-quarter and 40×40 at three-quarters. Expansions stay unlocked permanently, even when you return to the original Sprawl or lose land.
+- **Rage Hall 11–15:** after the first dive, claim 25%, 50%, 75% and 90% of the Void to unlock the next four tiers. Existing building and crew costs through level 10 are unchanged. At higher tiers, expand storage, defenses and crew capacity; research up to level 15, enjoy larger booster reaches and faster training, and unlock three extra hunting grounds. (Hall 11 unlocks on entry.)
+- **The Twelve Fallen Gardens:** check the Gardens ledger from the Void map. Reclaim at least half a region and its beacon to restore it. Each seal grants a distinct permanent bonus and Golden Ducks.
+- **Unusual terrain:** Void hexes retain the original coordinates, but terrain overlays affect travel, defenses, enemy strength and income.
+- **Rival kingdoms:** five other champion crews have identifiable capitals, distinct tactics and surrounding fortress bonuses. Liberating a capital grants a one-time lasting reward.
+- **Campaign routes:** select troops to attack a mastered Void hex and choose Plan campaign. Tap a route of up to eight adjacent targets and launch. The same surviving army advances; the campaign stops if the next target becomes invalid, too strong or unmastered. Cancel to stop after the current march.
+- **Specialized outposts:** at outpost level 3 in the Void, choose a resource, research, defense or scouting role. Neighboring specialized posts reinforce one another. Losing the hex removes its specialization.
+- **Distinct boss phases:** each of the four Void Showdown bosses changes behavior at half health. Read the phase descriptions and adapt your tactics.
+- **Champion ascension:** in Champions, train your Void leader on one of three paths. Ascension ranks unlock at champion levels 1, 8 and 15. Change paths freely.
+- **Echo Expeditions:** after finishing the story, visit Quests → Adventure → Echo for repeatable tactical battles with escalating levels, rotating rules and deterministic retries. Each cleared stage rewards you once.
+
+### Void expansion regression tests
+
+```sh
+node test/void-yard.mjs
+node test/void-tiers.mjs
+node test/void-gardens.mjs
+node test/void-rivals.mjs
+node test/void-campaigns.mjs
+node test/void-endgame.mjs
+```
+
+Run the existing tests below as well. Development uses a separate branch; merging to `main` is the production deployment switch.
+
 ## The Grimoire
 - **52 lore pages in 8 books** that open as you play. Quests, then Story, then Grimoire.
 - **Three new story chapters** and a new ending after Overgoose Nox, and the bosses now have something to say once you beat them.

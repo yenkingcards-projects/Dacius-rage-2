@@ -1,13 +1,37 @@
 // Save data (localStorage) and the Yard's clock: production, builds and training use real time,
 // so things keep going while the game is closed.
-import { B, U, RES_KEYS, BUILDERS, FREE_FINISH, DECO, GRID, UNIT_MAX, HEROES, CHAMPS, SKIP_NEED, BARR, FORT, WORLD_R, PERKS, skipCost, unitMul, cost, buildTime, researchCost, researchTime, boostsFor, siegeAmp, siegeData } from './data.js';
+import { B, U, RES_KEYS, BUILDERS, FREE_FINISH, DECO, GRID, UNIT_MAX, HEROES, CHAMPS, SKIP_NEED, BARR, FORT, WORLD_R, PERKS, skipCost, unitMul, cost, buildTime, researchCost, researchTime, boostsFor, siegeAmp, siegeData, PRE_VOID_MAX, VOID_MAX, VOID_TIER_GATES, yardTrainSpeed } from './data.js';
 import { relicFx, rollRelic, relicSlots, RELICS, RELIC_MAX } from './relics.js';
 import { GROUNDS, BAG, GEAR_PLUS, gearCost, rating, trip } from './hunts.js';
 import { makeWorld, landBonus, retakeRoll, hexDist, unkey, NB } from './world.js';
 import { hash, rng } from './rng.js';
+import { ascensionHero, ascensionPerk } from './endgame.js';
+import { restoreGardens, terrainMarch, terrainGuard } from './gardens.js';
+import { ROLES, ROLE_NEED, roleEffects, networkResearch, addRoleIncome } from './voidposts.js';
 
 const KEY = 'dr2-save-v1';
 let nextId = 1;
+const yardClaims = new Map();
+export const YARD_STAGES = [GRID, 32, 36, 40];
+// There is only one Yard across both maps. A larger plot is never lost to a duck retake.
+function earnedYardSize(s, tiles) {
+  const v = s.mapOn === 'void' ? s.world : s.maps && s.maps.void && s.maps.void.world;
+  if (!v && !s.voidChamp) return GRID;
+  if (!v) return 32;
+  const k = v.seed + ':' + v.R;
+  if (!yardClaims.has(k)) {
+    const W = tiles || makeWorld(v.seed, v.R);
+    yardClaims.set(k, [...W.values()].filter(t => t.land !== 'lake').length);
+  }
+  const pct = Object.keys(v.owned || {}).length / Math.max(1, yardClaims.get(k));
+  return pct >= .75 ? 40 : pct >= .25 ? 36 : 32;
+}
+export const yardSize = () => Math.max(GRID, S.yardSize || GRID);
+export function syncYardSize() {
+  const before = yardSize();
+  S.yardSize = Math.max(before, earnedYardSize(S, S.mapOn === 'void' ? getWorld() : null));
+  return S.yardSize > before ? S.yardSize : 0;
+}
 
 function fresh() {
   const now = Date.now();
@@ -19,7 +43,7 @@ function fresh() {
   const lumber = yard.find(e => e.t === 'lumber'); lumber.buf = 150;
   addDeco(yard, (Math.random() * 1e9) >>> 0, 14);
   return {
-    v: 1, res: { planks: 600, bolts: 450, snacks: 400 }, gold: 5, yard, nextId,
+    v: 1, yardSize: GRID, res: { planks: 600, bolts: 450, snacks: 400 }, gold: 5, yard, nextId,
     crew: { hooper: 10, sniper: 4 }, queue: [], hero: 'dacius',
     world: { seed: (Math.random() * 1e9) >>> 0, owned: { '0,0': now } },
     nextRaid: now + 4 * 60e3, nextRetake: now + 10 * 60e3, log: [],
@@ -27,12 +51,15 @@ function fresh() {
     story: { ch: 0, seen: {} }, npc: null, name: '', friends: [], clan: null, daily: { n: 0, last: '', shield: 1, best: 0 }, builders: BUILDERS, trophies: {}, cos: { flag: 'red' }, haptics: true,
     heroes: ['dacius'], champ: null, hlv: {}, garrison: {}, marches: [], posts: {}, barr: {}, forts: {}, tdWins: {}, tdTeam: [], tdPlan: {}, tdAuto: false, tdTip: 0, plans: [{ sq: [] }, { sq: [] }, { sq: [] }], planOn: -1, buyN: 1, speed: 1, skirm: 1, intro: false, relics: {}, relicOn: [], relicNew: {}, hunts: {}, hgear: {}, hcoin: {}, huntN: 0, arch: { cart: 1, range: 1, next: 0, best: 0 }, hol: {}, tut: 0, decoDone: 1, sound: true, last: now,
     // pb: possum buildings you took. hole: when the black hole opened (0: not yet). maps: the map you are not on.
-    pb: {}, hole: 0, mapOn: 'home', maps: {}, voidChamp: null, parked: null, lvWins: {}, spill: {}, rally: null, spillAt: 0, eatAt: 0, mix: {},
+    campaign: null, postRoles: {}, pb: {}, hole: 0, mapOn: 'home', maps: {}, voidChamp: null, parked: null, lvWins: {}, spill: {}, rally: null, spillAt: 0, eatAt: 0, mix: {},
     // reports: what happened out on the map, newest first. takes/collectAt: when Collect all is ready.
     reports: [], repN: 0, repSeen: 0, takes: 0, collectAt: 0,
     // Rage Rank (rank.js): rxp is rank points from jobs and rings, rank is the last rank you claimed. perm: lasting bonuses from ranks and rings.
     rxp: 0, rank: 1, rankSeen: 1, perm: {}, jobs: null, rings: {},
+    ascension: null, echo: { stage: 1, stars: 0, best: 0 },
+    gardens: {}, // Garden Seals and rewards stay with the Yard across both maps
     lore: { got: {}, seen: {} }, // Grimoire pages found and read (grimoire.js)
+    voidTier: PRE_VOID_MAX, // permanent highest Rage Hall tier unlocked by Void progress
   };
 }
 
@@ -40,14 +67,14 @@ export let S = load();
 // The living map hooks its clock in here (set by npc.js) so it runs with the Yard's clock.
 let npcTick = null;
 export const setNpcTick = f => { npcTick = f; };
-let world = null;
+let world = null, gardenChecked = null;
 export function getWorld() { if (!world) world = makeWorld(S.world.seed, S.world.R || WORLD_R); return world; }
 export const inVoid = () => (S.world.R || WORLD_R) > WORLD_R;
 // Your Void champion's perk, only past the black hole.
-export const perk = () => (inVoid() && PERKS[S.voidChamp]) || {};
+export const perk = () => inVoid() ? ascensionPerk(S, PERKS[S.voidChamp] || {}) : {};
 // Two maps share one save: whatever is on a map is swapped in and out as a set. The Yard and crew at home are shared.
-export const MAP_KEYS = ['world', 'garrison', 'marches', 'posts', 'barr', 'forts', 'npc', 'pb', 'spill', 'rally'];
-const BLANK = { garrison: {}, marches: [], posts: {}, barr: {}, forts: {}, npc: null, pb: {}, spill: {}, rally: null };
+export const MAP_KEYS = ['world', 'garrison', 'marches', 'posts', 'barr', 'forts', 'npc', 'pb', 'spill', 'rally', 'campaign', 'postRoles'];
+const BLANK = { garrison: {}, marches: [], posts: {}, barr: {}, forts: {}, npc: null, pb: {}, spill: {}, rally: null, campaign: null, postRoles: {} };
 export function swapMap(id, make) {
   if ((S.mapOn || 'home') === id) return false;
   const cur = {}; for (const k of MAP_KEYS) cur[k] = S[k];
@@ -55,9 +82,10 @@ export function swapMap(id, make) {
   const next = S.maps[id] || make();
   delete S.maps[id];
   for (const k of MAP_KEYS) S[k] = next[k] !== undefined && next[k] !== null ? next[k] : BLANK[k] === undefined ? null : JSON.parse(JSON.stringify(BLANK[k]));
-  S.mapOn = id; world = null;
+  S.mapOn = id; world = null; gardenChecked = null;
+  syncYardSize();
   // the map you left keeps paying, at what it was worth when you left
-  S.parked = voidPay(landBonus(makeWorld(cur.world.seed, cur.world.R || WORLD_R), cur.world.owned, lvOf('maptable') || 1, cur.posts, cur.pb || {}), cur.world.R);
+  S.parked = mapBonus(makeWorld(cur.world.seed, cur.world.R || WORLD_R), cur.world, cur.posts, cur.pb || {}, cur.postRoles);
   return true;
 }
 
@@ -71,10 +99,17 @@ function load() {
       // outposts won before skipping existed still count toward it
       if (!s.tdWins) { s.tdWins = {}; for (const k in s.posts || {}) for (let L = 1; L <= s.posts[k]; L++) s.tdWins[L] = (s.tdWins[L] || 0) + 1; }
       if (!s.lvWins) s.lvSeed = 1; // land you took before auto attacks had rules counts as levels you beat
+      // Existing parked Void land also starts paying its new terrain income.
+      if (s.gardens === undefined && s.maps && s.maps.void && s.maps.void.world) {
+        const v = s.maps.void, R = v.world.R || WORLD_R, mapLv = s.yard.filter(e => e.t === 'maptable').reduce((n, e) => Math.max(n, e.lv), 1);
+        const parked = landBonus(makeWorld(v.world.seed, R), v.world.owned, mapLv, v.posts || {}, v.pb || {});
+        for (const key in parked.income) parked.income[key] *= 2; s.parked = parked;
+      }
       const f = fresh(); for (const k in f) if (s[k] === undefined) s[k] = f[k];
       nextId = s.nextId || 1000;
       if (old) s.tut = (s.stats.raids > 0 || s.intro) ? 99 : 0;
       if (!s.decoDone) { addDeco(s.yard, s.world.seed, 12); s.decoDone = 1; }
+      s.yardSize = Math.max(YARD_STAGES.includes(s.yardSize) ? s.yardSize : GRID, earnedYardSize(s));
       return s;
     }
   } catch (e) { /* bad save: start fresh */ }
@@ -119,10 +154,36 @@ export function putAway(e) {
 }
 
 export function persist() { S.nextId = nextId; S.last = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage full or blocked */ } }
-export function reset() { localStorage.removeItem(KEY); S = fresh(); world = null; persist(); }
+export function reset() { localStorage.removeItem(KEY); S = fresh(); world = null; gardenChecked = null; persist(); }
 export const newId = () => nextId++;
 
 export const hallLv = () => (S.yard.find(e => e.t === 'hall') || { lv: 1 }).lv;
+// Look at the saved Void even when the player has returned to the home Sprawl.
+// Count only claimable land, as the story does; cache the seeded map's size.
+const tierLand = new Map();
+export function syncVoidTier() {
+  const w = S.mapOn === 'void' ? S.world : S.maps && S.maps.void && S.maps.void.world;
+  if (w && (w.R || WORLD_R) > WORLD_R) {
+    const key = w.seed + ':' + w.R;
+    let total = tierLand.get(key);
+    if (!total) { total = [...makeWorld(w.seed, w.R).values()].filter(t => t.land !== 'lake').length; tierLand.set(key, total); }
+    const owned = Object.keys(w.owned).length;
+    for (const [lv, share] of Object.entries(VOID_TIER_GATES)) {
+      if (owned >= Math.ceil(share * total)) S.voidTier = Math.max(S.voidTier || PRE_VOID_MAX, +lv);
+    }
+  }
+  // Older saves receive their earned unlocks; losing territory never downgrades the Yard.
+  return Math.min(VOID_MAX, Math.max(PRE_VOID_MAX, hallLv(), S.voidTier || PRE_VOID_MAX));
+}
+export const hallCap = () => syncVoidTier();
+export function upgradeLock(e) {
+  const n = e.lv + 1;
+  if (n > B[e.t].max) return 'Already max level.';
+  if (e.t !== 'hall') return n > hallLv() ? `Upgrade your Rage Hall to level ${n} first.` : '';
+  if (n <= hallCap()) return '';
+  return n === 11 ? 'Enter the Void through the black hole to unlock level 11.' : `Claim ${Math.round(100 * VOID_TIER_GATES[n])}% of the Void to unlock Rage Hall ${n}.`;
+}
+
 export const lvOf = t => S.yard.filter(e => e.t === t).reduce((m, e) => Math.max(m, e.lv), 0);
 export const countOf = t => S.yard.filter(e => e.t === t).length;
 export const limitOf = t => (B[t].limit || [])[hallLv() - 1] || 0;
@@ -145,8 +206,13 @@ export const buildings = () => S.yard.filter(e => B[e.t].kind !== 'deco');
 // Land in the Void pays VOID_PAY times as much as land on the Sprawl.
 export const VOID_PAY = 2;
 function voidPay(b, R) { if ((R || WORLD_R) > WORLD_R) for (const r in b.income) b.income[r] *= VOID_PAY; return b; }
+function mapBonus(tiles, world, posts, pb, roles) {
+  const b = landBonus(tiles, world.owned, lvOf('maptable') || 1, posts, pb);
+  if ((world.R || WORLD_R) > WORLD_R) addRoleIncome(b.income, world.owned, roles);
+  return voidPay(b, world.R);
+}
 export function bonus() {
-  const b = voidPay(landBonus(getWorld(), S.world.owned, lvOf('maptable') || 1, S.posts, S.pb), S.world.R), p = S.parked;
+  const b = mapBonus(getWorld(), S.world, S.posts, S.pb, S.postRoles), p = S.parked;
   if (!p) return b;
   const income = { ...b.income }; for (const r in p.income) income[r] = (income[r] || 0) + p.income[r];
   return { land: b.land + p.land, prod: Math.min(1.2, b.prod + p.prod), income };
@@ -173,7 +239,7 @@ export function siegeGear() { const f = fx(); return { ...f, dmg: (1 + f.dmg) * 
 // ---- hunting: champions with a ground go out by themselves ----
 export const gearLv = id => S.hgear[id] || 0;
 // A champion's extra health and damage from their own gear and your relics, in every mode.
-export const heroX = id => (1 + GEAR_PLUS * gearLv(id)) * (1 + fx().champ);
+export const heroX = id => (1 + GEAR_PLUS * gearLv(id)) * (1 + fx().champ) * ascensionHero(S, id);
 export const huntRating = id => rating(heroLv(id), gearLv(id));
 const newBag = () => ({ n: 0, bad: 0, res: {}, xp: 0, gold: 0, relics: [] });
 export function setHunt(id, g) {
@@ -217,7 +283,7 @@ export function gain(c) {
 
 export function startUpgrade(e) {
   const to = e.lv + 1, c = cost(e.t, to);
-  if (to > B[e.t].max || (e.t !== 'hall' && to > hallLv()) || e.up || busy() >= builders() || !afford(c)) return false;
+  if (upgradeLock(e) || e.up || busy() >= builders() || !afford(c)) return false;
   pay(c);
   const t = Math.round(buildTime(e.t, to) * (1 - fx().build));
   if (t <= 0) e.lv = to; else e.up = { to, end: Date.now() + t * 1000, total: t };
@@ -245,9 +311,9 @@ export const rushCost = e => { if (!e.up) return 0; const left = (e.up.end - Dat
 
 // ---- Gadget Garage: crew levels ----
 export const unitLv = u => S.levels[u] || 1;
-export const unitCap = () => Math.min(UNIT_MAX, 1 + lvOf('garage'));
+export const unitCap = () => Math.min(UNIT_MAX, Math.max(PRE_VOID_MAX, hallLv()), 1 + lvOf('garage'), hallCap());
 // The Data Center, a maxed Garage and relics all make research quicker.
-export const researchSecs = to => Math.max(1, Math.round(researchTime(to) * (1 - fx().research) * (1 - .04 * lvOf('data')) * (lvOf('garage') >= 10 ? .67 : 1)));
+export const researchSecs = to => Math.max(1, Math.round(researchTime(to) * (1 - fx().research) * (1 - .04 * lvOf('data')) * (lvOf('garage') >= 10 ? .67 : 1) * (1 - postResearch())));
 export function startResearch(u) {
   const to = unitLv(u) + 1, c = researchCost(u, to);
   if (S.research || !lvOf('garage') || to > unitCap() || !afford(c)) return false;
@@ -282,11 +348,18 @@ export function rushChamp() {
 export const armyRoom = g => { let n = 0; for (const k in g || {}) n += g[k] * U[k].house; return n; };
 export const armyPower = g => { let n = 0; for (const k in g || {}) n += g[k] * U[k].house * unitMul(unitLv(k)); return Math.round(n); };
 export const postLv = k => S.posts[k] || 0;
+export const postEffect = k => inVoid() ? roleEffects(S.postRoles, S.world.owned, k) : { role: null, links: 0, room: 0, hold: 0, research: 0, sight: 0, income: 0 };
+export function postResearch() { const v = inVoid() ? S : S.maps.void; return v ? networkResearch(v.world, v.postRoles) : 0; }
+export function specializePost(k, role) {
+  const d = Object.hasOwn(ROLES, role) ? ROLES[role] : null, t = getWorld().get(k);
+  if (!inVoid() || !d || !t || t.type === 'home' || t.type === 'lair' || !S.world.owned[k] || postLv(k) < ROLE_NEED || S.postRoles[k] === role || !afford(d.cost)) return false;
+  pay(d.cost); S.postRoles[k] = role; return true;
+}
 export const barrLv = k => (S.barr[k] && S.barr[k].lv) || 0;
 // Bigger hexes hold more: every level of the land itself adds 2 room.
-export function garrisonCap(k) { const t = getWorld().get(k); return 24 + 2 * ((t && t.L) || 0) + 4 * postLv(k) + BARR.room * barrLv(k) + (t && t.type === 'stronghold' ? 16 : 0) + (S.pb[k] === 'den' ? 16 : 0); }
+export function garrisonCap(k) { const t = getWorld().get(k); return 24 + 2 * ((t && t.L) || 0) + 4 * postLv(k) + BARR.room * barrLv(k) + (t && t.type === 'stronghold' ? 16 : 0) + (S.pb[k] === 'den' ? 16 : 0) + postEffect(k).room; }
 // What an attacker has to beat: the crew there, plus the outpost's own walls and barracks.
-export const holdPower = k => Math.round((armyPower(S.garrison[k]) + 2 * postLv(k) + 5 * barrLv(k) + FORT.hold * fortsAt(k).reduce((n, f) => n + f.lv, 0) + (S.pb[k] === 'den' ? 10 : 0)) * (1 + (perk().hold || 0)));
+export const holdPower = k => Math.round(terrainGuard(getWorld().get(k)) * (armyPower(S.garrison[k]) + 2 * postLv(k) + 5 * barrLv(k) + FORT.hold * fortsAt(k).reduce((n, f) => n + f.lv, 0) + (S.pb[k] === 'den' ? 10 : 0) + postEffect(k).hold) * (1 + (perk().hold || 0)));
 // ---- turrets that live on an outpost: [{ i: pad beside the road, t, lv }] ----
 export const fortsAt = k => S.forts[k] || [];
 export const fortSlots = k => FORT.slots(postLv(k));
@@ -306,7 +379,7 @@ export const addArmy = (to, g) => { for (const k in g) if (g[k] > 0) to[k] = (to
 export const marchingTo = k => S.marches.filter(m => m.to === k && !m.back && !m.atk).reduce((g, m) => addArmy(g, m.units), {});
 export const attacksOn = k => S.marches.filter(m => m.to === k && m.atk);
 export const armyAt = k => (k === HOME ? S.crew : S.garrison[k]) || {};
-export const marchTime = (from, to) => { const [a, b] = unkey(from), [c, d] = unkey(to); return 4 + hexDist(a - c, b - d) * 4; };
+export const marchTime = (from, to) => { const [a, b] = unkey(from), [c, d] = unkey(to); return Math.ceil((4 + hexDist(a - c, b - d) * 4) * terrainMarch(getWorld().get(to))); };
 // Crew march between any two places you hold. '0,0' is your Yard.
 // atk: march on a hex you don't hold and fight for it when they get there (see conquer.js).
 export function sendMarch(from, to, units, atk = false) {
@@ -343,7 +416,7 @@ export function snackRate() {
 }
 // Hours until your Snacks run out at this rate, or 0 if they never do.
 export function snackHours() { const net = snackRate() - eatRate(); return net >= 0 ? 0 : S.res.snacks / -net; }
-export const trainStep = (u, k = null) => U[u].time * (1 - fx().train) / (k ? BARR.fast(barrLv(k)) : 1);
+export const trainStep = (u, k = null) => U[u].time * (1 - fx().train) / (k ? BARR.fast(barrLv(k)) : yardTrainSpeed(lvOf('lawn')));
 // ---- overflow: land over its room sends the extra to your nearest land with space, a little every minute,
 // so a full spill takes about an hour ----
 export const SPILL_MINS = 60;
@@ -405,7 +478,7 @@ const tickHooks = [];
 export const addTickHook = f => { tickHooks.push(f); };
 function marchTick(now, notes) {
   for (const m of S.marches.slice()) {
-    if (now < m.eta) continue;
+    if (now < m.eta || !S.marches.includes(m)) continue;
     S.marches.splice(S.marches.indexOf(m), 1);
     if (m.atk && atkHook && !S.world.owned[m.to]) { atkHook(m, now, notes); continue; }
     if (m.back || !S.world.owned[m.to]) { addArmy(S.crew, m.units); if (!m.back) notes.push('That land was lost, so your reinforcements came home.'); }
@@ -419,7 +492,7 @@ function marchTick(now, notes) {
 }
 // A hex was lost: half the garrison is bonked, the rest (and anyone still training there) run home.
 export function loseLand(k) {
-  const g = S.garrison[k], b = S.barr[k]; delete S.world.owned[k]; delete S.garrison[k]; delete S.posts[k]; delete S.barr[k]; delete S.forts[k]; delete S.pb[k];
+  const g = S.garrison[k], b = S.barr[k]; delete S.world.owned[k]; delete S.garrison[k]; delete S.posts[k]; delete S.barr[k]; delete S.forts[k]; delete S.pb[k]; delete S.postRoles[k];
   if (g) for (const u in g) S.crew[u] = (S.crew[u] || 0) + Math.ceil(g[u] / 2);
   if (b) for (const q of b.q) S.crew[q.u] = (S.crew[q.u] || 0) + 1;
 }
@@ -451,7 +524,7 @@ export function canTrain(u, k) {
 }
 export function train(u, n = 1, k = null) {
   n = Math.min(n, canTrain(u, k)); if (n < 1) return 0;
-  const q = queueAt(k), step = U[u].time * 1000 * (1 - fx().train) / (k ? BARR.fast(barrLv(k)) : 1);
+  const q = queueAt(k), step = trainStep(u, k) * 1000;
   S.res.snacks -= U[u].cost * n;
   let end = Math.max(Date.now(), q.length ? q[q.length - 1].end : 0);
   for (let i = 0; i < n; i++) { end += step; q.push({ u, end }); }
@@ -464,6 +537,7 @@ export function nextSpeed() { S.speed = S.speed >= 4 ? 1 : S.speed * 2; persist(
 // Advance the Yard clock. Returns notes worth showing (finished builds, land news).
 export function tick(now = Date.now()) {
   const notes = [], b = bonus(), cap = capOf();
+  const lastTier = S.voidTier || PRE_VOID_MAX;
   let fed = 0; // Snacks a full grill hands straight to the army
   for (const e of S.yard) {
     if (e.up && now >= e.up.end) { e.lv = e.up.to; delete e.up; notes.push(B[e.t].name + (e.fresh ? ' is built' : ' is now level ' + e.lv)); delete e.fresh; }
@@ -494,9 +568,17 @@ export function tick(now = Date.now()) {
   // the army eats, a little at a time
   if (S.eatAt) { const h = Math.min(8, Math.max(0, now - S.eatAt) / 3600e3), need = eatRate() * h; S.fedBy = Math.min(need, fed); S.res.snacks = Math.max(0, S.res.snacks - Math.max(0, need - fed)); }
   S.eatAt = now;
+  const beforeRaids = syncYardSize();
+  if (inVoid()) notes.push(...restoreGardens(S, getWorld(), S.world.owned, now, S.world.R));
+  else if (S.maps.void && S.maps.void.world && gardenChecked !== S.maps.void.world.seed) {
+    // Backfill seals for old saves that start on the home Sprawl. Parked worlds do not change.
+    const w = S.maps.void.world; notes.push(...restoreGardens(S, makeWorld(w.seed, w.R), w.owned, now, w.R)); gardenChecked = w.seed;
+  }
   if (npcTick) for (const n of npcTick(now)) notes.push(n);
   if (mapHook) for (const n of mapHook(now)) notes.push(n);
   for (const h of tickHooks) for (const n of h(now)) notes.push(n);
+  const expanded = syncYardSize() || beforeRaids;
+  if (expanded) notes.push(`Your Yard grew to ${expanded} × ${expanded} tiles! More room to build.`);
   if (!npcTick && now >= S.nextRetake) {
     S.nextRetake = now + 10 * 60e3;
     const roll = retakeRoll(getWorld(), S.world.owned, hash(S.world.seed, now / 60e3 | 0), now);
@@ -506,6 +588,8 @@ export function tick(now = Date.now()) {
       else report({ kind: 'held', k, where, foe: 'Ducks', note: roll.strong ? 'Your Stronghold held them off.' : 'They gave up and went home.' });
     }
   }
+  const tier = syncVoidTier();
+  if (tier > lastTier) notes.push(`Void technology unlocked! Rage Hall can reach level ${tier}.`);
   return notes;
 }
 
