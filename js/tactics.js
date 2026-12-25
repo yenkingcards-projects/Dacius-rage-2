@@ -54,6 +54,36 @@ export function makeBoard(seed) {
     if (d.has(4) && [0, 2, 6, 8].every(x => d.has((BH - 2) * BW + x) && d.has(BW + x))) return m;
   }
 }
+// Distinct Echo arenas, not reskins of the same field. The fixed open border and
+// split central lanes guarantee a walkable path; the seed mirrors each arena and
+// scatters some cover without ever blocking a lane or the shared charge/anchor cells.
+const ECHO_BOARDS = {
+  garden: [
+    '....T....','.........','.FFF.FFF.','..F...F..','......T..',
+    '.F#F.F#F.','....T....','.F.F.F.F.','..T......','..FFF....','.........','.........',
+  ],
+  shard: [
+    '....T....','.........','.#M...M#.','.#M.M.M#.','..M.T....',
+    '.###.###.','....T....','.#M...M#.','.#M.T.M#.','..M...M..','.........','.........',
+  ],
+  mirror: [
+    '....T....','.........','.WW...WW.','.WW.F.WW.','..F.T....',
+    '..W...W..','..W.T.W..','..W...W..','....T....','.WW...WW.','.........','.........',
+  ],
+  cinder: [
+    '....T....','.........','..#...#..','..#T.T#..','..#...#..',
+    '.F..M....','..#.T.#..','..#...#..','..#T.T#..','..#...#..','.........','.........',
+  ],
+};
+export function makeEchoBoard(seed, id) {
+  const rows = ECHO_BOARDS[id]; if (!rows) return makeBoard(seed);
+  const r = rng(seed), m = rows.map(row => [...row]); r(); const flip = r() < .5;
+  if (flip) for (const row of m) row.reverse();
+  for (let y = 2; y < BH - 2; y++) for (let x = 0; x < BW; x++) {
+    if (m[y][x] === '.' && r() < .12 && !(x === 4 && y >= 5 && y <= 7)) m[y][x] = id === 'shard' || id === 'cinder' ? 'M' : 'F';
+  }
+  return m;
+}
 // Movement: cheapest cost to each tile, plus where we came from. block(x, y) = can't pass.
 export function flood(m, sx, sy, mov, fly, block) {
   const out = new Map([[sy * BW + sx, { c: 0, p: -1 }]]), q = [[0, sx, sy]];
@@ -73,7 +103,10 @@ const inR = (u, d) => d >= u.rng[0] && d <= u.rng[1];
 export class Tactics {
   // o: { seed, level, team: [units], boss: name or null }
   constructor(o) {
-    this.r = rng(o.seed + 13); this.r(); this.level = o.level; this.m = makeBoard(o.seed); this.units = []; this.turn = 1; this.over = false; this.win = false; this.boss = o.boss || null; this.lost = []; this.bossRule = VOID_BOSSES[this.boss] || null; this.bossStage = this.bossRule ? 1 : 0; this.echoRule = o.echoRule || null;
+    this.r = rng(o.seed + 13); this.r(); this.level = o.level; this.m = o.expedition ? makeEchoBoard(o.seed, o.expedition.realm.id) : makeBoard(o.seed); this.units = []; this.turn = 1; this.over = false; this.win = false; this.boss = o.boss || null; this.lost = []; this.bossRule = VOID_BOSSES[this.boss] || null; this.bossStage = this.bossRule ? 1 : 0; this.echoRule = o.echoRule || o.expedition?.rule?.id || null;
+    this.echo = o.expedition || null; this.echoRules = new Set([this.echoRule, this.echo?.extra?.id].filter(Boolean));
+    this.echoObjective = this.echo?.objective || null; this.anchor = this.echoObjective?.id === 'anchor' ? { x: 4, y: 6, progress: 0 } : null;
+    this.echoRounds = 0; this.reinforcements = 0;
     const spots = [[4, 10], [3, 11], [5, 11], [2, 10], [6, 10], [4, 11], [1, 11], [7, 11]]; let i = 0;
     for (const u of o.team) { while (!this.open(...spots[i])) i++; [u.x, u.y] = spots[i++]; this.units.push(u); }
     const L = o.level, kinds = ['waddler', 'gunner']; if (L >= 2) kinds.push('honker'); if (L >= 3) kinds.push('drake'); if (L >= 4) kinds.push('tosser'); if (L >= 6) kinds.push('knight');
@@ -83,15 +116,52 @@ export class Tactics {
     for (let k = 0; k < n; k++) { const u = duckUnit(kinds[k < 2 ? k % kinds.length : Math.floor(this.r() * kinds.length)], L + (L >= 3 && k % 3 !== 2 ? 1 + Math.floor(L / 5) : 0)); u.hold = k % 2 === 0; put(u, k % 2 ? 2 : 0, k % 2 ? 4 : 2); }
     this.units.forEach((u, n) => { u.id = n; u.ox = this.r() - .5; });
     this.par = 8 + Math.floor(n / 2);
-    if (this.echoRule) {
-      for (const u of this.side('duck')) {
-        if (this.echoRule === 'quick') { u.mov++; u.spd += 2; }
-        if (this.echoRule === 'armored') u.def += 2;
-        if (this.echoRule === 'fog') u.skl += 2;
-        if (this.echoRule === 'press') u.hold = false;
-      }
-      if (this.echoRule === 'fog') this.m = this.m.map(row => row.map(c => c === 'T' ? '.' : c));
+    for (const u of this.side('duck')) this.applyEcho(u);
+    if (this.echoRules.has('fog')) this.m = this.m.map(row => row.map(c => c === 'T' ? '.' : c));
+    if (this.echo?.attune === 'stride') for (const u of this.side('crew')) u.mov++;
+    if (this.echoObjective?.id === 'survive') this.par = Math.max(this.par, this.echoObjective.rounds + 1);
+  }
+  applyEcho(u) {
+    if (this.echoRules.has('quick')) { u.mov++; u.spd += 2; }
+    if (this.echoRules.has('armored')) u.def += 2;
+    if (this.echoRules.has('fog')) u.skl += 2;
+    if (this.echoRules.has('press') || ['anchor', 'survive'].includes(this.echoObjective?.id)) u.hold = false;
+  }
+  spawnEchoReinforcements() {
+    let spawned = 0;
+    const spots = [[0,0],[8,0],[4,0],[1,1],[7,1],[3,0],[5,0],[2,0],[6,0]];
+    const wave = this.turn === 3 ? ['drake', 'gunner'] : ['knight', 'tosser'];
+    if (this.echo.route === 'fracture') wave.push('honker');
+    for (const type of wave) {
+      const spot = spots.find(([x,y]) => this.open(x,y)); if (!spot) break;
+      const u = duckUnit(type, this.level);
+      [u.x,u.y] = spot; u.id = this.units.length; u.ox = this.r() - .5;
+      this.applyEcho(u); u.hold = false; u.px = u.x; u.py = u.y; u.hit = 0; u.walk = 0; u.face = 1;
+      this.units.push(u); spawned++;
     }
+    this.reinforcements += spawned; return spawned;
+  }
+  objectiveStatus() {
+    if (this.anchor) return `Anchor ${this.anchor.progress}/${this.echoObjective.hold} rounds`;
+    if (this.echoObjective?.id === 'survive') return `Survived ${this.echoRounds}/${this.echoObjective.rounds} rounds`;
+    if (this.echoObjective?.id === 'boss') return this.bossTitle() || 'Beat the Warden';
+    return `${this.side('duck').length} ducks left`;
+  }
+  tickEchoRound() {
+    if (!this.echo || this.over) return;
+    this.echoRounds++;
+    if (this.anchor) {
+      const a = this.anchor, occupant = this.at(a.x,a.y);
+      const safe = occupant?.side === 'crew' && !this.side('duck').some(u => dist(a,u) <= 1);
+      a.progress = safe ? a.progress + 1 : 0;
+      if (a.progress >= this.echoObjective.hold && this.side('crew').length) { this.win = this.over = true; return; }
+    }
+    if (this.echoObjective.id === 'survive') {
+      if (this.echoRounds >= this.echoObjective.rounds && this.side('crew').length) { this.win = this.over = true; return; }
+      if (this.turn === 3 || this.turn === 5) this.spawnEchoReinforcements();
+    }
+    if (this.echo.attune === 'stride' && this.turn === 3) for (const u of this.side('crew')) u.mov--;
+    if (this.echo.attune === 'lantern' && this.turn % 3 === 0) for (const u of this.side('crew')) u.hp = Math.min(u.max, u.hp + Math.ceil(u.max * .15));
   }
   applyBoss(u, mods) {
     for (const k of ['pow', 'spd', 'def', 'skl']) if (mods[k]) u[k] += mods[k];
@@ -122,7 +192,7 @@ export class Tactics {
   // One side of the forecast: a hits b. pa, pb: where they stand.
   odds(a, b, pa = a, pb = b) {
     if (a.heal || !inR(a, dist(pa, pb))) return null;
-    const g = GROUND[this.m[pb.y][pb.x]], tri = KINDS[a.kind].beats === b.kind ? 1 : KINDS[b.kind].beats === a.kind ? -1 : 0, avo = b.fly ? 0 : g.avo, gd = (b.fly ? 0 : g.def) + (b.brace ? BRACE : 0), gang = this.gang(a, b);
+    const g = GROUND[this.m[pb.y][pb.x]], tri = KINDS[a.kind].beats === b.kind ? 1 : KINDS[b.kind].beats === a.kind ? -1 : 0, avo = b.fly ? 0 : g.avo, gd = (b.fly ? 0 : g.def) + (b.brace ? BRACE + (this.echo?.attune === 'ward' && b.side === 'crew' ? 2 : 0) : 0), gang = this.gang(a, b);
     return { dmg: Math.max(1, a.pow + tri * 2 + gang * GANG.dmg - b.def - gd), hit: Math.max(5, Math.min(100, Math.round(85 + a.skl * 2 + tri * 15 + gang * GANG.hit - b.spd * 2 - avo))), crit: Math.max(0, Math.min(40, Math.round(a.skl / 2 + (a.hero ? 3 : 0)))), twice: a.spd - b.spd >= 4, tri, gang, brace: !!b.brace };
   }
   forecast(a, b, pa = a) { return { me: this.odds(a, b, pa, b), foe: this.odds(b, a, b, pa) }; }
@@ -146,7 +216,7 @@ export class Tactics {
   }
   // xp a champion earns from a fight log
   xpFor(u, log) { const foe = log.length && (log[0].a === u ? log[0].b : log[0].a); if (!foe) return 0; const d = Math.max(-6, Math.min(8, foe.lv - u.lv)); return Math.max(1, foe.dead ? 42 + d * 5 + (foe.boss ? 45 : 0) : log.some(l => l.a === u && l.dmg) ? 13 + d : 3); }
-  begin(side) { for (const u of this.side(side)) { u.acted = false; u.brace = false; const h = GROUND[this.m[u.y][u.x]].heal; if (h && !u.boss && u.hp < u.max) u.hp = Math.min(u.max, u.hp + Math.max(1, Math.round(u.max * h))); } if (side === 'crew') { this.turn++; if (this.echoRule === 'press' && this.turn > 13 && !this.over) { this.over = true; this.win = false; } } }
+  begin(side) { for (const u of this.side(side)) { u.acted = false; u.brace = false; const h = GROUND[this.m[u.y][u.x]].heal; if (h && !u.boss && u.hp < u.max) u.hp = Math.min(u.max, u.hp + Math.max(1, Math.round(u.max * h))); } if (side === 'crew') { this.turn++; this.tickEchoRound(); if (this.echoRules.has('press') && this.turn > 13 && !this.over) { this.over = true; this.win = false; } } }
   // What a computer unit does: { x, y, t } (t = who to hit, or null). Ducks on guard wait until you are in reach.
   think(u) {
     const foes = this.side(u.side === 'crew' ? 'duck' : 'crew'), stops = u.boss && !u.mobile ? [{ x: u.x, y: u.y }] : this.stops(u); let best = null, bv = -1e9;

@@ -12,7 +12,7 @@ import { relicImg, relicRow, relicFrame, pips } from './relicart.js';
 import { champXp } from './champs.js';
 import { sfx } from './audio.js';
 import { CHAPTERS } from './story.js';
-import { expedition, expeditionRewards } from './endgame.js';
+import { expedition, expeditionRewards, echoProgress, ECHO_ATTUNEMENTS, equipEcho } from './endgame.js';
 
 let tab = 'bow', go = null, pickFor = null, look = null;
 export const CART_WAIT = 8 * 60e3;
@@ -93,7 +93,12 @@ function relicBody() {
 function pick(v) {
   const i = v.indexOf(':'), a = i < 0 ? v : v.slice(0, i), b = i < 0 ? '' : v.slice(i + 1);
   if (a === 'tab') { if (tab === 'relic') S.relicNew = {}; tab = b; return questMenu(); }
-  if (a === 'expedition') { if (!echoReady()) return; closeSheet(); return go('tac', { expedition: expedition(S) }); }
+  if (a === 'expedition') { if (!echoReady()) return; closeSheet(); return go('tac', { expedition: expedition(S, b) }); }
+  if (a === 'echoequip') {
+    if (!echoReady()) return;
+    if (!equipEcho(S, b || null)) return toast('Not enough Echo Shards.');
+    persist(); sfx('rally'); return questMenu('echo');
+  }
   if (a === 'cart') { if (S.arch.next > Date.now()) return toast('No carts on the road right now. Try again soon, or look for one on the World map.'); closeSheet(); return go('bow', { mode: 'cart' }); }
   if (a === 'range') { closeSheet(); return go('bow', { mode: 'range' }); }
   if (a === 'bag') return emptyBags(b);
@@ -109,8 +114,32 @@ function pick(v) {
 
 const echoReady = () => !!S.voidChamp && S.story.ch >= CHAPTERS.length;
 function echoBody() {
-  const e = expedition(S), r = expeditionRewards(e.stage);
-  return `<p>The Echo is gone for now, but the Void still holds old echoes of battles. Take on an optional expedition with a different rule every round. Lose and try again: the map and rule stay the same.</p>
-  <div class="ucard">${icon('hole', 56)}<div><b>Echo Expedition ${e.stage}</b> <span class="lvb">Lv ${e.level}</span><br><small><b>${e.rule.name}</b> · ${e.rule.desc}</small><br><span class="cost">${icon('gold')} ${r.gold}+</span> · ${r.rxp} rank points · crate${r.relic ? ' · relic' : ''}</div><div class="r"><button class="mini main" data-a="p:expedition">Enter</button></div></div>
-  <p class="sub c">Cleared ${S.echo?.best || 0} · ${S.echo?.stars || 0} ducks earned. Every fifth expedition awards a relic. Crew losses count normally, champions recover.</p>`;
+  const e = expedition(S), p = echoProgress(S), routes = [e, expedition(S, 'fracture')], col = e.realm.col;
+  const roadmap = Array.from({ length: 5 }, (_, i) => {
+    const part = i + 1, done = part < e.part, active = part === e.part;
+    return `<span style="flex:1;min-width:0;text-align:center;padding:7px 2px;border-radius:8px;border:1px solid ${active ? col : '#5a4d77'};background:${done ? '#324a54' : active ? '#493b66' : '#27213d'};color:${done || active ? col : '#9487ad'}"><b>${done ? '✓' : part === 5 ? '♛' : part}</b><br><small>${part === 5 ? 'Warden' : ['Scout','Seal','Storm','Assault'][i]}</small></span>`;
+  }).join('');
+  const cards = routes.map(r => {
+    const risk = r.route === 'fracture', pay = expeditionRewards(r.stage, 1, r.route), o = r.objective;
+    return `<div class="ucard" style="border-color:${risk ? '#b48ce0' : col};align-items:flex-start"><div style="min-width:0">
+      <b style="color:${risk ? '#d7b6ff' : col}">${risk ? '⚡ Fractured Path' : '✦ Memory Trail'}</b> <span class="lvb">Lv ${r.level}</span>
+      <br><small>${r.rule.name}${r.extra ? ' + ' + r.extra.name : ''}</small><br><small class="sub">${r.rule.desc}${r.extra ? ' ' + r.extra.desc : ''}</small>
+      <br><b>${o.title}</b><small> · ${o.id === 'anchor' ? o.hold + ' rounds' : o.id === 'survive' ? o.rounds + ' rounds' : r.boss || ''}</small>
+      <br><small>${o.desc}</small><br><span class="cost">${icon('gold')} ${pay.gold}+</span> · <b style="color:#d5b7ff">${pay.shards}+ shards</b> · ${pay.rxp} rank points · crate${pay.relic ? ' · relic & seal' : ''}</div>
+      <div class="r"><button class="mini ${risk ? 'gold' : 'main'}" data-a="p:expedition:${r.route}">Enter</button></div></div>`;
+  }).join('');
+  const attunements = Object.entries(ECHO_ATTUNEMENTS).map(([id, a]) => {
+    const owned = p.owned.includes(id), equipped = p.attune === id, canBuy = p.shards >= a.cost;
+    return `<div class="ucard ${equipped ? 'claim' : ''}"><div><b>${a.name}</b>${equipped ? ' · <b class="hl">Active</b>' : ''}<br><small>${a.desc}</small></div>
+    <div class="r"><button class="mini ${equipped || owned ? '' : canBuy ? 'gold' : 'off'}" data-a="p:echoequip:${equipped ? '' : id}">${equipped ? 'Remove' : owned ? 'Equip' : 'Unlock · ' + a.cost}</button></div></div>`;
+  }).join('');
+  return `<div style="padding:13px;background:radial-gradient(ellipse at top right,#53406a,#252138 65%);border:1px solid ${col};border-radius:14px;margin-bottom:10px">
+    <div style="display:flex;align-items:center;gap:12px">${icon('hole', 56)}<div><small style="color:${col}">ECHO ATLAS · REALM ${e.realmN}</small><br><b style="font-size:20px;color:${col}">${e.realm.name}</b><br><small>${e.realm.desc}</small></div></div>
+    <p style="margin:8px 0"><b>Expedition ${e.stage}</b> · ${p.best} cleared · ${p.stars} ducks · ${p.fractures} fractured clears</p>
+    <div style="display:flex;gap:4px">${roadmap}</div>
+    <p style="margin:8px 0 0"><b style="color:#d5b7ff">✦ ${p.shards} Echo Shards</b> · ♛ ${p.seals} Warden Seals</p></div>
+    <p class="sub">Choose a route. The fractured path adds a second modifier and pays more. Both routes advance the same expedition, so you can retry either without losing your progress. The fifth stage of each realm is a two-phase Warden fight.</p>
+    <div class="list">${cards}</div>
+    <h4>Echo Attunements</h4><p class="sub">Spend shards to permanently unlock an attunement; freely swap your active one between battles. They only work inside Echo.</p><div class="list">${attunements}</div>
+    <p class="sub c">Crew losses count normally; champions recover. Every Warden grants a seal, relic, extra gold and a larger crate.</p>`;
 }

@@ -49,19 +49,65 @@ export const ECHO_RULES = [
   { id: 'fog', name: 'Fog of Echoes', desc: 'Forts offer no healing or cover, and ducks have +2 Skill.' },
   { id: 'press', name: 'Echo Rush', desc: 'Every duck moves from the start. The fight must end in 13 turns.' },
 ];
-export function expedition(s) {
-  const stage = Math.max(1, Math.floor(Number(s.echo?.stage) || 1)), seed = (s.mapOn === 'void' ? s.world : s.maps?.void?.world)?.seed || s.world.seed;
-  const rule = ECHO_RULES[(stage - 1) % ECHO_RULES.length];
-  return { stage, rule, level: Math.min(30, 10 + Math.floor((stage - 1) / 2)), seed: hash(seed, 9137, stage) };
+// Each five-stage expedition realm ends with a familiar boss's distorted memory.
+// Realms repeat, but seeded layouts, rules, and the player's selected route change.
+export const ECHO_REALMS = [
+  { id: 'garden', name: 'The Astral Gardens', desc: 'Luminous groves and scattered sanctuaries.', col: '#75dcae', boss: 'Madame Molt' },
+  { id: 'shard', name: 'The Shattered Causeway', desc: 'Ridges of floating stone split the approach into lanes.', col: '#dda0ff', boss: 'The Hollow Honker' },
+  { id: 'mirror', name: 'The Mirror Basin', desc: 'Silver channels and narrow islands reflect the crew.', col: '#79dffa', boss: 'Sergeant Squall' },
+  { id: 'cinder', name: 'The Cinder Citadel', desc: 'Ember-lit ramparts shelter the Echo garrison.', col: '#ffb184', boss: 'Overgoose Nox' },
+];
+export const ECHO_ATTUNEMENTS = {
+  stride: { name: 'Rift Strider', cost: 4, desc: '+1 movement for every crew member during the first two turns.' },
+  lantern: { name: 'Lantern of Memory', cost: 6, desc: 'Every third turn, surviving crew recover 15% of their maximum health.' },
+  ward: { name: 'Mirror Ward', cost: 8, desc: 'Braced crew take 2 less damage from each hit.' },
+};
+const count = n => Math.max(0, Math.floor(Number(n) || 0));
+export function echoProgress(s) {
+  const e = s.echo || {};
+  const stage = Math.max(1, Math.min(Number.MAX_SAFE_INTEGER - 2, count(e.stage) || 1));
+  const owned = Array.isArray(e.owned) ? [...new Set(e.owned.filter(id => Object.hasOwn(ECHO_ATTUNEMENTS, id)))] : [];
+  // Old expedition saves migrate naturally, without losing stage, stars or prior clear totals.
+  return { ...e, stage, stars: count(e.stars), best: count(e.best), shards: e.shards == null ? Math.floor((stage - 1) / 2) : count(e.shards),
+    seals: e.seals == null ? Math.floor((stage - 1) / 5) : count(e.seals), fractures: count(e.fractures), owned,
+    attune: owned.includes(e.attune) ? e.attune : null };
 }
-export function expeditionRewards(stage, stars = 1) {
-  return { gold: Math.min(8, 2 + Math.floor((stage - 1) / 5)) + (stars === 3 ? 2 : 0), rxp: 40 + Math.min(160, 5 * stage), crate: .1 + Math.min(.15, .005 * stage), relic: stage % 5 === 0 };
+export function equipEcho(s, id) {
+  if (!s.voidChamp || id !== null && !Object.hasOwn(ECHO_ATTUNEMENTS,id)) return false;
+  const e = echoProgress(s);
+  if (id && !e.owned.includes(id)) {
+    const cost = ECHO_ATTUNEMENTS[id].cost;
+    if (e.shards < cost) return false;
+    e.shards -= cost; e.owned.push(id);
+  }
+  e.attune = id; s.echo = e; return true;
 }
-// Claim only the current round. A lost / abandoned run pays nothing and retries the same deterministic layout.
-export function finishExpedition(s, stage, stars) {
-  if (!s.voidChamp || stage !== expedition(s).stage || !Number.isInteger(stars) || stars < 1 || stars > 3) return null;
-  const r = expeditionRewards(stage, stars), e = s.echo || (s.echo = {});
-  e.stage = stage + 1; e.stars = (e.stars || 0) + stars; e.best = Math.max(stage, e.best || 0);
-  s.gold += r.gold; s.rxp = (s.rxp || 0) + r.rxp;
+export function expedition(s, route = 'trail') {
+  const stage = echoProgress(s).stage, seed = (s.mapOn === 'void' ? s.world : s.maps?.void?.world)?.seed || s.world.seed;
+  const fractured = route === 'fracture', realmN = Math.floor((stage - 1) / 5), part = (stage - 1) % 5 + 1;
+  const realm = ECHO_REALMS[realmN % ECHO_REALMS.length], rule = ECHO_RULES[(stage - 1) % ECHO_RULES.length];
+  const extra = fractured ? ECHO_RULES[(stage + 1) % ECHO_RULES.length] : null;
+  const boss = part === 5 ? realm.boss : null;
+  const objective = boss ? { id: 'boss', title: "Warden’s Memory", desc: 'Break both phases of the Warden. Its followers do not need to be defeated.' }
+    : part === 2 ? { id: 'anchor', title: 'Seal the Rift', hold: fractured ? 3 : 2, desc: 'Hold the glowing central anchor with a crew member and no adjacent duck for consecutive complete rounds, or defeat the whole enemy squad.' }
+    : part === 3 ? { id: 'survive', title: 'Weather the Storm', rounds: fractured ? 7 : 6, desc: 'Survive the indicated number of rounds or defeat all ducks. Reinforcements arrive at rounds 3 and 5.' }
+    : { id: 'rout', title: part === 4 ? 'Break the Vanguard' : 'First Contact', desc: 'Defeat the enemy squad.' };
+  return { stage, route: fractured ? 'fracture' : 'trail', rule, extra, realm, realmN: realmN + 1, part, objective, boss,
+    attune: echoProgress(s).attune, level: Math.min(30, 10 + Math.floor((stage - 1) / 2) + (fractured ? 2 : 0)), seed: hash(seed, 9137, stage, fractured ? 1 : 0) };
+}
+export function expeditionRewards(stage, stars = 1, route = 'trail') {
+  const risk = route === 'fracture', warden = stage % 5 === 0;
+  return { gold: Math.min(8, 2 + Math.floor((stage - 1) / 5)) + (stars === 3 ? 2 : 0) + (risk ? 3 : 0) + (warden ? 3 : 0),
+    rxp: 40 + Math.min(160, 5 * stage) + (risk ? 45 : 0) + (warden ? 80 : 0),
+    crate: .1 + Math.min(.15, .005 * stage) + (risk ? .1 : 0) + (warden ? .1 : 0),
+    relic: warden, shards: 1 + (stars === 3 ? 1 : 0) + (risk ? 2 : 0) + (warden ? 1 : 0), seal: warden ? 1 : 0 };
+}
+// Claim only the current round: either route advances one step; never pay twice.
+export function finishExpedition(s, stage, stars, route = 'trail') {
+  if (!s.voidChamp || stage !== expedition(s).stage || !Number.isInteger(stars) || stars < 1 || stars > 3 || !['trail', 'fracture'].includes(route)) return null;
+  const r = expeditionRewards(stage, stars, route), e = echoProgress(s);
+  e.stage = stage + 1; e.stars += stars; e.best = Math.max(stage, e.best);
+  e.shards += r.shards; e.seals += r.seal; if (route === 'fracture') e.fractures++;
+  s.echo = e; s.gold += r.gold; s.rxp = (s.rxp || 0) + r.rxp;
   return r;
 }

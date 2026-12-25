@@ -3,7 +3,7 @@
 import { cheer } from './holidays.js';
 import { cheerRow } from './merchant.js';
 import { HERO_ORDER, UNIT_ORDER, LAIRS, VOID_LAIRS, RES_KEYS } from './data.js';
-import { S, persist, gain, heroX, fx as relics, findRelic, hasHero, heroLv, unitLv, lvOf, getWorld, nextSpeed, capOf } from './save.js';
+import { S, persist, gain, gainReward, heroX, fx as relics, findRelic, hasHero, heroLv, unitLv, lvOf, getWorld, nextSpeed, capOf } from './save.js';
 import { Tactics, heroUnit, crewUnit, levelUp, GROUND, KINDS, BW, BH, MAX_TEAM, STATS, STAT_NAME, BRACE, dist } from './tactics.js';
 import { V, toScreen, shake, label, edgeTint } from './view.js';
 import { openSheet, closeSheet, toast, banner, showHud, floatText, fmt, sheetOpen, $, setHtml } from './ui.js';
@@ -15,8 +15,9 @@ import { key, surround } from './world.js';
 import { campFor, claimHex } from './conquer.js';
 import { lootTotal } from './camp.js';
 import { hash } from './rng.js';
-import { VOID_BOSSES, finishExpedition, ascensionTactic } from './endgame.js';
+import { VOID_BOSSES, finishExpedition, ascensionTactic, ECHO_ATTUNEMENTS } from './endgame.js';
 import { relicRow } from './relicart.js';
+import { questMenu } from './quests.js';
 
 const TS = 48;
 let go = null, ctx = null, tk = null, team = [], phase = 'me', sel = null, stops = [], from = null, aim = null, danger = null, look = null, q = [], wait = 0, barKey = '', done = false, anim = null, xpGot = {}, risky = new Set(), can = [];
@@ -24,7 +25,7 @@ export const showdown = { enter, exit, draw, update, tap, onBar, resize: fit, pi
 
 function enter(nav, o) {
   go = nav; ctx = { ...o }; tk = null; done = false; q = []; wait = 0; anim = null; clear(); danger = null; look = null; barKey = ''; xpGot = {};
-  if (o.tile) { const v = VOID_LAIRS.indexOf(o.tile.name), n = Math.max(0, LAIRS.indexOf(o.tile.name)); ctx.level = v >= 0 ? [9, 12, 14, 15][v] : [4, 7, 11, 15][n]; ctx.boss = o.tile.name; ctx.seed = o.tile.seed; } else if (o.expedition) { ctx.level = o.expedition.level; ctx.boss = null; ctx.seed = o.expedition.seed; } else { ctx.level = o.skirm; ctx.boss = null; ctx.seed = hash(S.world.seed, 61, o.skirm); }
+  if (o.tile) { const v = VOID_LAIRS.indexOf(o.tile.name), n = Math.max(0, LAIRS.indexOf(o.tile.name)); ctx.level = v >= 0 ? [9, 12, 14, 15][v] : [4, 7, 11, 15][n]; ctx.boss = o.tile.name; ctx.seed = o.tile.seed; } else if (o.expedition) { ctx.level = o.expedition.level; ctx.boss = o.expedition.boss; ctx.seed = o.expedition.seed; } else { ctx.level = o.skirm; ctx.boss = null; ctx.seed = hash(S.world.seed, 61, o.skirm); }
   $('#bar').classList.add('hidden'); $('#selbar').classList.add('hidden'); showHud(false);
   // start from a sensible team: your champions, then one of each of your strongest crew
   team = HERO_ORDER.filter(hasHero).sort((a, b) => heroLv(b) - heroLv(a)).slice(0, 4).map(id => 'h:' + id);
@@ -40,16 +41,16 @@ function prep() {
   const heroes = HERO_ORDER.filter(hasHero).map(id => { const u = heroUnit(id, S.hlv[id]); return card('h:' + id, heroCard(id, 48), u.name, u.lv, u.kind, team.includes('h:' + id) ? 1 : 0); }).join('');
   const crew = UNIT_ORDER.filter(k => S.crew[k]).map(k => { const u = crewUnit(k, unitLv(k), lvOf('lawn') || 1); return card('c:' + k, unitCard(k, 48), u.name, u.lv, u.kind, count(k), S.crew[k]); }).join('');
   let left = false; const back = () => { if (!left) { left = true; closeSheet(); leave(); } };
-  openSheet(ctx.boss ? `Showdown: ${ctx.boss}` : ctx.expedition ? `Echo Expedition ${ctx.expedition.stage}` : `Skirmish ${ctx.level}`, `<p>${ctx.boss ? `Beat <b>${ctx.boss}</b> (level ${ctx.level}) to win.` : `Beat every duck (level ${ctx.level}).`} Take your time, it's turn by turn.</p>
+  openSheet(ctx.expedition ? `Echo Expedition ${ctx.expedition.stage}` : ctx.boss ? `Showdown: ${ctx.boss}` : `Skirmish ${ctx.level}`, `<p>${ctx.expedition ? `<b>${ctx.expedition.realm.name} · ${ctx.expedition.objective.title}</b> (level ${ctx.level}). ${ctx.expedition.objective.desc}` : ctx.boss ? `Beat <b>${ctx.boss}</b> (level ${ctx.level}) to win.` : `Beat every duck (level ${ctx.level}).`} Take your time, it's turn by turn.</p>
     ${VOID_BOSSES[ctx.boss] ? `<p class="hl">${VOID_BOSSES[ctx.boss].desc}</p>` : ''}
-    ${ctx.expedition ? `<p class="hl"><b>${ctx.expedition.rule.name}</b>: ${ctx.expedition.rule.desc}</p>` : ''}
+    ${ctx.expedition ? `<p class="hl"><b>${ctx.expedition.route === 'fracture' ? 'Fractured Path · ' : ''}${ctx.expedition.rule.name}</b>: ${ctx.expedition.rule.desc}${ctx.expedition.extra ? `<br><b>${ctx.expedition.extra.name}</b>: ${ctx.expedition.extra.desc}` : ''}</p>${ctx.expedition.attune ? `<p class="sub">Attuned: <b>${ECHO_ATTUNEMENTS[ctx.expedition.attune].name}</b> · ${ECHO_ATTUNEMENTS[ctx.expedition.attune].desc}</p>` : ''}` : ''}
     <p class="sub"><b>1.</b> Tap one of yours. <b>2.</b> Tap a blue tile to move, or tap a duck to walk up to it. <b>3.</b> Pick who to attack. You always see the result first.</p>
     <p class="sub"><b>Gang up:</b> each friend next to a duck makes your hits on it stronger. <b>Brace:</b> anyone who waits takes less damage. The ducks know these tricks too.</p>
     <p class="c"><b style="color:${KINDS.muscle.col}">Muscle</b> beats <b style="color:${KINDS.gadget.col}">Gadget</b> beats <b style="color:${KINDS.trick.col}">Trick</b> beats <b style="color:${KINDS.muscle.col}">Muscle</b></p>
     <p><b>Your team ${team.length}/${MAX_TEAM}</b> <small class="sub">Bonked champions recover. Bonked crew are gone.</small></p><div class="grid heroes">${heroes}${crew}</div>`,
     [{ label: 'Back', fn: back }, { label: `${icon('chess', 24)} Start!`, cls: 'main big', off: !team.length, fn: () => { left = true; closeSheet(); begin(); } }], { wide: true, onClose: back });
 }
-function leave() { go(ctx.tile ? 'map' : 'yard'); }
+function leave(atlas = true) { const echo = !!ctx.expedition; go(ctx.tile ? 'map' : 'yard'); if (echo && atlas) questMenu('echo', go); }
 function pick(v) {
   if (tk) return;
   const k = v.slice(2), full = team.length >= MAX_TEAM, drop = () => { team = team.filter(t => t !== v); };
@@ -60,7 +61,7 @@ function pick(v) {
 function begin() {
   const units = team.map(t => t[0] === 'h' ? heroUnit(t.slice(2), S.hlv[t.slice(2)]) : crewUnit(t.slice(2), unitLv(t.slice(2)), lvOf('lawn') || 1));
   for (const u of units) { if (u.hero) ascensionTactic(S, u); const k = u.hero ? heroX(u.hid || u.hero) : 1 + relics().crew; if (k > 1) { const n = Math.round(u.max * (k - 1) * .5); u.hp += n; u.max += n; if (!u.heal) u.pow += Math.round(u.pow * (k - 1) * .25); } }
-  tk = new Tactics({ seed: ctx.seed, level: ctx.level, boss: ctx.boss, team: units, echoRule: ctx.expedition?.rule.id });
+  tk = new Tactics({ seed: ctx.seed, level: ctx.level, boss: ctx.boss, team: units, expedition: ctx.expedition });
   // a lair you have surrounded is easier: your whole side is stronger
   const sr = ctx.tile ? surround(getWorld(), S.world.owned, ctx.tile.q, ctx.tile.r) : { k: 0 };
   if (sr.k > 1) { for (const u of tk.side('crew')) { const b = sr.k - 1; if (!u.heal) u.pow += b; u.hp += b * 2; u.max += b * 2; } toast(`Lair surrounded ${sr.n}/${sr.of}: +${sr.k - 1} Power and +${(sr.k - 1) * 2} health for everyone.`); }
@@ -113,7 +114,8 @@ function update(dt) {
   if (phase === 'me') { if (!sel && !sheetOpen() && tk.side('crew').every(u => u.acted)) endTurn(); return; }
   if ((wait -= dt) > 0) return;
   const u = tk.side('duck').find(u => !u.acted);
-  if (!u) { tk.begin('crew'); phase = 'me'; if (danger) danger = threats(); banner(`Turn ${tk.turn}`); sfx('rally'); return bar(); }
+  if (!u) { const before = tk.reinforcements, anchor = tk.anchor?.progress; tk.begin('crew'); phase = 'me'; if (danger) danger = threats();
+    banner(tk.reinforcements > before ? 'Echo reinforcements!' : tk.anchor?.progress > anchor ? tk.objectiveStatus() : `Turn ${tk.turn}`); sfx('rally'); return bar(); }
   const a = tk.think(u), moved = a.x !== u.x || a.y !== u.y;
   if (moved) { walkTo(u, a.x, a.y); u.x = a.x; u.y = a.y; }
   if (a.t) q.push({ t: .01, fn: () => act(u, a.t) }); else tk.wait(u);
@@ -197,7 +199,7 @@ function bar() {
       + (left && !sel ? btn('next', 'Next crew', 'go') : '') + (sel ? btn('wait', 'Brace') + btn('no', 'Back') : btn('turn', `End turn${left ? ` (${left})` : ''}`, left ? '' : 'go') + btn('danger', danger ? 'Hide danger' : 'Danger') + `<button data-b="speed" class="sp t">${icon('speed', 20)}<small>x${S.speed || 1}</small></button>` + btn('end', 'Leave', 'end'));
   }
   if (h !== barKey) { barKey = h; bb.innerHTML = h; bb.className = 'wrap tac'; }
-  setHtml($('#btop'), `<div class="loot"><b>${tk.boss ? (tk.bossTitle() || 'Beat the boss') : (ctx.expedition?.rule.name || 'Beat every duck')}</b><div><small>${tk.side('duck').length} ducks left</small></div></div><div class="mid"><div class="pct t">Turn ${tk.turn}</div><small class="t">3 ducks: ${tk.par} turns, 0 lost</small></div><div class="tm"><small>Phase</small><b class="t" style="color:${phase === 'me' ? '#8fd0ff' : '#ff9a7a'}">${phase === 'me' ? 'You' : 'Ducks'}</b></div>`);
+  setHtml($('#btop'), `<div class="loot"><b>${ctx.expedition ? ctx.expedition.objective.title : tk.boss ? (tk.bossTitle() || 'Beat the boss') : 'Beat every duck'}</b><div><small>${tk.objectiveStatus()}</small></div></div><div class="mid"><div class="pct t">Turn ${tk.turn}</div><small class="t">3 ducks: ${tk.par} turns, 0 lost</small></div><div class="tm"><small>Phase</small><b class="t" style="color:${phase === 'me' ? '#8fd0ff' : '#ff9a7a'}">${phase === 'me' ? 'You' : 'Ducks'}</b></div>`);
 }
 const ground = u => { const g = GROUND[tk.m[u.y][u.x]]; return u.fly ? 'Flying: no ground bonus' : `${g.name}${g.avo ? `: ${g.avo}% harder to hit, +${g.def} Guard${g.heal ? ', heals each turn' : ''}` : ''}`; };
 
@@ -211,23 +213,24 @@ function results() {
     S.stats.shows = (S.stats.shows || 0) + 1; S.stats.ducks += tk.units.filter(u => u.side === 'duck' && u.dead).length;
     if (t) { const k = key(t.q, t.r); claimHex(k); S.stats.wins++; S.stats.raids++; S.stats.lairs = (S.stats.lairs || 0) + 1; S.stats.stars += stars; loot = lootTotal(campFor(t)); for (const r in loot) loot[r] = Math.round(loot[r] * (1 + relics().loot)); loot = gain(loot); gold = 5 + stars; extra = `${relicRow(findRelic(.5))}<p class="hl c">Lair claimed!</p><p class="c">${t.name} waddles off in a huff. "This is not over!"</p>`; }
     else if (ctx.expedition) {
-      const reward = finishExpedition(S, ctx.expedition.stage, stars);
+      const reward = finishExpedition(S, ctx.expedition.stage, stars, ctx.expedition.route);
       if (reward) {
         const v = Math.round(capOf() * reward.crate);
-        loot = gain({ planks: v, bolts: v, snacks: v });
+        loot = gainReward({ planks: v, bolts: v, snacks: v });
         // finishExpedition applies gold and Rank points exactly once.
         gold = reward.gold;
-        extra = `<p class="hl c">Echo Expedition ${ctx.expedition.stage} cleared!</p><p class="c">+${reward.rxp} Rage Rank points. The next expedition waits in Adventure.</p>${reward.relic ? relicRow(findRelic(.75)) : ''}`;
+        extra = `<p class="hl c">Echo Expedition ${ctx.expedition.stage} cleared!</p><p class="c">+${reward.rxp} Rage Rank points · <b style="color:#d5b7ff">+${reward.shards} Echo Shards</b>${reward.seal ? ' · ♛ Warden Seal!' : ''}. The next expedition awaits.</p>${reward.relic ? relicRow(findRelic(.75)) : ''}`;
       } else extra = '<p class="sub c">Already cleared. No duplicate expedition reward.</p>';
     }
     else { const v = Math.round(80 * Math.pow(ctx.level, 1.2)); loot = gain({ planks: v, bolts: v, snacks: v }); gold = stars === 3 ? 1 : 0; S.skirm = Math.max(S.skirm, ctx.level + 1); }
     if (!ctx.expedition) S.gold += gold;
-  } else extra = '<p class="sub c">Forests and forts make you harder to hit. Let the ducks come to you, and check Danger before you move.</p>';
+  } else if (ctx.expedition) extra = '<p class="sub c">The Echo Atlas remembers your progress. Retry this route, or choose the other path.</p>';
+  else extra = '<p class="sub c">Forests and forts make you harder to hit. Let the ducks come to you, and check Danger before you move.</p>';
   persist();
   const xp = Object.entries(xpGot).map(([id, n]) => `<span><img src="${heroCard(id, 36)}" width="36" height="36" alt=""><em>Lv ${heroLv(id)}</em></span>`).join('');
   openSheet(win ? 'Showdown won!' : 'Beaten back', `<div class="bigstars">${[0, 1, 2].map(i => `<span class="${i < stars ? 'on' : ''}">${icon('rduck', 54)}</span>`).join('')}</div>${win ? `<div class="lootrow">${RES_KEYS.map(r => `<span>${icon(r, 26)} ${fmt(loot[r] || 0)}</span>`).join('')}${gold ? `<span>${icon('gold', 26)} ${gold}</span>` : ''}</div>` : ''}${cheerRow(cheer('show', win, { tried: tk.turn > 3 }))}${extra}
     <div class="queue" style="justify-content:center">${xp}</div><p class="sub c">${lost.length ? 'Bonked: ' + lost.join(', ') + '.' : 'Everyone made it home.'}</p>`,
-    [{ label: t ? 'World map' : 'Back to Yard', cls: t ? 'main' : '', fn: () => { closeSheet(); leave(); } }, ...(t && win || ctx.expedition && win ? [] : [{ label: win ? `Skirmish ${ctx.level + 1}` : 'Try again', cls: 'main', fn: () => { closeSheet(); go('tac', t ? { tile: t } : ctx.expedition ? { expedition: ctx.expedition } : { skirm: win ? ctx.level + 1 : ctx.level }); } }])], { cls: 'results' + (win ? '' : ' lose') });
+    [{ label: ctx.expedition ? 'Echo Atlas' : t ? 'World map' : 'Back to Yard', cls: t || ctx.expedition && win ? 'main' : '', fn: () => { closeSheet(); leave(); } }, ...(t && win || ctx.expedition && win ? [] : [{ label: win ? `Skirmish ${ctx.level + 1}` : 'Try again', cls: 'main', fn: () => { closeSheet(); go('tac', t ? { tile: t } : ctx.expedition ? { expedition: ctx.expedition } : { skirm: win ? ctx.level + 1 : ctx.level }); } }])], { cls: 'results' + (win ? '' : ' lose') });
   if (win) sfx('cheer');
 }
 
@@ -236,17 +239,17 @@ function results() {
 const PX = 96, MX = 1, MY = 5; // pixels per tile, and the tiles of woods painted round the board
 let board = null, boardK = '', lake = null;
 function boardPic() {
-  const snow = !!HOL.snow, k = tk.m.map(r => [...r].join('')).join('') + snow; if (k === boardK) return board; boardK = k;
+  const echo = ctx.expedition, tint = echo?.realm.col, snow = !echo && !!HOL.snow, k = (echo?.realm.id || '') + tk.m.map(r => [...r].join('')).join('') + snow; if (k === boardK) return board; boardK = k;
   const W = (BW + MX * 2) * PX, H = (BH + MY * 2) * PX, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), r = rnd(hash(BW, k.length, k.charCodeAt(5), k.charCodeAt(17)) || 5), at = (x, y) => (tk.m[y] || [])[x], inB = (x, y) => x >= 0 && y >= 0 && x < BW && y < BH;
-  board = c; g.fillStyle = snow ? '#8ea6c8' : '#2f5a26'; g.fillRect(0, 0, W, H); g.translate(MX * PX, MY * PX);
-  puff(g, BW * PX / 2, BH * PX / 2, BW * PX, snow ? '#c4d4ec' : '#5a9a3a', .5);
+  board = c; g.fillStyle = tint ? mix(tint, '#16132d', .76) : snow ? '#8ea6c8' : '#2f5a26'; g.fillRect(0, 0, W, H); g.translate(MX * PX, MY * PX);
+  puff(g, BW * PX / 2, BH * PX / 2, BW * PX, tint || (snow ? '#c4d4ec' : '#5a9a3a'), .5);
   g.fillStyle = 'rgba(10,20,40,.35)'; g.fillRect(4, 4, BW * PX + 6, BH * PX + 10); g.fillStyle = snow ? '#7f95bc' : '#6a4a28'; g.fillRect(-5, -5, BW * PX + 10, BH * PX + 14); g.fillStyle = snow ? '#ffffff' : '#a8dc60'; g.fillRect(-5, -5, BW * PX + 10, 5);
   const each = f => { for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) f(x, y, at(x, y), x * PX, y * PX); };
   const near = (x, y, t) => [[0, -1], [1, 0], [0, 1], [-1, 0]].filter(([a, b]) => at(x + a, y + b) === t).length;
   // grass: a soft checker so squares still count, blotches, then tufts and flowers
-  const G = snow ? ['#e4edf9', '#d6e2f3'] : ['#8ccb58', '#7fbf4e']; each((x, y, t, X, Y) => { g.fillStyle = G[(x + y) & 1]; g.fillRect(X, Y, PX, PX); });
+  const G = echo ? ({ garden:['#4d916f','#418664'], shard:['#73618a','#69577f'], mirror:['#5a8297','#50788f'], cinder:['#8d6457','#82594e'] }[echo.realm.id]) : snow ? ['#e4edf9', '#d6e2f3'] : ['#8ccb58', '#7fbf4e']; each((x, y, t, X, Y) => { g.fillStyle = G[(x + y) & 1]; g.fillRect(X, Y, PX, PX); });
   g.save(); g.beginPath(); g.rect(0, 0, BW * PX, BH * PX); g.clip();
-  for (let i = 0; i < 90; i++) puff(g, r() * BW * PX, r() * BH * PX, 50 + r() * 90, snow ? (i % 2 ? '#ffffff' : '#9db6dc') : i % 2 ? '#c4ea68' : '#2f8038', .2);
+  for (let i = 0; i < 90; i++) puff(g, r() * BW * PX, r() * BH * PX, 50 + r() * 90, tint ? (i%2 ? tint : '#211d40') : snow ? (i % 2 ? '#ffffff' : '#9db6dc') : i % 2 ? '#c4ea68' : '#2f8038', .2);
   each((x, y, t, X, Y) => { if (t === 'F') { puff(g, X + PX / 2, Y + PX / 2, PX * .85, snow ? '#7f9cc0' : '#1f5a28', .5); } if (t === 'M') puff(g, X + PX / 2, Y + PX * .55, PX * .8, snow ? '#a8b4cc' : '#a88f58', .8); if (t === '#' || t === 'T') puff(g, X + PX / 2, Y + PX * .6, PX * .75, '#3a4a2a', .4); });
   for (let i = 0; i < 520; i++) { const x = r() * BW, y = r() * BH, q = 6 + r() * 6, t = at(x | 0, y | 0); if (t === 'W' || t === 'T' || t === '#') continue; const X = x * PX, Y = y * PX; g.lineWidth = 1.6; for (let j = -1; j < 2; j++) { g.strokeStyle = snow ? 'rgba(130,150,190,.55)' : j < 0 ? 'rgba(196,240,110,.75)' : 'rgba(40,110,44,.6)'; g.beginPath(); g.moveTo(X + j * 2, Y); g.quadraticCurveTo(X + j * 3, Y - q * .6, X + j * 5, Y - q); g.stroke(); } if (!snow && i % 9 === 0) { g.fillStyle = ['#fff', '#ffd84a', '#ffa0c4'][i % 3]; for (let j = 0; j < 5; j++) { g.beginPath(); g.arc(X + 9 + Math.cos(j * 1.26) * 3.4, Y - 4 + Math.sin(j * 1.26) * 3, 2.5, 0, 7); g.fill(); } g.fillStyle = '#e88a1a'; g.beginPath(); g.arc(X + 9, Y - 4, 2, 0, 7); g.fill(); } }
   // the lake: sandy bank, wet edge, deep middle, and the light that lies on it later in draw()
@@ -298,9 +301,24 @@ function lakeLight(g, ox, oy, s) {
   q.globalCompositeOperation = 'destination-in'; q.drawImage(lake, 0, 0); g.save(); g.globalCompositeOperation = 'lighter'; g.drawImage(sheen, ox, oy, BW * s, BH * s); g.restore();
 }
 function draw() {
-  const g = V.g, z = V.cam.z, s = TS * z; const edge = HOL.snow ? '#4a5e86' : '#1c3a20'; g.fillStyle = edge; g.fillRect(0, 0, V.W, V.H); edgeTint(edge); if (!tk) return;
+  const g = V.g, z = V.cam.z, s = TS * z; const edge = ctx.expedition ? mix(ctx.expedition.realm.col, '#18162c', .7) : HOL.snow ? '#4a5e86' : '#1c3a20'; g.fillStyle = edge; g.fillRect(0, 0, V.W, V.H); edgeTint(edge); if (!tk) return;
   const [ox, oy] = toScreen(0, 0), X = x => ox + x * s, Y = y => oy + y * s;
   g.drawImage(boardPic(), ox - MX * s, oy - MY * s, (BW + MX * 2) * s, (BH + MY * 2) * s); lakeLight(g, ox, oy, s);
+  if (ctx.expedition) {
+    const col = ctx.expedition.realm.col, t = calm ? 0 : V.t;
+    g.save(); g.shadowColor = col; g.shadowBlur = 12 * z; g.strokeStyle = col; g.globalAlpha = .8; g.lineWidth = Math.max(2,3*z);
+    g.strokeRect(ox + 1, oy + 1, BW*s - 2, BH*s - 2); g.shadowBlur = 0;
+    for (let i=0;i<24;i++) { const x=ox+((i*2.399+t*.18)%BW)*s, y=oy+((i*7.31-t*.14+BH*100)%BH)*s; g.globalAlpha=.22+.18*Math.sin(i*2+t); g.fillStyle=col; g.beginPath(); g.arc(x,y,Math.max(1,1.6*z),0,7); g.fill(); }
+    if (tk.anchor) {
+      const a = tk.anchor, [x,y] = toScreen((a.x+.5)*TS, (a.y+.5)*TS);
+      g.globalAlpha=.32; g.fillStyle=col; g.fillRect(X(a.x)+2,Y(a.y)+2,s-4,s-4);
+      g.globalAlpha=.95; g.strokeStyle='#f4e9ff'; g.lineWidth=Math.max(2,3*z); g.shadowColor=col; g.shadowBlur=12*z;
+      g.beginPath(); g.arc(x,y,s*(.30+.03*Math.sin(t*4)),0,7); g.stroke();
+      g.beginPath(); g.moveTo(x,y-s*.26); g.lineTo(x+s*.20,y); g.lineTo(x,y+s*.26); g.lineTo(x-s*.20,y); g.closePath(); g.stroke();
+      g.shadowBlur=0;
+    }
+    g.restore();
+  }
   const tile = (x, y, f, line) => { g.fillStyle = f; g.fillRect(X(x) + 1, Y(y) + 1, s - 2, s - 2); if (line) { g.strokeStyle = line; g.lineWidth = 2.5 * z; g.strokeRect(X(x) + 2, Y(y) + 2, s - 4, s - 4); } };
   if (danger) for (const k of danger) tile(k % BW, k / BW | 0, 'rgba(200,40,160,.28)');
   if (sel && !from) {
@@ -329,7 +347,7 @@ function draw() {
     if (u.brace) { g.drawImage(iconCanvas('shield'), x + s * .2, y - s * .8, s * .26, s * .26); }
     if (u.boss) star(g, x, y - s * 1.2, s * .15, '#ffd04a');
   }
-  air(g, V.W, V.H, V.t, { snow: !!HOL.snow, sun: .4, corner: .22, fog: .12, relief: .35 });
+  air(g, V.W, V.H, V.t, { snow: !ctx.expedition && !!HOL.snow, sun: .4, corner: .22, fog: .12, relief: .35 });
   // what your selected crew could do to each duck in reach
   const bob = Math.sin(V.t * 5) * 3 * z, mark = (u, txt, col) => { const [x, y] = at(u.px, u.py); label(txt, x, y - s * 1.02 + bob, Math.max(12, 15 * z), col); };
   if (sel && !from && !q.length) for (const { o, f } of can) mark(o, kills(f, o) ? 'KO' : '-' + f.me.dmg * (f.me.twice ? 2 : 1), kills(f, o) ? '#ffd04a' : '#ffb0a0');
