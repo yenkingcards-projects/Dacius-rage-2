@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { demoMode,demoSaveKey } from '../js/voiddemo.js';
+import { demoMode,demoSaveKey,fillDemo,demoDefenseTile } from '../js/voiddemo.js';
 assert.equal(demoMode('?voiddemo=late'),null);
 assert.equal(demoMode('?debug&voiddemo=late'),'late');
 assert.equal(demoSaveKey(null),'dr2-save-v1');
@@ -16,4 +16,9 @@ sv.persist();assert.equal(keys['dr2-save-v1'],'do not alter');
 assert.ok(JSON.parse(keys['dr2-void-demo-late-v1']).yardSize===40);
 sv.reset();assert.equal(keys['dr2-save-v1'],'do not alter');
 assert.equal(sv.S.voidChamp,'dacius');
-console.log('Isolated Void demo save passed.');
+const td = structuredClone(sv.S);
+fillDemo(td, 'td');
+assert.equal(demoMode('?debug&voiddemo=td'),'td');
+assert.equal(td.posts[demoDefenseTile(td)],11);
+assert.equal(demoSaveKey('td'),'dr2-void-demo-td-v1');
+console.log('Isolated Void demo saves passed.');

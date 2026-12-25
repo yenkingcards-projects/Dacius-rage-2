@@ -21,6 +21,8 @@ import { snowfall } from './holidayart.js';
 import { fall } from './eventart.js';
 import { syncHoliday } from './merchant.js';
 import { HOL } from './art.js';
+import { demoMode, demoDefenseTile } from './voiddemo.js';
+import { questMenu } from './quests.js';
 
 const scenes = { yard, map: sprawl, raid, td: siege, tac: showdown, bow };
 let cur = null, curName = '';
@@ -64,6 +66,10 @@ function boot() {
   refreshHud();
   $('#hud').addEventListener('click', e => { if (curName !== 'yard' || sheetOpen() || S.tut < 99) return; if (e.target.closest('#res-gold')) { unlock(); sfx('tap'); onBar(dailyDue() ? 'ducks' : 'dshop'); } else if (e.target.closest('.lvl')) { unlock(); sfx('tap'); onBar('rank'); } });
   loadScreen(() => {
+    const demo = demoMode(), start = new URLSearchParams(location.search).get('start');
+    if (demo === 'td' && S.mapOn === 'void') { const k = demoDefenseTile(S); if (k) return go('td', {k}); }
+    if (demo === 'echo' && start === 'echo') return questMenu('echo', go);
+    if (demo && start === 'map') return go('map');
     if (S.tut === 0) return intro();
     if (before.away < 10 * 60e3) for (const n of notes) toast(n);
     welcomeBack(before, notes, () => { if (dailyDue() && curName === 'yard' && !sheetOpen()) onBar('ducks'); });

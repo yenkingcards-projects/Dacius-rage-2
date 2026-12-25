@@ -5,7 +5,7 @@ import { hash } from './rng.js';
 
 export function demoMode(search = globalThis.location?.search || '') {
   const p = new URLSearchParams(search), mode = p.get('voiddemo');
-  return p.has('debug') && ['entry', 'late', 'echo'].includes(mode) ? mode : null;
+  return p.has('debug') && ['entry', 'late', 'echo', 'td'].includes(mode) ? mode : null;
 }
 export function demoSaveKey(mode) { return mode ? 'dr2-void-demo-' + mode + '-v1' : 'dr2-save-v1'; }
 export function fillDemo(s, mode) {
@@ -13,9 +13,9 @@ export function fillDemo(s, mode) {
   const home = makeWorld(seed, WORLD_R), voidMap = makeWorld(vSeed, VOID_R);
   const claim = (ts, pct) => Object.fromEntries([...ts.values()].filter(t => t.land !== 'lake')
     .sort((a, b) => a.d - b.d || a.q - b.q || a.r - b.r).slice(0, Math.max(1, Math.ceil([...ts.values()].filter(t => t.land !== 'lake').length * pct))).map(t => [t.q+','+t.r, now]));
-  const h = mode === 'entry' ? 10 : mode === 'late' ? 13 : 15;
-  const pct = mode === 'entry' ? .008 : mode === 'late' ? .78 : 1;
-  s.yardSize = mode === 'entry' ? 32 : 40; s.voidTier = mode === 'entry' ? 11 : mode === 'late' ? 14 : 15;
+  const h = mode === 'entry' ? 10 : mode === 'echo' ? 15 : 13;
+  const pct = mode === 'entry' ? .008 : mode === 'echo' ? 1 : .78;
+  s.yardSize = mode === 'entry' ? 32 : 40; s.voidTier = mode === 'entry' ? 11 : mode === 'echo' ? 15 : 14;
   s.name = 'Void Playtest'; s.tut = 99; s.intro = true; s.sound = false;
   s.nextRaid = now + 3600000; s.nextRetake = now + 600000; s.last = now;
   s.daily = {n: 7, last: date.getFullYear()+'-'+(date.getMonth()+1)+'-'+date.getDate(), shield: 1, best: 7};
@@ -24,7 +24,7 @@ export function fillDemo(s, mode) {
   s.maps.home = {world: homeWorld, garrison: {}, marches: [], posts: {}, barr: {}, forts: {}, npc: null, pb:{}, campaign:null, postRoles:{}};
   s.world = {seed: vSeed, R: VOID_R, owned: claim(voidMap, pct)};
   s.parked = landBonus(home, homeWorld.owned, h, {}, {});
-  s.story = {ch: mode === 'entry' ? 9 : mode === 'late' ? 13 : 99, seen: {}};
+  s.story = {ch: mode === 'entry' ? 9 : mode === 'echo' ? 99 : 13, seen: {}};
   s.heroes = [...HERO_ORDER]; s.hlv = Object.fromEntries(HERO_ORDER.map(id=>[id,{lv:15,xp:0}]));
   s.levels = Object.fromEntries(Object.keys(U).map(u=>[u,h])); s.lvWins = {15:4};
   s.crew = {hooper:36,sniper:20,bruiser:18,medic:10,gearbot:10,tank:8,kite:5};
@@ -39,5 +39,15 @@ export function fillDemo(s, mode) {
   s.res={planks:cap,bolts:cap,snacks:cap};
   const owned=[...voidMap.values()].filter(t=>t.type!=='home'&&t.type!=='lair'&&s.world.owned[t.q+','+t.r]);
   for(const t of owned.slice(0,4)){const k=t.q+','+t.r;s.posts[k]=3;s.garrison[k]={hooper:15};}
+  if (mode === 'td') {
+    const k = demoDefenseTile(s, voidMap);
+    if (k) { s.posts[k] = 11; s.garrison[k] = {hooper: 20, sniper: 10, bruiser: 4}; }
+  }
   return s;
 }
+export function demoDefenseTile(s, world = makeWorld(s.world.seed, s.world.R)) {
+  const candidates = [...world.values()].filter(t => t.type !== 'home' && t.type !== 'lair' && t.land !== 'lake' && s.world.owned[t.q+','+t.r]);
+  const t = candidates.sort((a,b) => b.d-a.d || a.q-b.q || a.r-b.r)[0];
+  return t ? t.q+','+t.r : null;
+}
+
