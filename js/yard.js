@@ -17,7 +17,7 @@ import { icon, iconCanvas, buildingCard as cardArt, unitCard, heroCard, building
 import { KINGDOMS, KINGDOM_ORDER, kingdomId, kingdomOf, hallStage } from './kingdoms.js';
 import { sfx } from './audio.js';
 import { glimOn, gildStars, extraBuild, gildMenu } from './gild.js';
-import { tut, tutNote } from './tut.js';
+import { tut, tutNote, tutSheetHint } from './tut.js';
 import { trainMenu } from './train.js';
 import { planSheet } from './plans.js';
 import { upgradesMenu, upgradesReady } from './upgrades.js';
@@ -213,7 +213,7 @@ function shop() {
       <img src="${buildingCard(t)}" width="64" height="64" alt=""><b>${B[t].name}</b>
       <div>${why ? `<small>${why}</small>` : costHtml(c)}</div>${!why && bt ? `<div class="tm">${icon('clock', 12)} ${time(bt)}</div>` : ''}</button>`;
   }).join('');
-  openSheet('Shop', `<div class="tabs">${tabs}</div><p class="sub">${builders() - busy()} of ${builders()} builders free · Rage Hall level ${h}</p><div class="grid">${cards}</div>`, [], { wide: true, hub: 'shop:build' });
+  openSheet('Shop', `<div class="tabs">${tabs}</div><p class="sub">${builders() - busy()} of ${builders()} builders free · Rage Hall level ${h}</p>${tutSheetHint('pick:gerald')}<div class="grid">${cards}</div>`, [], { wide: true, hub: 'shop:build' });
   pickFn = t => {
     if (t.startsWith('tab:')) { tab = t.slice(4); return shop(); }
     if (countOf(t) >= limitOf(t)) return toast('Upgrade your Rage Hall to build more.');

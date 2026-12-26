@@ -66,7 +66,19 @@ export function tutNote(ev) {
   advance();
 }
 
-function hide() { $('#tip').classList.add('hidden'); $('#arrow').classList.add('hidden'); }
+let focus = null;
+function focusOn(el) {
+  if (focus === el) return;
+  focus?.classList.remove('tutfocus');
+  focus = el;
+  focus?.classList.add('tutfocus');
+}
+function hide() { focusOn(null); $('#tip').classList.add('hidden'); $('#arrow').classList.add('hidden'); }
+// In-flow guidance for the two tutorial sheets, where the floating Queen card is hidden.
+export function tutSheetHint(ev) {
+  const s = cur();
+  return s?.ev === ev ? `<div class="tut-hint"><img src="${queenCard(28)}" width="28" height="28" alt=""><span><b>Queen L:</b> ${s.tip}</span></div>` : '';
+}
 // Called a few times a second: put the tip and arrow where they belong.
 export function tutFrame(scene) {
   const s = cur();
@@ -76,15 +88,16 @@ export function tutFrame(scene) {
   if (tip.dataset.k !== String(S.tut)) { tip.innerHTML = `<img class="qface" src="${queenCard(48)}" width="38" height="38" alt=""><div><b>Queen L</b>${s.tip}</div>`; tip.dataset.k = String(S.tut); }
   tip.classList.toggle('low', !!s.low);
   tip.classList.toggle('hidden', open);
-  let p = null;
+  let p = null, target = null;
   const at = s.at && s.at();
   if (at && at.dom) {
     const el = $(at.dom);
-    if (el && (!open || s.sheet || el.closest('#placebar'))) { const r = el.getBoundingClientRect(); if (r.width) p = [r.left + r.width / 2, r.top]; }
+    if (el && (!open || s.sheet || el.closest('#placebar'))) { const r = el.getBoundingClientRect(); if (r.width && r.height) target = el; }
   } else if (at && at.b && !open) {
     const e = at.b, sz = B[e.t].size, [x, y] = tileScreen(e.x + sz / 2, e.y + sz / 2), sp = buildingSprite(e.t, e.lv);
     p = [x, y - (sp.ay - 8) * V.cam.z * .6];
   } else if (at && at.hex && !open) p = tutHex();
-  if (p) { arrow.style.left = p[0] + 'px'; arrow.style.top = p[1] + 'px'; arrow.classList.remove('hidden'); }
+  focusOn(target);
+  if (p && p[0] >= 14 && p[0] <= innerWidth - 14 && p[1] >= 34 && p[1] <= innerHeight) { arrow.style.left = p[0] + 'px'; arrow.style.top = p[1] + 'px'; arrow.classList.remove('hidden'); }
   else arrow.classList.add('hidden');
 }

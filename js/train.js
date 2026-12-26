@@ -5,7 +5,7 @@ import { S, persist, lvOf, roomLeft, roomOf, crewUsed, garrisonCap, queueAt, can
 import { openSheet, toast, costHtml, time, fmt, $ } from './ui.js';
 import { icon, unitCard } from './art.js';
 import { sfx } from './audio.js';
-import { tut, tutNote, tutOn } from './tut.js';
+import { tut, tutNote, tutOn, tutSheetHint } from './tut.js';
 
 const SIZES = [1, 5, 10, 'max'];
 // The training line as runs of the same crew: [['hooper', 10], ['sniper', 3]]
@@ -30,7 +30,7 @@ export function trainMenu(k = null, o = {}) {
   const tabs = tutOn() ? '' : `<div class="tabs">${SIZES.map(n => `<button data-a="p:n:${n}" class="${size === n ? 'on' : ''}">${n === 'max' ? 'Max' : 'x' + n}</button>`).join('')}</div>`;
   const maker = `<button class="ucard row2 maker" data-a="p:maker">${icon('crew', 36)}<div><b>Troop Maker</b><br><small>Set the mix with sliders. See the cost and Snacks per hour.</small></div></button>`;
   openSheet(o.title || 'Crew', `${maker}${tabs}<div class="meter"><i id="tr-m" style="width:${Math.min(100, used / cap * 100)}%"></i></div>
-    <p class="sub"><b id="tr-r">${used}/${cap}</b> room · ${icon('snacks')} <b id="tr-s">${fmt(S.res.snacks)}</b> · Tap to train, or hold to keep adding.${k && barrLv(k) > 1 ? ' These barracks train faster.' : ''}</p><div id="tr-q">${queueHtml(k)}</div><div class="list">${rows}</div>`, o.acts || [], {
+    <p class="sub"><b id="tr-r">${used}/${cap}</b> room · ${icon('snacks')} <b id="tr-s">${fmt(S.res.snacks)}</b> · Tap to train, or hold to keep adding.${k && barrLv(k) > 1 ? ' These barracks train faster.' : ''}</p><div id="tr-q">${queueHtml(k)}</div>${tutSheetHint('train')}<div class="list">${rows}</div>`, o.acts || [], {
     wide: true, key: 'train', hub: k ? '' : 'crew:crew', onClose: o.back,
     pick: v => {
       if (v === 'maker') return troopMaker(k, { back: () => trainMenu(k, o) });
