@@ -11,7 +11,7 @@ import { ROLES, ROLE_NEED, roleEffects, networkResearch, addRoleIncome } from '.
 
 import { demoMode, demoSaveKey, fillDemo } from './voiddemo.js';
 import { kingdomId } from './kingdoms.js';
-const DEMO = demoMode(), KEY = demoSaveKey(DEMO);
+const DEMO = demoMode(), KEY = demoSaveKey(DEMO), SPARE = KEY + '-spare', BROKEN = KEY + '-broken', OWNER = KEY + '-tab';
 let nextId = 1;
 const yardClaims = new Map();
 export const YARD_STAGES = [GRID, 32, 36, 40];
@@ -95,9 +95,26 @@ export function swapMap(id, make) {
   return true;
 }
 
+function read(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function write(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+function drop(k) { try { localStorage.removeItem(k); } catch (e) { /* blocked */ } }
+// Each good start keeps a spare copy. A save that can't be read is set aside, and the spare is used instead.
 function load() {
+  const raw = read(KEY); let s = unpack(raw);
+  if (s) write(SPARE, raw); else { if (raw) write(BROKEN, raw); s = unpack(read(SPARE)); }
+  if (s) clockBack(s);
+  return s || newSave();
+}
+// If the phone's clock was set ahead and then put right, waits set in that time would last for days.
+// Everything still to come moves back with the clock.
+function clockBack(s, now = Date.now()) {
+  const d = s.last - now; if (!(d > 6e4)) return;
+  const fix = o => { for (const k in o) { const v = o[k]; if (typeof v === 'number') { if (v > now && v < now + d + 1e10) o[k] = Math.max(now, v - d); } else if (v && typeof v === 'object') fix(v); } };
+  fix(s);
+}
+function unpack(raw) {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY));
+    const s = JSON.parse(raw);
     if (s && s.v === 1) {
       const old = s.tut === undefined;
       // champions used to be free: older saves keep Dacius and whoever they last picked
@@ -120,8 +137,8 @@ function load() {
       s.yardSize = Math.max(YARD_STAGES.includes(s.yardSize) ? s.yardSize : GRID, earnedYardSize(s));
       return s;
     }
-  } catch (e) { /* bad save: start fresh */ }
-  return newSave();
+  } catch (e) { /* bad save */ }
+  return null;
 }
 function newSave() { const s = fresh(); if (DEMO) fillDemo(s, DEMO); nextId = s.nextId; return s; }
 // Scatter rocks, trees and bushes on free ground.
@@ -162,8 +179,17 @@ export function putAway(e) {
   S.yard.splice(S.yard.indexOf(e), 1); S.cos.orn = S.cos.orn || {}; S.cos.orn[e.t] = ornLeft(e.t) + 1; return true;
 }
 
-export function persist() { S.nextId = nextId; S.last = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage full or blocked */ } }
-export function reset() { localStorage.removeItem(KEY); S = newSave(); world = null; gardenChecked = null; persist(); }
+// The game may be open twice. Only the newest one saves, so an old one left open can't write over newer progress.
+const TAB = Math.random().toString(36).slice(2), claimedTab = write(OWNER, TAB);
+export const newest = () => { const o = claimedTab && read(OWNER); return !o || o === TAB; };
+// False when the phone's storage is full. The spare copies go first to make room.
+export function persist() {
+  if (!newest()) return true;
+  clockBack(S); S.nextId = nextId; S.last = Date.now();
+  const s = JSON.stringify(S); if (write(KEY, s)) return true;
+  drop(BROKEN); drop(SPARE); return write(KEY, s);
+}
+export function reset() { drop(KEY); drop(SPARE); S = newSave(); world = null; gardenChecked = null; persist(); }
 export const newId = () => nextId++;
 
 export const hallLv = () => (S.yard.find(e => e.t === 'hall') || { lv: 1 }).lv;

@@ -1,7 +1,7 @@
 // Boot, scene switching and the main loop.
 import { B, UNIT_ORDER, HERO_ORDER } from './data.js';
 import { buildingSprite, unitCard, heroCard, icon } from './art.js';
-import { S, persist, tick, reset, roomOf, crewUsed, capOf, hallLv, busy, bonus } from './save.js';
+import { S, persist, newest, tick, reset, roomOf, crewUsed, capOf, hallLv, busy, bonus } from './save.js';
 import { V, initView, stepShake, startGlass, openLight, present, inkClear } from './view.js';
 import { initSheet, onPick, openSheet, closeSheet, toast, hud, $, sheetOpen, banner, setActivityFocus, inActivity, backgroundNotice, flushBackgroundNotices } from './ui.js';
 import { yard, onBar, onPlace, onSel, yardPick, corner, selbar } from './yard.js';
@@ -109,8 +109,11 @@ function boot() {
     }, 'half-second tick');
   };
   requestAnimationFrame(loop);
-  setInterval(persist, 5000);
-  addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
+  let told = false;
+  setInterval(() => { if (!persist() && !told) { told = true; toast('This device is out of storage, so new progress can\'t be saved. Free up some space.', 'warn'); } }, 5000);
+  const seen = () => { if (!newest()) location.reload(); }; // opened somewhere else since: load the newer save
+  addEventListener('visibilitychange', () => { if (document.hidden) persist(); else seen(); });
+  addEventListener('focus', seen); addEventListener('pagehide', persist);
   if (location.search.includes('debug')) window.__dr2 = { S, go, hallLv };
 }
 // The title card. Sprites get drawn into their caches while it shows, so the first frames are smooth.
