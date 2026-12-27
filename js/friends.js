@@ -91,7 +91,7 @@ export function friendsPick(v) {
     persist(); sfx('pop'); toast(old >= 0 ? `Updated ${esc(entry.name)}'s Yard.` : `${esc(entry.name)} added!`); return friendsMenu(goFn);
   }
   if (a === 'del') { fr.splice(+b, 1); persist(); return friendsMenu(goFn); }
-  if (a === 'raid') { const f = readCode(fr[+b].code); if (!f) return toast('That Yard didn\'t load.'); closeSheet(); return goFn('raid', { friend: { i: +b, name: fr[+b].name, layout: f.layout } }); }
+  if (a === 'raid') { const f = readCode(fr[+b].code); if (!f) return toast('That Yard didn\'t load.'); closeSheet(); return goFn('raid', { friend: { i: +b, name: esc(fr[+b].name), layout: f.layout, size: f.size } }); }
   if (a === 'join') { const f = fr[+b]; S.clan = { ...f.clan }; persist(); sfx('cheer'); toast(`You joined ${esc(f.clan.name)}!`); return friendsMenu(goFn, 'clan'); }
   if (a === 'bdg') { pickBadge = +b; for (const el of document.querySelectorAll('.bdg')) el.classList.toggle('on', el.dataset.a === 'p:f:bdg:' + b); }
 }
