@@ -130,6 +130,10 @@ async function play() {
     await scene('defend', {}); await run(4); await check('defend'); press(/Skip/, '#bbar button'); await run(1.5); await home(); await check('yard again');
     const { myCode, friendsMenu, friendsPick } = await import('../js/friends.js'); S.friends.push({ name: 'Pal', hall: 13, best: 0, clan: null, code: myCode() }); friendsMenu(go); friendsPick('raid:0'); await run(.3); press(/Raid/); await run(1);
     must(V.boardSize === 40, `a friend's 40 tile Yard was raided on a ${V.boardSize} tile board`); await check("a friend's Yard"); await home();
+    // one of every building in the shop, so no list trips over a kind it does not know
+    const { B } = await import('../js/data.js'), old = S.yard.find(e => e.t === 'bunk'); let id = Math.max(...S.yard.map(e => e.id)) + 1;
+    for (const t in B) if (B[t].kind && !S.yard.some(e => e.t === t)) S.yard.push({ ...old, id: id++, t, lv: 1, up: undefined, buf: 20 });
+    go('yard'); await run(1); await check('yard with every building'); await tabs('.rb.shop'); await home();
   }
   async function event() {
     await shut(); const { merchantMenu } = await import('../js/merchant.js'); merchantMenu(go); await run(.3); await scenes(); await check('event cart');
