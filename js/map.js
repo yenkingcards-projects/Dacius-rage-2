@@ -25,7 +25,13 @@ import { drawRiftTerrain, drawRiftField, drawRiftPortal } from './riftmap.js';
 const HS = 44, SQ3 = Math.sqrt(3);
 const center = (q, r) => [HS * 1.5 * q, HS * SQ3 * (r + q / 2)];
 let go = null, sel = null, sendFrom = null, routePlan = null; // sendFrom: picking where this hex's crew should march (your land, or a hex to take)
-let sorted = [], sortW = null; // hexes from the back to the front
+// Hexes from the back to the front. Where each one is, its key and its neighbors never change, so they are worked out once.
+let sorted = [], sortW = null, spot = new Map();
+function lay(W) {
+  sortW = W; sorted = [...W.values()].sort((a, b) => (a.r + a.q / 2) - (b.r + b.q / 2) || a.q - b.q)
+    .map(t => { const [cx, cy] = center(t.q, t.r); return { t, k: key(t.q, t.r), cx, cy, x: 0, y: 0, nb: NB.map(([a, b]) => key(t.q + a, t.r + b)) }; });
+  spot = new Map(sorted.map(o => [o.k, o]));
+}
 export const sprawl = { enter, exit, draw, tap, pick: v => v === 'stop' && stopSend() };
 // Your land is blue everywhere on the map. Gold dashes mean you can raid it now.
 const MINE = '#2f7ff0', MINE_HI = '#8fd0ff';
@@ -108,21 +114,20 @@ function hexPath(g, x, y, s) {
 
 // Thick lines around each side's whole territory: only the edges that face someone else.
 const EDGE = [0, 5, 4, 3, 2, 1]; // which hex edge faces each NB direction
-function borders(g, W, SEEN, n, s) {
-  const own = S.world.owned, side = k => own[k] ? 9 : n.rival[k] === undefined ? -1 : n.rival[k];
+function borders(g, vis, n, s) {
+  const own = S.world.owned, side = k => own[k] ? 9 : n.rival[k] === undefined ? -1 : n.rival[k], sides = vis.map(o => side(o.k)), R = s * .93;
   g.lineCap = 'round';
   for (const who of [...RIVALS.keys(), 9]) {
+    if (!sides.includes(who)) continue;
     g.beginPath();
-    for (const k in who === 9 ? own : n.rival) {
-      if (side(k) !== who || (who !== 9 && !SEEN.has(k))) continue;
-      const [q, r] = unkey(k), [x, y] = toScreen(...center(q, r));
-      if (x < -s * 2 || y < -s * 2 || x > V.W + s * 2 || y > V.H + s * 2) continue;
-      NB.forEach(([dq, dr], i) => {
-        if (side(key(q + dq, r + dr)) === who) return;
-        const a = Math.PI / 3 * EDGE[i], b = a + Math.PI / 3, R = s * .93;
-        g.moveTo(x + Math.cos(a) * R, y + Math.sin(a) * R); g.lineTo(x + Math.cos(b) * R, y + Math.sin(b) * R);
-      });
-    }
+    vis.forEach((o, j) => {
+      if (sides[j] !== who) return;
+      for (let i = 0; i < 6; i++) {
+        if (side(o.nb[i]) === who) continue;
+        const a = Math.PI / 3 * EDGE[i], b = a + Math.PI / 3;
+        g.moveTo(o.x + Math.cos(a) * R, o.y + Math.sin(a) * R); g.lineTo(o.x + Math.cos(b) * R, o.y + Math.sin(b) * R);
+      }
+    });
     const w = Math.max(2.5, s * .13);
     if (who === 9) { g.lineWidth = w * 3.4; g.strokeStyle = 'rgba(120,200,255,.2)'; g.stroke(); }
     g.lineWidth = w + 3; g.strokeStyle = 'rgba(8,12,24,.75)'; g.stroke(); g.lineWidth = w; g.strokeStyle = who === 9 ? MINE_HI : RIVALS[who].col; g.stroke();
@@ -131,9 +136,9 @@ function borders(g, W, SEEN, n, s) {
 }
 // Garrison strength and outpost level, worn on your land like a name tag.
 function badges(g, k, s) {
-  if (s < 15 || k === '0,0') return;
-  const [x, y] = toScreen(...center(...unkey(k))), p = armyPower(S.garrison[k]), pl = postLv(k), bl = barrLv(k) || (S.barr[k] ? 1 : 0);
-  if (x < -s || y < -s || x > V.W + s || y > V.H + s) return;
+  const o = spot.get(k); if (!o || k === '0,0') return;
+  const [x, y] = toScreen(o.cx, o.cy); if (x < -s || y < -s || x > V.W + s || y > V.H + s) return;
+  const p = armyPower(S.garrison[k]), pl = postLv(k), bl = barrLv(k) || (S.barr[k] ? 1 : 0);
   if (p) { const w = s * .86, h = s * .36, by = y + s * .34; g.fillStyle = '#0e1a30'; g.fillRect(x - w / 2 - 2, by - 2, w + 4, h + 4); g.fillStyle = '#e8f4ff'; g.fillRect(x - w / 2, by, w, h); g.imageSmoothingEnabled = true; g.drawImage(iconCanvas('reinf'), x - w / 2 + 1, by - s * .06, h * 1.3, h * 1.3); txt(p, x + h * .5, by + h * .54, h * .85, '#12306a'); }
   if (bl && barrLv(k) && !queueAt(k).length && !S.barr[k].up && roomLeft(k) > 0) { g.fillStyle = `rgba(255,208,74,${.35 + .3 * Math.sin(V.t * 4)})`; g.beginPath(); g.arc(x + s * .54, y - s * .04, s * .3, 0, 7); g.fill(); }
   if (bl) { g.imageSmoothingEnabled = true; g.globalAlpha = barrLv(k) ? 1 : .5; g.drawImage(iconCanvas('barr'), x + s * .3, y - s * .28, s * .48, s * .48); g.globalAlpha = 1; }
@@ -169,23 +174,23 @@ function draw() {
   const riftKey = dark ? HOME : S.hole ? holeHex() : null;
   const portal = riftKey ? toScreen(...center(...unkey(riftKey))) : null;
   drawDeep(g, V.W, V.H, dark);
-  if (sortW !== W || sorted.length !== W.size) { sortW = W; sorted = [...W.values()].sort((a, b) => (a.r + a.q / 2) - (b.r + b.q / 2) || a.q - b.q); }
-  for (const t of sorted) { const [x, y] = toScreen(...center(t.q, t.r)); if (x < -s * 2 || y < -s * 2 || x > V.W + s * 2 || y > V.H + s * 2 || SEEN.has(key(t.q, t.r))) continue; drawFog(g, x, y, s, (t.q * 7 + t.r * 13 & 1023) % 4, V.t, dark); }
+  if (sortW !== W) lay(W);
+  const vis = []; // the hexes on screen that you can see; the rest of the screen is fog
+  for (const o of sorted) {
+    const [x, y] = toScreen(o.cx, o.cy); if (x < -s * 2 || y < -s * 2 || x > V.W + s * 2 || y > V.H + s * 2) continue;
+    if (SEEN.has(o.k)) { o.x = x; o.y = y; vis.push(o); } else drawFog(g, x, y, s, (o.t.q * 7 + o.t.r * 13 & 1023) % 4, V.t, dark);
+  }
   // the ground first, from the back to the front, then the light on it, then what stands there
-  for (const t of sorted) {
-    const [x, y] = toScreen(...center(t.q, t.r)), k = key(t.q, t.r); if (x < -s * 2 || y < -s * 2 || x > V.W + s * 2 || y > V.H + s * 2 || !SEEN.has(k)) continue;
-    const mine = !!owned[k], rv = n.rival[k], raid = !mine && canRaid(W, owned, t.q, t.r);
+  for (const o of vis) {
+    const { t, k, x, y } = o, mine = !!owned[k], rv = n.rival[k], raid = o.raid = !mine && t.land !== 'lake' && o.nb.some(b => owned[b]);
     // land that isn't yours sits in shadow, so your blue stands out
     drawHex(g, x, y, s, t.voidTerrain || (TERRAIN[t.land] ? t.land : 'meadow'), t.land === 'lake' ? '' : mine ? MINE : rv !== undefined ? RIVALS[rv].dark : '', (t.q * 5 + t.r * 11 & 1023) % 3, snow, mine || t.land === 'lake' ? 0 : raid ? .04 : .3);
     if (portal) drawRiftTerrain(g, x, y, s, ...portal, t.q * 37 + t.r * 19, dark, Glass.gear);
   }
   if (portal) drawRiftField(g, ...portal, s, V.t, dark, V.W, V.H, calm, Glass.gear);
-  borders(g, W, SEEN, n, s);
-  for (const t of sorted) {
-    const [x, y] = toScreen(...center(t.q, t.r));
-    if (x < -s * 2 || y < -s * 2 || x > V.W + s * 2 || y > V.H + s * 2) continue;
-    const k = key(t.q, t.r); if (!SEEN.has(k)) continue;
-    const mine = !!owned[k], raid = !mine && canRaid(W, owned, t.q, t.r), rv = n.rival[k];
+  borders(g, vis, n, s);
+  for (const { t, k, x, y, raid } of vis) {
+    const mine = !!owned[k], rv = n.rival[k];
     if (t.land === 'lake') { lakeLight(g, W, SEEN, t, x, y, s, snow); g.lineWidth = 1.6 * z; for (let i = 0; i < 3; i++) { const q = ((V.t * .25 + i / 3 + t.q * .17) % 1 + 1) % 1; g.strokeStyle = `rgba(225,250,255,${.55 * Math.sin(q * Math.PI)})`; g.beginPath(); g.ellipse(x, y, s * (.12 + q * .5), s * (.06 + q * .26), 0, 0, 7); g.stroke(); } for (let i = 0; i < 3; i++) glow(g, x + Math.sin(i * 2.4 + t.r) * s * .45, y + Math.cos(i * 3.1 + t.q) * s * .3, s * .14, '#ffffff', Math.max(0, Math.sin(V.t * 1.6 + i * 2 + t.q)) * .8); continue; }
     if (raid) { hexPath(g, x, y, s * .82); g.setLineDash([s * .22, s * .14]); g.lineDashOffset = -V.t * 12; g.lineWidth = Math.max(4, s * .15); g.strokeStyle = `rgba(255,170,40,${.22 + .1 * Math.sin(V.t * 4)})`; g.stroke(); g.lineWidth = Math.max(2, s * .075); g.strokeStyle = `rgba(255,216,96,${.8 + .2 * Math.sin(V.t * 4)})`; g.stroke(); g.setLineDash([]); }
     if (sendFrom && mine && k !== sendFrom) { hexPath(g, x, y, s * .84); g.lineWidth = Math.max(3, s * .1); g.strokeStyle = `rgba(255,255,255,${.6 + .4 * Math.sin(V.t * 5)})`; g.stroke(); }
@@ -216,7 +221,7 @@ function draw() {
     g.fillStyle = '#1a1410'; g.fillRect(x - w / 2 - 2, by - 2, w + 4, h + 4); g.fillStyle = sr.k >= 5 ? '#ff7a3a' : '#ffd04a'; g.fillRect(x - w / 2, by, w, h);
     txt('x' + sr.mul, x, by + h * .54, h * .84, '#1a1410');
   }
-  for (const k in owned) badges(g, k, s);
+  if (s >= 15) for (const k in owned) badges(g, k, s);
   if (dark) drawGardens(g, W, SEEN, s);
   // duck patrols wandering about
   for (const [q, r, f] of patrols(W, now)) {
@@ -249,7 +254,7 @@ function lakeLight(g, W, SEEN, t, x, y, s, snow) {
     g.save(); g.globalAlpha = .44; g.translate(bx + Math.sin(T * 1.3 + t.q) * s * .02, by + sh); g.scale(1, -.9); drawMark(g, b, 0, -sh * .9, s, !!S.world.owned[k], b.res && RES[b.res] ? RES[b.res].color : '#ffd04a', snow, T); g.restore();
   }
   for (let i = 0; i < 2; i++) puff(g, x + ((T * 3 + i * s * 1.3 + t.r * 40) % (s * 3)) - s * 1.5, y + (i - .3) * s * .5, s * .5, '#d8ecff', .22);
-  if (Glass.gear < 3) caustics(g, x - s, y - s, s * 2, s * 2, T + t.q * .7, .28, s * .95, .6); g.restore();
+  if (Glass.gear < 3) caustics(g, x - s, y - s, s * 1.86, s * 2, T + t.q * .7, .28, s * .95, .6); g.restore();
 }
 
 // Possum buildings, drawn on the hex: a trash heap, a hanging den, a tail tower, a nap hollow.
