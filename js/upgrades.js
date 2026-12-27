@@ -18,7 +18,7 @@ function advice(e) {
   const need = h < hallCap() && !fits(cost('hall', h + 1));
   if (e.t === 'shed' && need) return [95, 'Your storage is too small for the next Rage Hall'];
   if (e.t === 'hall') { const lag = S.yard.filter(x => !isDeco(x) && x.t !== 'hall' && x.t !== 'fence' && x.lv < Math.min(h, B[x.t].max)).length; return need ? [20, 'Needs more storage first'] : lag > 4 ? [45, `${lag} buildings can still catch up first`] : [90, 'Unlocks more buildings and higher levels']; }
-  if (d.kind === 'prod') { const poor = Object.keys(RES).sort((a, b) => S.res[a] - S.res[b])[0] === d.res; return [60 + behind * 8 + (poor ? 10 : 0), poor ? `You are lowest on ${RES[d.res].name}` : `Makes more ${RES[d.res].name}`]; }
+  if (d.kind === 'prod') { const poor = Object.keys(RES).sort((a, b) => S.res[a] - S.res[b])[0] === d.res, name = RES[d.res] ? RES[d.res].name : 'Glimmer'; return [60 + behind * 8 + (poor ? 10 : 0), poor ? `You are lowest on ${name}` : `Makes more ${name}`]; }
   if (e.t === 'lawn') return [66 + behind * 8, 'New crew and a tougher army'];
   if (e.t === 'garage') return [58 + behind * 8, 'Raises the crew level cap'];
   if (e.t === 'bunk') return [56 + behind * 8, 'Room for more crew'];
