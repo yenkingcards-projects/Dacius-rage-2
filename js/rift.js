@@ -233,6 +233,7 @@ export function playRift(kind, o, done) {
   sc = SCENES[kind]({ lead: 'dacius', size: 3, prod: 10, ...o }); end = done; fired = 0; t0 = performance.now();
   [heroCard(o.lead || 'dacius', 96), ...HERO_ORDER.map(id => heroCard(id, 56))].forEach(pic);
   el.onclick = e => {
+    if (!el) return; // still fading out
     if (e.target.closest('.rgo') || e.target.closest('.vskip')) return close();
     if (!el.querySelector('.rcards')) { try { sc.draw(sc.len); } catch {} showCards(); }
   };
