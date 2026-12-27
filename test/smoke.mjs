@@ -2,7 +2,7 @@
 // trouble, and a big late save through every screen and fight. Fails on any error, NaN in the save, a load
 // that never ends, a stuck screen or a blank one.   node test/smoke.mjs   (NO_PIXELS=1 also works)
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -21,6 +21,8 @@ async function main() {
     // the part must say it got to its end: a page that dies early is a failure too
     p.on('close', (code, sig) => { if (sig) out += '\n  stopped by ' + sig; clearTimeout(timer); const ok = code === 0 && out.includes('reached the end'); if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name} (${((Date.now() - t) / 1000).toFixed(1)}s)${ok ? '' : '\n' + out.trimEnd()}`); if (ok && process.env.LOUD) console.log(out.trimEnd()); done(); });
   });
+  const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8'); // a file that is not listed loads one round trip late
+  for (const f of readdirSync(new URL('../js/', import.meta.url))) if (!page.includes(`modulepreload" href="js/${f}"`)) { bad++; console.log(`FAIL js/${f} has no modulepreload line in index.html`); }
   await Promise.all([one('new').then(() => one('reload')).then(() => one('trouble')).then(() => one('event')), one('void')]);
   rmSync(dir, { recursive: true, force: true });
   console.log(bad ? `${bad} part${bad > 1 ? 's' : ''} failed` : `smoke: all good in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
