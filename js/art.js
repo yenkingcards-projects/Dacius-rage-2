@@ -1123,8 +1123,7 @@ export function iconCanvas(name) {
   if (!iconCache.has(name)) { const c = mk(16, 16); (ICON_DRAW[name] || ICON_DRAW.star)(c.getContext('2d')); iconCache.set(name, c); }
   return iconCache.get(name);
 }
+export function iconUrl(name) { const k = 'icon:' + name; if (!cache.has(k)) cache.set(k, iconCanvas(name).toDataURL()); return cache.get(k); }
 export function icon(name, size = 16) {
-  const k = 'icon:' + name;
-  if (!cache.has(k)) cache.set(k, iconCanvas(name).toDataURL());
-  return `<img class="ic${HI_DRAW[name] ? ' hi' : ''}" src="${cache.get(k)}" width="${size}" height="${size}" alt="">`;
+  return `<img class="ic${HI_DRAW[name] ? ' hi' : ''}" src="${iconUrl(name)}" width="${size}" height="${size}" alt="">`;
 }

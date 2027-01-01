@@ -5,6 +5,7 @@ Plain HTML + Canvas 2D + ES modules. No build step, no npm in the game. Vercel d
 ## Run
 - `python3 -m http.server 8642`, open `/?debug` for `window.__dr2` (S, go).
 - `node test/sim.mjs` runs headless battle sims (needs Node 18+). `test/siege.mjs` and `test/tactics.mjs` do the same for the other two modes; rerun them after changing numbers. `test/economy.mjs` (costs fit storage), `test/boosts.mjs` (boosters, relics, hunts) and `test/archery.mjs` too.
+- `node test/smoke.mjs` (under a minute, a few seconds with `NO_PIXELS=1`) plays the real game in the pretend browser `test/minidom.mjs`: new game, reload, broken save, full storage, every menu and fight. Run it before every push; `LOUD=1` lists each screen.
 
 ## File map
 - `index.html`, `css/style.css`, `manifest.webmanifest`

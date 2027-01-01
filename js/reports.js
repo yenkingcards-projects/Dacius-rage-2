@@ -92,11 +92,11 @@ export const collectBtn = (cls = '') => collectReady() ? `<button class="rb coll
 export const reportsBtn = (cls = '') => S.tut >= 99 ? `<button class="rb s rep t ${cls}" data-y="reports" aria-label="Reports">${icon('scroll', 30)}${unread() ? `<span class="n">${unread()}</span>` : ''}</button>` : '';
 export function doCollectAll() {
   const btn = document.querySelector('[data-y="collectall"]'), r = btn && btn.getBoundingClientRect();
-  const got = collectAll(), ks = RES_KEYS.filter(k => got[k]);
+  const got = collectAll(), ks = Object.keys(got);
   if (!ks.length) { toast('Your storage is full. Build or upgrade a Storage Shed.', 'warn'); return false; }
   sfx('coins'); haptic(1);
   if (r) for (const k of ks) flyTo(r.left + r.width / 2, r.top + r.height / 2, k, '#res-' + k, 4);
-  toast('Collected ' + ks.map(k => `${icon(k, 18)} <b>+${fmt(got[k])}</b> ${RES[k].name}`).join(' · '));
+  toast('Collected ' + ks.map(k => `${icon(k, 18)} <b>+${fmt(got[k])}</b> ${RES[k] ? RES[k].name : 'Glimmer'}`).join(' · '));
   if (btn) btn.remove();
   return true;
 }
