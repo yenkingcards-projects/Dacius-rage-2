@@ -120,7 +120,9 @@ function load() {
       s.yardSize = Math.max(YARD_STAGES.includes(s.yardSize) ? s.yardSize : GRID, earnedYardSize(s));
       return s;
     }
-  } catch (e) { /* bad save: start fresh */ }
+  } catch (e) { // a save this code can't read: set it aside untouched before a new game can write over it
+    try { const raw = localStorage.getItem(KEY); if (raw && !localStorage.getItem(KEY + '-broken')) localStorage.setItem(KEY + '-broken', raw); } catch (e2) { /* storage blocked */ }
+  }
   return newSave();
 }
 function newSave() { const s = fresh(); if (DEMO) fillDemo(s, DEMO); nextId = s.nextId; return s; }
@@ -639,9 +641,8 @@ export function tick(now = Date.now()) {
     // Backfill seals for old saves that start on the home Sprawl. Parked worlds do not change.
     const w = S.maps.void.world; notes.push(...restoreGardens(S, makeWorld(w.seed, w.R), w.owned, now, w.R)); gardenChecked = w.seed;
   }
-  if (npcTick) for (const n of npcTick(now)) notes.push(n);
-  if (mapHook) for (const n of mapHook(now)) notes.push(n);
-  for (const h of tickHooks) for (const n of h(now)) notes.push(n);
+  // Each add-on runs on its own, so one that breaks can never stop the rest of the game (or its start).
+  for (const h of [npcTick, mapHook, ...tickHooks]) if (h) try { for (const n of h(now)) notes.push(n); } catch (e) { console.error('[DR2] tick', e); }
   const expanded = syncYardSize() || beforeRaids;
   if (expanded) notes.push(`Your Yard grew to ${expanded} × ${expanded} tiles! More room to build.`);
   if (!npcTick && now >= S.nextRetake) {

@@ -63,10 +63,12 @@ function boot() {
   $('#placebar').addEventListener('click', e => { const b = e.target.closest('[data-pl]'); if (b) { unlock(); onPlace(b.dataset.pl); } });
   $('#bbar').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (b && !b.disabled) { unlock(); if (cur.onBar) cur.onBar(b.dataset.b); } });
   addEventListener('pointerdown', unlock, { once: true });
-  applyCosmetics(); syncHoliday(); setReportNav(go);
-  const before = snapshot(), notes = tick();
-  go('yard');
-  refreshHud();
+  // Every start step runs on its own: if one breaks on an odd save, the game still opens (it used to stop on the title).
+  const step = (f, what, d) => { try { return f(); } catch (e) { oops(e, 'start: ' + what); return d; } };
+  step(applyCosmetics, 'looks'); step(syncHoliday, 'events'); setReportNav(go);
+  const before = step(snapshot, 'summary', null), notes = step(() => tick(), 'catch up', []);
+  step(() => go('yard'), 'yard');
+  step(refreshHud, 'top bar');
   $('#hud').addEventListener('click', e => { if (curName !== 'yard' || sheetOpen() || S.tut < 99) return; if (e.target.closest('#res-gold')) { unlock(); sfx('tap'); onBar(dailyDue() ? 'ducks' : 'dshop'); } else if (e.target.closest('#res-glimmer')) { unlock(); sfx('tap'); gildMenu(); } else if (e.target.closest('.lvl')) { unlock(); sfx('tap'); onBar('rank'); } });
   loadScreen(() => {
     const demo = demoMode(), start = new URLSearchParams(location.search).get('start');
@@ -75,6 +77,7 @@ function boot() {
     if (demo && start === 'map') return go('map');
     if (demo && start === 'story') { S.story.seen[S.story.ch] = 1; return storyMenu(); }
     if (S.tut === 0) return intro();
+    if (!before) return;
     if (before.away < 10 * 60e3) for (const n of notes) toast(n);
     welcomeBack(before, notes, () => { if (dailyDue() && curName === 'yard' && !sheetOpen()) onBar('ducks'); });
   });
@@ -128,9 +131,9 @@ function loadScreen(done) {
     tip.textContent = TIPS[Math.min(TIPS.length - 1, Math.floor(i / jobs.length * TIPS.length))];
     if (i < jobs.length) return requestAnimationFrame(step);
     tip.textContent = S.name ? `Welcome back, ${S.name}!` : 'Ready!';
-    if (S.tut === 0 || !location.search.includes('skipload')) { btn.hidden = false; btn.onclick = () => { unlock(); sfx('cheer'); el.classList.add('out'); setTimeout(() => el.remove(), 500); done(); }; }
+    if (S.tut === 0 || !location.search.includes('skipload')) { btn.hidden = false; btn.onclick = () => { el.classList.add('out'); setTimeout(() => el.remove(), 500); try { unlock(); sfx('cheer'); done(); } catch (e) { oops(e, 'start: play'); } }; }
   };
-  if (location.search.includes('skipload') || navigator.webdriver) { el.remove(); return done(); }
+  if (location.search.includes('skipload') || navigator.webdriver) { el.remove(); try { done(); } catch (e) { oops(e, 'start: play'); } return; }
   requestAnimationFrame(step);
 }
 // Something broke in a frame: note it (the last few stay on this device for fixing later) and carry on.

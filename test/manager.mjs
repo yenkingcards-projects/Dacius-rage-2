@@ -20,4 +20,8 @@ for (const e of S.yard) delete e.up;
 for (const k in S.res) S.res[k] = 0; ok(mgrPick() === null, 'never spends what you do not have');
 S.mgr.off = 1; S.mgr.next = 0; for (const k in S.res) S.res[k] = 1e9; ok(mgrTick().length === 0, 'paused, it waits');
 ok(S.mgr.log.length >= 4 && S.mgr.log[0].t, 'keeps a log of what it did');
+// A Glimmer Well in the Yard (its Glimmer is not a normal resource) must not stop the manager, or the game's start.
+delete S.mgr.off; hall.lv = 15; S.yard.push({ id: 987654, t: 'well', lv: 1, x: 1, y: 1, buf: 0, last: Date.now() });
+let threw = null; try { mgrPick(); S.mgr.next = 0; mgrTick(); tick(); } catch (e) { threw = e; }
+ok(!threw, 'a Glimmer Well never breaks it' + (threw ? ': ' + threw.message : ''));
 console.log(bad ? bad + ' failed' : 'all good'); process.exit(bad ? 1 : 0);
