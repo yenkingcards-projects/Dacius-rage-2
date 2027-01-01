@@ -513,3 +513,11 @@ ul.got { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
 .hall-preview img { object-fit:contain; }
 .hall-preview small { font-size:11px; font-weight:800; }
 .hall-arrow { font-weight:900; font-size:20px; }
+
+/* Privacy link is visible on the splash and Settings; no overlay or popup. */
+.privacy-link { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 4px 10px; font: 700 13px/1.3 system-ui, sans-serif; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+#load .privacy-link { color: #ffe4cc; }
+.privacy-settings { margin: 4px 0 0; }
+.privacy-settings .privacy-link { color: #533310; }
+.privacy-link:focus-visible { outline: 2px solid currentColor; border-radius: 4px; }
+.privacy-new-tab { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }

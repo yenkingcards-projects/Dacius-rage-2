@@ -44,8 +44,8 @@ export function friendsMenu(go, tab = 'friends') {
   const tabs = `<div class="tabs"><button data-a="p:f:tab:friends" class="${tab === 'friends' ? 'on' : ''}">Friends</button><button data-a="p:f:tab:clan" class="${tab === 'clan' ? 'on' : ''}">Clan</button></div>`;
   let body = tabs;
   if (tab === 'friends') {
-    body += `<p><b>Your name</b></p><div class="row"><input id="f-name" maxlength="20" value="${esc(S.name || '')}" placeholder="Yard Boss"><button class="mini main" data-a="p:f:name">Save</button></div>
-      <p><b>Your friend code</b> <small class="sub">Send it to a friend. It holds your Yard too.</small></p>
+    body += `<p><b>Your nickname</b> <small class="sub">Use a made-up name, not identifying details.</small></p><div class="row"><input id="f-name" maxlength="20" value="${esc(S.name || '')}" placeholder="Yard Boss"><button class="mini main" data-a="p:f:name">Save</button></div>
+      <p><b>Your friend code</b> <small class="sub">This readable code includes your nickname, clan details and Yard layout. Share only with people you trust. It is not private or encrypted.</small></p>
       <div class="codebox" id="f-code">${code}</div>
       <div class="row" style="gap:6px"><button class="mini main" data-a="p:f:copy">Copy</button>${navigator.share ? '<button class="mini" data-a="p:f:share">Share</button>' : ''}</div>
       <p><b>Add a friend</b></p><div class="row"><input id="f-add" placeholder="Paste their code"><button class="mini main" data-a="p:f:add">Add</button></div>
@@ -54,7 +54,7 @@ export function friendsMenu(go, tab = 'friends') {
   } else {
     if (!clan) {
       body += `<p>Start a clan in one tap. Your clan rides along in your friend code, so friends who add you can join with one more tap.</p>
-        <p><b>Clan name</b></p><input id="c-name" maxlength="20" placeholder="The Rage Squad">
+        <p><b>Clan name</b> <small class="sub">Choose a made-up name. It can be included in your friend code.</small></p><input id="c-name" maxlength="20" placeholder="The Rage Squad">
         <p><b>Badge</b></p><div class="badges">${BADGES.map((b, i) => `<button class="bdg ${i === 0 ? 'on' : ''}" data-a="p:f:bdg:${i}">${b}</button>`).join('')}</div>`;
     } else {
       const mates = fr.filter(f => f.clan && f.clan.id === clan.id);
