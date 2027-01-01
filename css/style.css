@@ -521,3 +521,11 @@ ul.got { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
 .privacy-settings .privacy-link { color: #533310; }
 .privacy-link:focus-visible { outline: 2px solid currentColor; border-radius: 4px; }
 .privacy-new-tab { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
+
+/* Keep the title legal entry tappable when the animated Play control appears on short screens. */
+@media (max-height: 440px) {
+  #load { gap: 8px; }
+  #load .logo b { font-size: clamp(42px, 17vh, 72px); }
+  #load .logo span { margin-top: 6px; }
+  #load .go { padding: 8px 24px; min-height: 44px; font-size: 18px; }
+}
